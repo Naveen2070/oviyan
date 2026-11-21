@@ -10,9 +10,14 @@ const statDs = document.getElementById("stat-ds")!;
 const statDraw = document.getElementById("stat-draw")!;
 const statTotal = document.getElementById("stat-total")!;
 const statPts = document.getElementById("stat-pts")!;
+const statRaf = document.getElementById("stat-raf")!;
+const statDropped = document.getElementById("stat-dropped")!;
 const btnBench = document.getElementById("btn-bench") as HTMLButtonElement;
 const btnSparklines = document.getElementById("btn-sparklines") as HTMLButtonElement;
+const btnDomStress = document.getElementById("btn-dom-stress") as HTMLButtonElement;
 const btnReset = document.getElementById("btn-reset") as HTMLButtonElement;
+const domTooltip = document.getElementById("dom-tooltip") as HTMLDivElement;
+const domStressPanel = document.getElementById("dom-stress-panel") as HTMLElement;
 const datasetButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-points]"));
 
 let series: SeriesData = generateSeries(100_000);
@@ -29,13 +34,61 @@ const HISTORY = 300;
 const dsTimes = new Float64Array(HISTORY);
 const drawTimes = new Float64Array(HISTORY);
 const totalTimes = new Float64Array(HISTORY);
+const rafDeltas = new Float64Array(HISTORY);
 let frameCount = 0;
+let rafCount = 0;
+let droppedFrames = 0;
+let isDomStress = false;
+let stressCells: HTMLSpanElement[] = [];
+
+function mountDomStress(): void {
+  if (stressCells.length > 0) return;
+  const frag = document.createDocumentFragment();
+  // ~600 rows * 3 elements = ~1,800 live DOM nodes
+  for (let i = 0; i < 600; i++) {
+    const row = document.createElement("div");
+    row.className = "stress-row";
+    const label = document.createElement("span");
+    label.textContent = `Metric #${i + 1}`;
+    const val = document.createElement("span");
+    val.textContent = "0.00";
+    row.append(label, val);
+    frag.appendChild(row);
+    if (i < 12) stressCells.push(val); // Top 12 KPIs mutate every frame
+  }
+  domStressPanel.appendChild(frag);
+}
+
+function tickDomStress(frame: number): void {
+  if (!isDomStress) return;
+  const tx = 20 + ((frame * 7) % Math.max(100, cssWidth - 280));
+  const ty = 20 + Math.round(40 * Math.sin(frame * 0.1));
+  domTooltip.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+  domTooltip.textContent = `x=${Math.round(viewX0)}..${Math.round(viewX1)} | f=${frame}`;
+  for (let i = 0; i < stressCells.length; i++) {
+    stressCells[i].textContent = (100 + Math.sin(frame * 0.05 + i) * 25).toFixed(2);
+  }
+}
+
+btnDomStress.addEventListener("click", () => {
+  if (isBenchmarking) return;
+  isDomStress = !isDomStress;
+  btnDomStress.textContent = isDomStress ? "DOM Stress: On" : "DOM Stress: Off";
+  btnDomStress.classList.toggle("active", isDomStress);
+  domTooltip.classList.toggle("hidden", !isDomStress);
+  domStressPanel.classList.toggle("hidden", !isDomStress);
+  if (isDomStress) mountDomStress();
+});
 
 function resetStats(): void {
   frameCount = 0;
+  rafCount = 0;
+  droppedFrames = 0;
   statDs.textContent = "—";
   statDraw.textContent = "—";
   statTotal.textContent = "—";
+  statRaf.textContent = "—";
+  statDropped.textContent = "—";
 }
 
 function percentile(buf: Float64Array, len: number, p: number): number {
@@ -194,13 +247,30 @@ function runScriptedBenchmark(): void {
   const totalFrames = 300;
   const maxX = series.x.length - 1;
   let frame = 0;
+  let lastRaf = 0;
 
-  const step = (): void => {
+  const step = (now: number): void => {
+    if (lastRaf > 0) {
+      const dt = now - lastRaf;
+      rafDeltas[rafCount % HISTORY] = dt;
+      rafCount++;
+      if (dt > 20) droppedFrames++;
+    }
+    lastRaf = now;
+
     if (frame >= totalFrames) {
+      const rLen = Math.min(rafCount, HISTORY);
+      const r50 = percentile(rafDeltas, rLen, 50);
+      const r95 = percentile(rafDeltas, rLen, 95);
+      const pct = rLen > 0 ? ((droppedFrames / rLen) * 100).toFixed(1) : "0.0";
+      statRaf.textContent = `${r50.toFixed(2)} / ${r95.toFixed(2)} ms`;
+      statDropped.textContent = `${droppedFrames} / ${rLen} (${pct}%)`;
       isBenchmarking = false;
       btnBench.disabled = false;
       return;
     }
+
+    tickDomStress(frame);
 
     const t = frame / totalFrames;
     if (isSparklineMode) {

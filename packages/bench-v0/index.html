@@ -16,6 +16,7 @@
       <div class="group">
         <button id="btn-bench">Run 300-frame Zoom/Pan</button>
         <button id="btn-sparklines">Mode: Single Chart</button>
+        <button id="btn-dom-stress">DOM Stress: Off</button>
         <button id="btn-reset">Reset View</button>
       </div>
     </header>
@@ -25,11 +26,15 @@
       <div><strong>Canvas Draw</strong><span id="stat-draw">—</span></div>
       <div><strong>Total (p50 / p95 / p99)</strong><span id="stat-total">—</span></div>
       <div><strong>Rendered Pts</strong><span id="stat-pts">—</span></div>
+      <div><strong>rAF Delta (p50 / p95)</strong><span id="stat-raf">—</span></div>
+      <div><strong>Dropped (&gt;20ms)</strong><span id="stat-dropped">—</span></div>
     </section>
 
     <main id="stage">
       <canvas id="chart"></canvas>
       <div id="sparkline-grid" class="sparkline-grid hidden"></div>
+      <div id="dom-tooltip" class="dom-tooltip hidden"></div>
+      <aside id="dom-stress-panel" class="dom-stress-panel hidden"></aside>
     </main>
 
     <script type="module" src="/src/main.ts"></script>

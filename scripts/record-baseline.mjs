@@ -9,6 +9,10 @@ const PORT = 5173;
 const URL = `http://localhost:${PORT}`;
 const BASELINE_PATH = path.resolve("docs/BASELINE.md");
 
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function startVite() {
   const proc = spawn("pnpm", ["--filter", "bench-v0", "dev", "--port", String(PORT), "--host"], {
     stdio: "pipe",
@@ -33,7 +37,40 @@ function startVite() {
   });
 }
 
-async function runSuite(page) {
+async function readStats(page) {
+  const dsText = (await page.textContent("#stat-ds")).replace(" ms", "").trim();
+  const drawText = (await page.textContent("#stat-draw")).replace(" ms", "").trim();
+  const totalText = (await page.textContent("#stat-total")).replace(" ms", "").trim();
+  const rafText = (await page.textContent("#stat-raf")).replace(" ms", "").trim();
+  const droppedText = (await page.textContent("#stat-dropped")).trim();
+
+  const [tot50Str, tot95Str] = totalText.split("/").map((s) => s.trim());
+  const [, raf95Str] = rafText.split("/").map((s) => s.trim());
+
+  const totalP95 = Number.parseFloat(tot95Str);
+  const rafP95 = Number.parseFloat(raf95Str);
+  const droppedCount = Number.parseInt(droppedText.split("/")[0].trim(), 10) || 0;
+
+  return {
+    ds: dsText,
+    draw: drawText,
+    totalP50P95: `${tot50Str} / ${tot95Str}`,
+    totalP95: totalP95.toFixed(2),
+    rafP95: rafP95.toFixed(2),
+    dropped: droppedText,
+    pass: totalP95 < 16.6 && droppedCount <= 5 ? "Yes" : "No",
+  };
+}
+
+async function runSuite(page, { label, domStress = false }) {
+  console.log(`\n=== Suite: ${label} ===`);
+  await page.goto(URL, { waitUntil: "networkidle" });
+
+  if (domStress) {
+    await page.click("#btn-dom-stress");
+    await page.waitForTimeout(300);
+  }
+
   const datasets = [
     { label: "100k", value: "100000" },
     { label: "1M", value: "1000000" },
@@ -52,19 +89,7 @@ async function runSuite(page) {
       null,
       { timeout: 120_000 }
     );
-
-    const dsText = (await page.textContent("#stat-ds")).replace(" ms", "").trim();
-    const drawText = (await page.textContent("#stat-draw")).replace(" ms", "").trim();
-    const totalText = (await page.textContent("#stat-total")).replace(" ms", "").trim();
-    const [, p95Str] = totalText.split("/").map((s) => s.trim());
-    const p95 = Number.parseFloat(p95Str);
-
-    singleResults[ds.label] = {
-      ds: dsText,
-      draw: drawText,
-      p95: p95.toFixed(2),
-      pass: p95 < 16.6 ? "Yes" : "No",
-    };
+    singleResults[ds.label] = await readStats(page);
   }
 
   console.log("Running 20x Sparklines (300 frames)...");
@@ -77,32 +102,35 @@ async function runSuite(page) {
     { timeout: 120_000 }
   );
 
-  const sparkTotal = (await page.textContent("#stat-total")).replace(" ms", "").trim();
-  const [sp50, sp95] = sparkTotal.split("/").map((s) => s.trim());
-
-  return {
-    singleResults,
-    sparkline: {
-      p50p95: `${sp50} / ${sp95}`,
-      pass: Number.parseFloat(sp95) < 16.6 ? "Yes" : "No",
-    },
-  };
+  const sparkline = await readStats(page);
+  return { singleResults, sparkline };
 }
 
-function updateBaselineMarkdown(deviceKey, deviceDesc, results) {
+function updateBaselineMarkdown(deviceKey, deviceDesc, results, metaKey = null) {
   let md = fs.readFileSync(BASELINE_PATH, "utf8");
 
-  const metaLabel = deviceKey === "Desktop" ? "- **Desktop:**" : "- **Mobile:**";
-  md = md.replace(new RegExp(`${metaLabel.replace(/\*/g, "\\*")}.*`), `${metaLabel} ${deviceDesc}`);
+  if (metaKey) {
+    const metaLabel = metaKey === "Desktop" ? "- **Desktop:**" : "- **Mobile:**";
+    md = md.replace(new RegExp(`${escapeRegex(metaLabel)}.*`), `${metaLabel} ${deviceDesc}`);
+  }
+
+  const escapedKey = escapeRegex(deviceKey);
 
   for (const [label, r] of Object.entries(results.singleResults)) {
-    const rowRegex = new RegExp(`^\|\s*${label}\s*\|\s*${deviceKey}\s*\|.*$`, "m");
-    const newRow = `| ${label} | ${deviceKey} | ${r.ds} | ${r.draw} | ${r.p95} | ${r.pass} |`;
+    const rowRegex = new RegExp(`^\\|\\s*${escapeRegex(label)}\\s*\\|\\s*${escapedKey}\\s*\\|.*$`, "m");
+    const newRow = `| ${label} | ${deviceKey} | ${r.ds} | ${r.draw} | ${r.totalP95} | ${r.rafP95} | ${r.dropped} | ${r.pass} |`;
+    if (!rowRegex.test(md)) {
+      console.warn(`Warning: Could not find table row for ${label} | ${deviceKey} in ${BASELINE_PATH}`);
+    }
     md = md.replace(rowRegex, newRow);
   }
 
-  const sparkRegex = new RegExp(`^\|\s*${deviceKey}\s*\|\s*50k\s*\|.*$`, "m");
-  const newSparkRow = `| ${deviceKey} | 50k | ${results.sparkline.p50p95} | ${results.sparkline.pass} |`;
+  const sparkRegex = new RegExp(`^\\|\\s*${escapedKey}\\s*\\|\\s*50k\\s*\\|.*$`, "m");
+  const s = results.sparkline;
+  const newSparkRow = `| ${deviceKey} | 50k | ${s.totalP50P95} | ${s.rafP95} | ${s.dropped} | ${s.pass} |`;
+  if (!sparkRegex.test(md)) {
+    console.warn(`Warning: Could not find sparklines row for ${deviceKey} in ${BASELINE_PATH}`);
+  }
   md = md.replace(sparkRegex, newSparkRow);
 
   fs.writeFileSync(BASELINE_PATH, md, "utf8");
@@ -124,21 +152,40 @@ async function main() {
 
       const context = await device.launchBrowser();
       const page = await context.newPage();
-      await page.goto(URL, { waitUntil: "networkidle" });
 
-      const results = await runSuite(page);
+      // 1. Isolated Android
+      const isolated = await runSuite(page, { label: "Android (Isolated)", domStress: false });
       const ua = await page.evaluate(() => navigator.userAgent);
-      updateBaselineMarkdown("Android", `${device.model()} (${ua})`, results);
+      updateBaselineMarkdown("Android", `${device.model()} (${ua})`, isolated, "Android");
+
+      // 2. DOM Stress Android
+      const domStress = await runSuite(page, { label: "Android (DOM Stress)", domStress: true });
+      updateBaselineMarkdown("Android (DOM Stress)", "", domStress);
+
       await context.close();
     } else {
       const browser = await chromium.launch({ headless: false });
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-      await page.goto(URL, { waitUntil: "networkidle" });
+      const cdp = await page.context().newCDPSession(page);
 
-      const results = await runSuite(page);
       const cpu = os.cpus()[0]?.model ?? "Unknown CPU";
       const desc = `${cpu}, ${os.platform()} ${os.arch()}, Chromium ${browser.version()}`;
-      updateBaselineMarkdown("Desktop", desc, results);
+
+      // 1. Isolated Desktop (1x CPU)
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      const isolated = await runSuite(page, { label: "Desktop (Isolated)", domStress: false });
+      updateBaselineMarkdown("Desktop", desc, isolated, "Desktop");
+
+      // 2. DOM Stress Desktop (1x CPU)
+      const domStress = await runSuite(page, { label: "Desktop (DOM Stress)", domStress: true });
+      updateBaselineMarkdown("Desktop (DOM Stress)", "", domStress);
+
+      // 3. 4x CPU Throttled + DOM Stress (Simulated mid-range/throttled device)
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      const cpuDomStress = await runSuite(page, { label: "Desktop (4x CPU + DOM)", domStress: true });
+      updateBaselineMarkdown("Desktop (4x CPU + DOM)", "", cpuDomStress);
+
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       await browser.close();
     }
   } finally {
@@ -146,7 +193,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

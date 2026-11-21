@@ -1,0 +1,44 @@
+# Rust
+/target
+**/*.rs.bk
+*.pdb
+Cargo.lock
+
+# Node / pnpm / Vite
+node_modules/
+.pnpm-store/
+dist/
+dist-ssr/
+*.local
+.vite/
+.turbo/
+
+# Playwright
+playwright-report/
+test-results/
+
+# WASM build outputs
+pkg/
+*.wasm
+
+# Native Mobile (Android / iOS - for later phases)
+.gradle/
+build/
+local.properties
+*.iml
+DerivedData/
+*.xcarchive
+*.xcframework
+Pods/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+.env
+.env.*
+!.env.example

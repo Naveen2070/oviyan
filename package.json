@@ -1,0 +1,14 @@
+{
+  "name": "oviyan-monorepo",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter bench-v0 dev",
+    "dev:host": "pnpm --filter bench-v0 dev --host",
+    "build": "pnpm --filter bench-v0 build",
+    "bench:desktop": "node scripts/record-baseline.mjs",
+    "bench:android": "node scripts/record-baseline.mjs --android"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "oviyan-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+oviyan-core = { path = "../oviyan-core" }

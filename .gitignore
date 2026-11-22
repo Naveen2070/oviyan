@@ -46,3 +46,6 @@ Thumbs.db
 
 # internal
 .internal
+
+# local agent instructions (imports AGENTS.md)
+CLAUDE.md

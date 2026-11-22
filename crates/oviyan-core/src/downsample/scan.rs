@@ -36,15 +36,20 @@ pub enum LineMode {
     M4,
 }
 
-/// Maps the visible x-range to pixels and writes (px, py) pairs into \`out\` (cleared first).
-/// Non-finite samples are gaps. \`breaks\` (cleared first) holds indices into the emitted POINT
-/// sequence (pairs, not float indices), ascending, each in \`1..points\`, where a new run starts:
-/// at least one non-finite sample lay between the previous emitted point and that one. Leading
-/// and trailing gaps record no break. Returns the point count (\`out.len() / 2\`).
+/// Maps the visible x-range to pixels and writes (px, py) pairs into `out` (cleared first).
 ///
-/// With at most \`2 * width_px\` visible samples every finite sample is emitted. Otherwise each
-/// pixel column is split into maximal finite runs, and each run emits its min and max (MinMax) or
-/// first, min, max, last (M4), in x order, deduplicated.
+/// A sample is usable when x, y and the mapped px, py are all finite; others are gaps.
+/// `breaks` (cleared first) holds indices into the emitted POINT sequence (pairs, not float
+/// indices), ascending, each in `1..points`, where a new run starts. Leading and trailing gaps
+/// record no break. Returns the point count (`out.len() / 2`).
+///
+/// With at most `2 * width_px` visible samples every usable sample is emitted, and a break is
+/// recorded wherever an unusable sample lay between two emitted points. Otherwise each pixel column
+/// is one unit: its usable samples emit min and max (MinMax) or first, min, max, last (M4), in x
+/// order, deduplicated; a column with no usable sample emits nothing, and a break is recorded only
+/// when at least one such empty column lay between two emitted points. Gaps narrower than a column
+/// are therefore not rendered, and output is at most `2 * width_px` (MinMax) / `4 * width_px`
+/// (M4) points for any input.
 pub fn scan(
     x: &[f64],
     y: &[f32],
@@ -71,7 +76,6 @@ pub fn scan(
     };
     let y_scale = height / range;
 
-    // None = gap (any non-finite input or output).
     let map = |i: usize| -> Option<(f32, f32)> {
         let (xi, yi) = (*x.get(i)?, *y.get(i)?);
         if !xi.is_finite() || !yi.is_finite() {
@@ -89,95 +93,67 @@ pub fn scan(
     }
     let count = end - start + 1;
 
-    // pending break: a gap was seen since the last emitted point
+    // true when a gap lay between the last emitted point and the next one
     let mut gap = false;
-    let emit = |i: usize, gap: &mut bool, out: &mut Vec<f32>, breaks: &mut Vec<u32>| {
-        if let Some((px, py)) = map(i) {
-            if *gap && !out.is_empty() {
-                breaks.push((out.len() / 2) as u32);
-            }
-            *gap = false;
-            out.push(px);
-            out.push(py);
+    let emit = |p: (f32, f32), gap: &mut bool, out: &mut Vec<f32>, breaks: &mut Vec<u32>| {
+        if *gap && !out.is_empty() {
+            breaks.push((out.len() / 2) as u32);
         }
+        *gap = false;
+        out.push(p.0);
+        out.push(p.1);
     };
 
     if count <= width * 2 {
         for i in start..=end {
-            if map(i).is_some() {
-                emit(i, &mut gap, out, breaks);
-            } else {
-                gap = true;
+            match map(i) {
+                Some(p) => emit(p, &mut gap, out, breaks),
+                None => gap = true,
             }
         }
         return out.len() / 2;
     }
 
+    // (index, point, y)
+    type Hit = (usize, (f32, f32), f32);
     let step = count as f64 / width as f64;
     for col in 0..width {
         let b_start = start + (col as f64 * step) as usize;
         let b_end = end.min((start + ((col + 1) as f64 * step) as usize).saturating_sub(1));
-        if b_start > b_end {
+        let (mut first, mut mn, mut mx, mut last): (
+            Option<Hit>,
+            Option<Hit>,
+            Option<Hit>,
+            Option<Hit>,
+        ) = (None, None, None, None);
+        for i in b_start..=b_end {
+            let (Some(p), Some(&yi)) = (map(i), y.get(i)) else {
+                continue;
+            };
+            let s = Some((i, p, yi));
+            first = first.or(s);
+            if mn.is_none_or(|m| yi < m.2) {
+                mn = s;
+            }
+            if mx.is_none_or(|m| yi > m.2) {
+                mx = s;
+            }
+            last = s;
+        }
+        if first.is_none() {
+            gap = true;
             continue;
         }
-        // current run: (first, min, max, last) and whether a gap preceded it
-        let mut run: Option<[usize; 4]> = None;
-        let mut run_gap = false;
-        let flush = |run: &mut Option<[usize; 4]>,
-                     run_gap: bool,
-                     gap: &mut bool,
-                     out: &mut Vec<f32>,
-                     breaks: &mut Vec<u32>| {
-            if let Some([first, mn, mx, last]) = run.take() {
-                let mut idx = if mode == LineMode::M4 {
-                    [first, mn, mx, last]
-                } else {
-                    [mn, mx, mn, mx]
-                };
-                idx.sort_unstable();
-                *gap = run_gap;
-                let mut prev = usize::MAX;
-                for i in idx {
-                    if i != prev {
-                        emit(i, gap, out, breaks);
-                        prev = i;
-                    }
-                }
-            }
+        let mut c: Vec<Hit> = if mode == LineMode::M4 {
+            [first, mn, mx, last].into_iter().flatten().collect()
+        } else {
+            [mn, mx].into_iter().flatten().collect()
         };
-        let mut seen_gap = gap;
-        for (i, (&xi, &yi)) in x
-            .iter()
-            .zip(y)
-            .enumerate()
-            .skip(b_start)
-            .take(b_end - b_start + 1)
-        {
-            let _ = xi;
-            if map(i).is_none() {
-                flush(&mut run, run_gap, &mut gap, out, breaks);
-                seen_gap = true;
-                continue;
-            }
-            match &mut run {
-                None => {
-                    run_gap = seen_gap;
-                    seen_gap = false;
-                    run = Some([i, i, i, i]);
-                }
-                Some(r) => {
-                    if yi < y[r[1]] {
-                        r[1] = i;
-                    }
-                    if yi > y[r[2]] {
-                        r[2] = i;
-                    }
-                    r[3] = i;
-                }
-            }
+        c.sort_by_key(|e| e.0);
+        c.dedup_by_key(|e| e.0);
+        for (_, p, _) in c {
+            emit(p, &mut gap, out, breaks);
         }
-        flush(&mut run, run_gap, &mut gap, out, breaks);
-        gap = seen_gap;
     }
     out.len() / 2
 }
@@ -185,6 +161,7 @@ pub fn scan(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::{MAX_HEIGHT_PX, MAX_WIDTH_PX};
     use proptest::prelude::*;
 
     fn win(x1: f64, width_px: usize) -> Window {
@@ -308,80 +285,115 @@ mod tests {
     }
 
     #[test]
-    fn m4_emits_first_and_last_of_each_run() {
-        // 3 samples per column (count 9 > 2*3 is false for w=3? use w=2: 9 > 4)
-        let y = [5.0, 9.0, 1.0, 5.0, 9.0, 1.0, 5.0, 9.0, 1.0];
+    fn m4_emits_first_min_max_last_per_column() {
+        // 9 samples, width 2: columns are 0..=3 and 4..=8
+        let y = [5.0, 9.0, 1.0, 6.0, 5.0, 9.0, 1.0, 5.0, 7.0];
         let x = xs(9);
         let w = win(8.0, 2);
-        let m4 = run(&x, &y, &w, LineMode::M4).2;
-        let mm = run(&x, &y, &w, LineMode::MinMax).2;
-        assert!(m4 > mm);
-        // first column covers indices 0..=3 (step 4.5): first=0 (5), last=3 (5)
-        let (o, _, _) = run(&x, &y, &w, LineMode::M4);
-        assert_eq!(o[0], 0.0); // first sample of first column is emitted
+        let (o, _, n) = run(&x, &y, &w, LineMode::M4);
+        // column 0: first 0, max 1, min 2, last 3; column 1: first 4, max 5, min 6, last 8
+        let px: Vec<f32> = o.chunks(2).map(|p| p[0]).collect();
+        assert_eq!(n, 8);
+        assert_eq!(px, [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]);
+        assert_eq!(run(&x, &y, &w, LineMode::MinMax).2, 4);
     }
 
-    /// Independent restatement: per column, split into finite runs, keep min/max (+ ends for M4).
+    #[test]
+    fn huge_width_is_clamped_not_rejected() {
+        let g = win(9.0, usize::MAX);
+        assert_eq!(run(&xs(10), &[1.0f32; 10], &g, LineMode::M4).2, 10);
+    }
+
+    #[test]
+    fn alternating_nan_output_stays_bounded() {
+        let n = 1_000_000;
+        let y: Vec<f32> = (0..n)
+            .map(|i| if i % 2 == 0 { f32::NAN } else { 1.0 })
+            .collect();
+        let (_, b, k) = run(&xs(n), &y, &win((n - 1) as f64, 100), LineMode::MinMax);
+        assert!(k <= 200 && b.len() <= 100, "{k} points, {} breaks", b.len());
+    }
+
+    /// Independent restatement: per column, usable samples keep min/max (+ ends for M4).
     fn brute(x: &[f64], y: &[f32], w: &Window, m4: bool) -> (Vec<(f32, f32)>, Vec<u32>) {
         let n = x.len().min(y.len());
-        let ok = |i: usize| x[i].is_finite() && y[i].is_finite();
+        let width = w.width_px.min(MAX_WIDTH_PX);
+        let height = w.height_px.min(MAX_HEIGHT_PX as f32);
+        let mut range = w.y_max - w.y_min;
+        if range == 0.0 || !range.is_finite() {
+            range = 1.0;
+        }
         let pos = |i: usize| {
-            let px = w.ox + ((x[i] - w.x0) * (w.width_px as f64 / (w.x1 - w.x0))) as f32;
-            let py = w.oy + (w.height_px - (y[i] - w.y_min) * (w.height_px / (w.y_max - w.y_min)));
+            let px = w.ox + ((x[i] - w.x0) * (width as f64 / (w.x1 - w.x0))) as f32;
+            let py = w.oy + (height - (y[i] - w.y_min) * (height / range));
             (px, py)
+        };
+        let ok = |i: usize| {
+            let (px, py) = pos(i);
+            x[i].is_finite() && y[i].is_finite() && px.is_finite() && py.is_finite()
         };
         let s = (0..n).filter(|&i| x[i] < w.x0).count().saturating_sub(1);
         let e = (0..n).filter(|&i| x[i] < w.x1).count().min(n - 1);
         let cnt = e - s + 1;
         let mut idx: Vec<usize> = vec![];
-        if cnt <= 2 * w.width_px {
+        let mut brk: Vec<u32> = vec![];
+        if cnt <= 2 * width {
             idx = (s..=e).filter(|&i| ok(i)).collect();
+            brk = (1..idx.len())
+                .filter(|&k| (idx[k - 1]..idx[k]).any(|i| !ok(i)))
+                .map(|k| k as u32)
+                .collect();
         } else {
-            let step = cnt as f64 / w.width_px as f64;
-            for c in 0..w.width_px {
+            let step = cnt as f64 / width as f64;
+            let mut empty_seen = false;
+            for c in 0..width {
                 let a = s + (c as f64 * step) as usize;
                 let b = e.min((s + ((c + 1) as f64 * step) as usize).saturating_sub(1));
-                if a > b {
+                let r: Vec<usize> = (a..=b).filter(|&i| ok(i)).collect();
+                if r.is_empty() {
+                    empty_seen = true;
                     continue;
                 }
-                let col: Vec<usize> = (a..=b).collect();
-                for r in col.split(|&i| !ok(i)).filter(|r| !r.is_empty()) {
-                    let mut mn = r[0];
-                    let mut mx = r[0];
-                    for &i in r {
-                        if y[i] < y[mn] {
-                            mn = i;
-                        }
-                        if y[i] > y[mx] {
-                            mx = i;
-                        }
+                let mut mn = r[0];
+                let mut mx = r[0];
+                for &i in &r {
+                    if y[i] < y[mn] {
+                        mn = i;
                     }
-                    let mut k = vec![mn, mx];
-                    if m4 {
-                        k.push(r[0]);
-                        k.push(r[r.len() - 1]);
+                    if y[i] > y[mx] {
+                        mx = i;
                     }
-                    k.sort_unstable();
-                    k.dedup();
-                    idx.extend(k);
+                }
+                let mut k = vec![mn, mx];
+                if m4 {
+                    k.push(r[0]);
+                    k.push(r[r.len() - 1]);
+                }
+                k.sort_unstable();
+                k.dedup();
+                for i in k {
+                    if empty_seen && !idx.is_empty() {
+                        brk.push(idx.len() as u32);
+                    }
+                    empty_seen = false;
+                    idx.push(i);
                 }
             }
         }
-        let pts = idx.iter().map(|&i| pos(i)).collect();
-        let breaks = (1..idx.len())
-            .filter(|&k| (idx[k - 1]..idx[k]).any(|i| !ok(i)))
-            .map(|k| k as u32)
-            .collect();
-        (pts, breaks)
+        (idx.iter().map(|&i| pos(i)).collect(), brk)
     }
 
-    fn series_strategy() -> impl Strategy<Value = (Vec<f32>, usize)> {
+    type Case = (Vec<f32>, usize, f32, (f32, f32));
+
+    fn series_strategy() -> impl Strategy<Value = Case> {
         (
             0usize..5000,
             1usize..120,
             prop::sample::select(vec![0u32, 1, 30, 100]),
+            prop::sample::select(vec![100.0f32, 20_000.0, 0.5]),
+            prop::sample::select(vec![(0.0f32, 100.0f32), (5.0, 5.0), (100.0, 0.0)]),
         )
-            .prop_flat_map(|(n, w, d)| {
+            .prop_flat_map(|(n, w, d, h, yr)| {
                 prop::collection::vec(any::<(u16, u8)>(), n..=n).prop_map(move |v| {
                     let y = v
                         .iter()
@@ -393,17 +405,17 @@ mod tests {
                             }
                         })
                         .collect();
-                    (y, w)
+                    (y, w, h, yr)
                 })
             })
     }
 
     proptest! {
         #[test]
-        fn scan_matches_bruteforce((y, w) in series_strategy(), m4 in any::<bool>()) {
+        fn scan_matches_bruteforce((y, w, h, yr) in series_strategy(), m4 in any::<bool>()) {
             prop_assume!(!y.is_empty());
             let x = xs(y.len());
-            let win = win((y.len().max(2) - 1) as f64, w);
+            let win = Window { height_px: h, y_min: yr.0, y_max: yr.1, ..win((y.len().max(2) - 1) as f64, w) };
             let mode = if m4 { LineMode::M4 } else { LineMode::MinMax };
             let (o, b, n) = run(&x, &y, &win, mode);
             let (pts, br) = brute(&x, &y, &win, m4);
@@ -426,20 +438,9 @@ mod tests {
             let (o, b, n) = run(&x, &y, &w, mode);
             prop_assert_eq!(o.len(), n * 2);
             prop_assert!(o.iter().all(|v| v.is_finite()));
-            prop_assert!(n <= x.len().min(y.len()));
+            let cap = if m4 { 4 } else { 2 } * wpx.min(MAX_WIDTH_PX);
+            prop_assert!(n <= cap);
             prop_assert!(b.windows(2).all(|p| p[0] < p[1]) && b.iter().all(|&k| k >= 1 && (k as usize) < n));
-        }
-
-        // The 2x / 4x per-column bound holds when there are no gaps (each column is one run).
-        #[test]
-        fn scan_gapless_is_bounded(n in 0usize..3000, w in 1usize..200, seed in any::<u32>(), m4 in any::<bool>()) {
-            let mut s = seed;
-            let y: Vec<f32> = (0..n).map(|_| { s = s.wrapping_mul(1664525).wrapping_add(1013904223); (s >> 8) as f32 / 167772.16 }).collect();
-            let mode = if m4 { LineMode::M4 } else { LineMode::MinMax };
-            let (_, b, k) = run(&xs(n), &y, &win(n.max(2) as f64 - 1.0, w), mode);
-            let cap = if m4 { 4 } else { 2 } * w;
-            prop_assert!(k <= cap);
-            prop_assert!(b.is_empty());
         }
     }
 }

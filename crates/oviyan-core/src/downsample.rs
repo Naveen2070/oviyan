@@ -57,7 +57,11 @@ pub fn minmax(
                 max_i = i;
             }
         }
-        let (first, second) = if min_i < max_i { (min_i, max_i) } else { (max_i, min_i) };
+        let (first, second) = if min_i < max_i {
+            (min_i, max_i)
+        } else {
+            (max_i, min_i)
+        };
         push(first);
         if second != first {
             push(second);
@@ -77,7 +81,13 @@ pub fn lttb(x: &[f64], y: &[f32], threshold: usize, out: &mut [f64]) -> usize {
     if threshold >= n || threshold < 3 {
         let k = if threshold >= n { n } else { threshold.min(n) };
         // threshold < 3: keep endpoints only (or first point)
-        let idx: Vec<usize> = if threshold >= n { (0..n).collect() } else if k == 1 { vec![0] } else { vec![0, n - 1] };
+        let idx: Vec<usize> = if threshold >= n {
+            (0..n).collect()
+        } else if k == 1 {
+            vec![0]
+        } else {
+            vec![0, n - 1]
+        };
         for (j, &i) in idx.iter().enumerate() {
             out[j * 2] = x[i];
             out[j * 2 + 1] = y[i] as f64;
@@ -152,13 +162,24 @@ impl Pyramid {
             for b in self.levels[k - 1].len()..(y.len() >> k) {
                 let node = if k == 1 {
                     let (i, j) = (2 * b, 2 * b + 1);
-                    [if y[j] < y[i] { j } else { i } as u32, if y[j] > y[i] { j } else { i } as u32]
+                    [
+                        if y[j] < y[i] { j } else { i } as u32,
+                        if y[j] > y[i] { j } else { i } as u32,
+                    ]
                 } else {
                     let prev = &self.levels[k - 2];
                     let (l, r) = (prev[2 * b], prev[2 * b + 1]);
                     [
-                        if y[r[0] as usize] < y[l[0] as usize] { r[0] } else { l[0] },
-                        if y[r[1] as usize] > y[l[1] as usize] { r[1] } else { l[1] },
+                        if y[r[0] as usize] < y[l[0] as usize] {
+                            r[0]
+                        } else {
+                            l[0]
+                        },
+                        if y[r[1] as usize] > y[l[1] as usize] {
+                            r[1]
+                        } else {
+                            l[1]
+                        },
                     ]
                 };
                 self.levels[k - 1].push(node);
@@ -184,7 +205,10 @@ impl Pyramid {
             if lo & 1 == 1 {
                 match k {
                     0 => take(lo, lo),
-                    _ => take(self.levels[k - 1][lo][0] as usize, self.levels[k - 1][lo][1] as usize),
+                    _ => take(
+                        self.levels[k - 1][lo][0] as usize,
+                        self.levels[k - 1][lo][1] as usize,
+                    ),
                 }
                 lo += 1;
             }
@@ -192,7 +216,10 @@ impl Pyramid {
                 hi -= 1;
                 match k {
                     0 => take(hi, hi),
-                    _ => take(self.levels[k - 1][hi][0] as usize, self.levels[k - 1][hi][1] as usize),
+                    _ => take(
+                        self.levels[k - 1][hi][0] as usize,
+                        self.levels[k - 1][hi][1] as usize,
+                    ),
                 }
             }
             lo >>= 1;
@@ -257,7 +284,11 @@ pub fn m4_pyramid(
             continue;
         }
         let (mn, mx) = pyr.range(y, b_start, b_end + 1);
-        let mut idx = if m4 { [b_start, mn, mx, b_end] } else { [mn, mx, mn, mx] };
+        let mut idx = if m4 {
+            [b_start, mn, mx, b_end]
+        } else {
+            [mn, mx, mn, mx]
+        };
         idx.sort_unstable();
         let mut prev = usize::MAX;
         for i in idx {
@@ -292,7 +323,17 @@ mod tests {
         let mut y = vec![0.0f32; n];
         y[50_000] = 100.0;
         let mut out = vec![0.0; 800 * 4];
-        let pts = minmax(&x, &y, 0.0, (n - 1) as f64, 800, 100.0, 0.0, 100.0, &mut out);
+        let pts = minmax(
+            &x,
+            &y,
+            0.0,
+            (n - 1) as f64,
+            800,
+            100.0,
+            0.0,
+            100.0,
+            &mut out,
+        );
         assert!(pts <= 1600);
         let top = (0..pts).any(|i| out[i * 2 + 1] == 0.0); // py == 0 is y_max
         assert!(top, "spike dropped");
@@ -348,8 +389,12 @@ mod tests {
             }
             let (mut mn, mut mx) = (bs, bs);
             for i in bs..=be {
-                if y[i] < y[mn] { mn = i }
-                if y[i] > y[mx] { mx = i }
+                if y[i] < y[mn] {
+                    mn = i
+                }
+                if y[i] > y[mx] {
+                    mx = i
+                }
             }
             let mut c = [bs, mn, mx, be];
             c.sort_unstable();
@@ -366,7 +411,11 @@ mod tests {
     fn m4_matches_linear_scan_and_is_x_ordered() {
         let (x, y) = series(100_003, 12345);
         let p = Pyramid::new(&y);
-        for (x0, x1, w) in [(0.0, 100_002.0, 800), (1234.5, 77_777.0, 333), (50_000.0, 52_000.0, 100)] {
+        for (x0, x1, w) in [
+            (0.0, 100_002.0, 800),
+            (1234.5, 77_777.0, 333),
+            (50_000.0, 52_000.0, 100),
+        ] {
             let mut out = vec![0.0; w * 8];
             let k = m4_pyramid(true, &p, &x, &y, x0, x1, w, 100.0, 0.0, 1.0, &mut out);
             let got: Vec<(f32, f32)> = (0..k).map(|i| (out[i * 2], out[i * 2 + 1])).collect();
@@ -385,8 +434,23 @@ mod tests {
             y[pos] = 100.0;
             let p = Pyramid::new(&y);
             let mut out = vec![0.0; 800 * 8];
-            let k = m4_pyramid(true, &p, &x, &y, 0.0, (n - 1) as f64, 800, 100.0, 0.0, 100.0, &mut out);
-            assert!((0..k).any(|i| out[i * 2 + 1] == 0.0), "spike at {pos} dropped");
+            let k = m4_pyramid(
+                true,
+                &p,
+                &x,
+                &y,
+                0.0,
+                (n - 1) as f64,
+                800,
+                100.0,
+                0.0,
+                100.0,
+                &mut out,
+            );
+            assert!(
+                (0..k).any(|i| out[i * 2 + 1] == 0.0),
+                "spike at {pos} dropped"
+            );
         }
     }
 
@@ -398,8 +462,32 @@ mod tests {
         y[40_001] = 100.0;
         let p = Pyramid::new(&y);
         let (mut a, mut b) = (vec![0.0; 800 * 8], vec![0.0; 800 * 8]);
-        let k4 = m4_pyramid(true, &p, &x, &y, 0.0, (n - 1) as f64, 800, 100.0, 0.0, 100.0, &mut a);
-        let k2 = m4_pyramid(false, &p, &x, &y, 0.0, (n - 1) as f64, 800, 100.0, 0.0, 100.0, &mut b);
+        let k4 = m4_pyramid(
+            true,
+            &p,
+            &x,
+            &y,
+            0.0,
+            (n - 1) as f64,
+            800,
+            100.0,
+            0.0,
+            100.0,
+            &mut a,
+        );
+        let k2 = m4_pyramid(
+            false,
+            &p,
+            &x,
+            &y,
+            0.0,
+            (n - 1) as f64,
+            800,
+            100.0,
+            0.0,
+            100.0,
+            &mut b,
+        );
         assert!(k2 <= 800 * 2 && k2 < k4);
         assert!((0..k2).any(|i| b[i * 2 + 1] == 0.0), "spike dropped");
     }
@@ -410,7 +498,11 @@ mod tests {
         let mut p = Pyramid::new(&y[..1]);
         for cut in [2, 3, 100, 4_097, 33_333, 70_001] {
             p.extend(&y[..cut]);
-            assert_eq!(p.levels, Pyramid::new(&y[..cut]).levels, "after appending to {cut}");
+            assert_eq!(
+                p.levels,
+                Pyramid::new(&y[..cut]).levels,
+                "after appending to {cut}"
+            );
         }
     }
 
@@ -418,6 +510,9 @@ mod tests {
     fn empty_and_degenerate() {
         let mut out = [0.0; 8];
         assert_eq!(minmax(&[], &[], 0.0, 1.0, 10, 10.0, 0.0, 1.0, &mut out), 0);
-        assert_eq!(minmax(&[0.0], &[0.0], 1.0, 1.0, 10, 10.0, 0.0, 1.0, &mut out), 0);
+        assert_eq!(
+            minmax(&[0.0], &[0.0], 1.0, 1.0, 10, 10.0, 0.0, 1.0, &mut out),
+            0
+        );
     }
 }

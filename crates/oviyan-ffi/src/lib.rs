@@ -22,27 +22,73 @@ mod wasm {
     impl WasmSeries {
         #[wasm_bindgen(constructor)]
         pub fn new(x: &[f64], y: &[f32]) -> WasmSeries {
-            WasmSeries { x: x.to_vec(), y: y.to_vec(), out: Vec::new(), pyr: None }
+            WasmSeries {
+                x: x.to_vec(),
+                y: y.to_vec(),
+                out: Vec::new(),
+                pyr: None,
+            }
         }
 
         /// Returns the number of (px, py) points written to the output buffer.
-        pub fn minmax(&mut self, x0: f64, x1: f64, width_px: u32, height_px: f32, y_min: f32, y_max: f32) -> u32 {
+        pub fn minmax(
+            &mut self,
+            x0: f64,
+            x1: f64,
+            width_px: u32,
+            height_px: f32,
+            y_min: f32,
+            y_max: f32,
+        ) -> u32 {
             let need = width_px as usize * 4;
             if self.out.len() < need {
                 self.out.resize(need, 0.0);
             }
-            downsample::minmax(&self.x, &self.y, x0, x1, width_px as usize, height_px, y_min, y_max, &mut self.out) as u32
+            downsample::minmax(
+                &self.x,
+                &self.y,
+                x0,
+                x1,
+                width_px as usize,
+                height_px,
+                y_min,
+                y_max,
+                &mut self.out,
+            ) as u32
         }
 
         /// M4 (first/min/max/last per column) via the pyramid, built on first call (~8 B/point).
         /// Output holds up to 4 points per column.
-        pub fn m4_pyramid(&mut self, m4: bool, x0: f64, x1: f64, width_px: u32, height_px: f32, y_min: f32, y_max: f32) -> u32 {
+        pub fn m4_pyramid(
+            &mut self,
+            m4: bool,
+            x0: f64,
+            x1: f64,
+            width_px: u32,
+            height_px: f32,
+            y_min: f32,
+            y_max: f32,
+        ) -> u32 {
             let need = width_px as usize * 8;
             if self.out.len() < need {
                 self.out.resize(need, 0.0);
             }
-            let pyr = self.pyr.get_or_insert_with(|| downsample::Pyramid::new(&self.y));
-            downsample::m4_pyramid(m4, pyr, &self.x, &self.y, x0, x1, width_px as usize, height_px, y_min, y_max, &mut self.out) as u32
+            let pyr = self
+                .pyr
+                .get_or_insert_with(|| downsample::Pyramid::new(&self.y));
+            downsample::m4_pyramid(
+                m4,
+                pyr,
+                &self.x,
+                &self.y,
+                x0,
+                x1,
+                width_px as usize,
+                height_px,
+                y_min,
+                y_max,
+                &mut self.out,
+            ) as u32
         }
 
         /// Appends points (streaming); keeps the pyramid in sync incrementally if it exists.

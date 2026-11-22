@@ -1,0 +1,1025 @@
+{
+  "12th-gen-intel-r-core-tm-i7-1255u": {
+    "spec": {
+      "label": "12th Gen Intel(R) Core(TM) i7-1255U / win32",
+      "details": {
+        "CPU": "12th Gen Intel(R) Core(TM) i7-1255U",
+        "OS": "win32 x64",
+        "Browser": "Chromium 159.0.8154.6",
+        "Note": "seeded from earlier manual run; RAM/GPU missing — rerun bench:desktop"
+      }
+    },
+    "date": "2026-11-22",
+    "suites": {
+      "isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.60",
+            "draw": "0.10 / 0.20",
+            "totalP95": "0.70",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes"
+          },
+          "1M": {
+            "ds": "0.90 / 1.80",
+            "draw": "0.10 / 0.10",
+            "totalP95": "1.90",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes"
+          },
+          "5M": {
+            "ds": "2.70 / 5.70",
+            "draw": "0.00 / 0.10",
+            "totalP95": "5.80",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes"
+          }
+        },
+        "sparkline": {
+          "totalP50P95": "2.40 / 2.80",
+          "rafP95": "16.90",
+          "dropped": "0 / 300 (0.0%)",
+          "pass": "Yes"
+        }
+      },
+      "domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP95": "0.60",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes"
+          },
+          "1M": {
+            "ds": "1.00 / 1.90",
+            "draw": "0.10 / 0.10",
+            "totalP95": "1.90",
+            "rafP95": "16.80",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes"
+          },
+          "5M": {
+            "ds": "2.80 / 6.10",
+            "draw": "0.00 / 0.10",
+            "totalP95": "6.20",
+            "rafP95": "16.80",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes"
+          }
+        },
+        "sparkline": {
+          "totalP50P95": "3.00 / 3.40",
+          "rafP95": "16.90",
+          "dropped": "0 / 300 (0.0%)",
+          "pass": "Yes"
+        }
+      },
+      "cpu4x": {
+        "singleResults": {
+          "100k": {
+            "ds": "1.00 / 2.10",
+            "draw": "0.20 / 0.50",
+            "totalP95": "2.30",
+            "rafP95": "16.80",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes"
+          },
+          "1M": {
+            "ds": "4.10 / 9.20",
+            "draw": "0.20 / 0.40",
+            "totalP95": "9.40",
+            "rafP95": "16.80",
+            "dropped": "9 / 300 (3.0%)",
+            "pass": "No"
+          },
+          "5M": {
+            "ds": "13.70 / 27.10",
+            "draw": "0.20 / 0.40",
+            "totalP95": "27.30",
+            "rafP95": "33.40",
+            "dropped": "120 / 300 (40.0%)",
+            "pass": "No"
+          }
+        },
+        "sparkline": {
+          "totalP50P95": "15.50 / 18.50",
+          "rafP95": "33.40",
+          "dropped": "146 / 300 (48.7%)",
+          "pass": "No"
+        }
+      }
+    }
+  },
+  "11th-gen-intel-r-core-tm-i3-1125g4-2-00ghz-16gb-win32-x64": {
+    "spec": {
+      "label": "11th Gen Intel(R) Core(TM) i3-1125G4 @ 2.00GHz / 16 GB / win32",
+      "details": {
+        "CPU": "11th Gen Intel(R) Core(TM) i3-1125G4 @ 2.00GHz (8 threads)",
+        "RAM": "16 GB",
+        "GPU": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A78) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "OS": "win32 10.0.26300 x64",
+        "Browser": "Chromium 159.0.8154.6"
+      }
+    },
+    "date": "2026-11-22",
+    "suites": {
+      "isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "1M": {
+            "ds": "1.00 / 2.00",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "1.10 / 2.10",
+            "totalP95": "2.10",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "5M": {
+            "ds": "4.10 / 8.70",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "4.10 / 8.80",
+            "totalP95": "8.80",
+            "rafP95": "16.80",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          }
+        },
+        "sparkline": {
+          "ds": "2.90 / 4.20",
+          "draw": "0.30 / 0.60",
+          "totalP50P95": "3.20 / 4.60",
+          "totalP95": "4.60",
+          "rafP95": "16.90",
+          "dropped": "2 / 300 (0.7%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "16.80",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "1M": {
+            "ds": "1.10 / 2.30",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "1.10 / 2.30",
+            "totalP95": "2.30",
+            "rafP95": "17.00",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "5M": {
+            "ds": "3.90 / 7.50",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "3.90 / 7.50",
+            "totalP95": "7.50",
+            "rafP95": "17.00",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          }
+        },
+        "sparkline": {
+          "ds": "2.60 / 3.80",
+          "draw": "0.20 / 0.50",
+          "totalP50P95": "3.30 / 4.90",
+          "totalP95": "4.90",
+          "rafP95": "16.80",
+          "dropped": "0 / 300 (0.0%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "cpu4x": {
+        "singleResults": {
+          "100k": {
+            "ds": "1.40 / 7.10",
+            "draw": "0.30 / 1.80",
+            "totalP50P95": "1.70 / 8.20",
+            "totalP95": "8.20",
+            "rafP95": "33.40",
+            "dropped": "53 / 300 (17.7%)",
+            "pass": "No",
+            "buildMs": 0
+          },
+          "1M": {
+            "ds": "7.30 / 20.90",
+            "draw": "0.30 / 0.90",
+            "totalP50P95": "7.60 / 21.20",
+            "totalP95": "21.20",
+            "rafP95": "33.50",
+            "dropped": "127 / 300 (42.3%)",
+            "pass": "No",
+            "buildMs": 0
+          },
+          "5M": {
+            "ds": "20.60 / 51.30",
+            "draw": "0.30 / 0.60",
+            "totalP50P95": "20.90 / 51.50",
+            "totalP95": "51.50",
+            "rafP95": "66.70",
+            "dropped": "235 / 300 (78.3%)",
+            "pass": "No",
+            "buildMs": 0
+          }
+        },
+        "sparkline": {
+          "ds": "15.60 / 30.50",
+          "draw": "1.50 / 4.90",
+          "totalP50P95": "22.40 / 41.20",
+          "totalP95": "41.20",
+          "rafP95": "66.70",
+          "dropped": "266 / 300 (88.7%)",
+          "pass": "No",
+          "buildMs": 0
+        }
+      },
+      "wasm:isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.40",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.20 / 0.50",
+            "totalP95": "0.50",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 1
+          },
+          "1M": {
+            "ds": "1.30 / 2.90",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "1.40 / 3.00",
+            "totalP95": "3.00",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 5
+          },
+          "5M": {
+            "ds": "6.10 / 15.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "6.20 / 15.20",
+            "totalP95": "15.20",
+            "rafP95": "17.00",
+            "dropped": "2 / 300 (0.7%)",
+            "pass": "Yes",
+            "buildMs": 31
+          }
+        },
+        "sparkline": {
+          "ds": "3.20 / 3.60",
+          "draw": "0.20 / 0.60",
+          "totalP50P95": "3.50 / 4.00",
+          "totalP95": "4.00",
+          "rafP95": "16.80",
+          "dropped": "0 / 300 (0.0%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "wasm:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "17.00",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 1
+          },
+          "1M": {
+            "ds": "1.40 / 3.00",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.50 / 3.10",
+            "totalP95": "3.10",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 6
+          },
+          "5M": {
+            "ds": "6.10 / 15.00",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "6.10 / 15.00",
+            "totalP95": "15.00",
+            "rafP95": "17.00",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 34
+          }
+        },
+        "sparkline": {
+          "ds": "3.10 / 3.60",
+          "draw": "0.20 / 0.50",
+          "totalP50P95": "3.90 / 4.70",
+          "totalP95": "4.70",
+          "rafP95": "16.80",
+          "dropped": "2 / 300 (0.7%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "pyr:isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.40",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.50",
+            "totalP95": "0.50",
+            "rafP95": "17.00",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 2
+          },
+          "1M": {
+            "ds": "0.50 / 0.70",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.60 / 0.80",
+            "totalP95": "0.80",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 12
+          },
+          "5M": {
+            "ds": "0.70 / 1.10",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.80 / 1.20",
+            "totalP95": "1.20",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 72
+          }
+        },
+        "sparkline": {
+          "ds": "1.40 / 2.00",
+          "draw": "0.40 / 0.70",
+          "totalP50P95": "1.80 / 2.70",
+          "totalP95": "2.70",
+          "rafP95": "33.40",
+          "dropped": "65 / 300 (21.7%)",
+          "pass": "No",
+          "buildMs": 1
+        }
+      },
+      "pyr:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.40",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.50",
+            "totalP95": "0.50",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 1
+          },
+          "1M": {
+            "ds": "0.50 / 0.70",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.60 / 0.90",
+            "totalP95": "0.90",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 12
+          },
+          "5M": {
+            "ds": "0.80 / 1.00",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.90 / 1.10",
+            "totalP95": "1.10",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 74
+          }
+        },
+        "sparkline": {
+          "ds": "1.40 / 2.10",
+          "draw": "0.40 / 0.70",
+          "totalP50P95": "2.30 / 3.40",
+          "totalP95": "3.40",
+          "rafP95": "33.40",
+          "dropped": "83 / 300 (27.7%)",
+          "pass": "No",
+          "buildMs": 0
+        }
+      },
+      "tspyr:isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.30 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.40 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 2
+          },
+          "1M": {
+            "ds": "0.60 / 1.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.70 / 1.30",
+            "totalP95": "1.30",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 16
+          },
+          "5M": {
+            "ds": "1.10 / 1.60",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.20 / 1.80",
+            "totalP95": "1.80",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 74
+          }
+        },
+        "sparkline": {
+          "ds": "1.80 / 2.90",
+          "draw": "0.40 / 0.80",
+          "totalP50P95": "2.20 / 3.50",
+          "totalP95": "3.50",
+          "rafP95": "33.40",
+          "dropped": "75 / 300 (25.0%)",
+          "pass": "No",
+          "buildMs": 1
+        }
+      },
+      "tspyr:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.40",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.50",
+            "totalP95": "0.50",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 2
+          },
+          "1M": {
+            "ds": "0.70 / 1.10",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.80 / 1.20",
+            "totalP95": "1.20",
+            "rafP95": "17.00",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 15
+          },
+          "5M": {
+            "ds": "0.90 / 1.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.00 / 1.30",
+            "totalP95": "1.30",
+            "rafP95": "16.90",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 72
+          }
+        },
+        "sparkline": {
+          "ds": "1.60 / 2.40",
+          "draw": "0.40 / 0.70",
+          "totalP50P95": "2.60 / 3.70",
+          "totalP95": "3.70",
+          "rafP95": "33.40",
+          "dropped": "69 / 300 (23.0%)",
+          "pass": "No",
+          "buildMs": 1
+        }
+      },
+      "wasm:cpu4x": {
+        "singleResults": {
+          "100k": {
+            "ds": "1.00 / 6.30",
+            "draw": "0.30 / 2.00",
+            "totalP50P95": "1.40 / 7.30",
+            "totalP95": "7.30",
+            "rafP95": "33.40",
+            "dropped": "55 / 300 (18.3%)",
+            "pass": "No",
+            "buildMs": 2
+          },
+          "1M": {
+            "ds": "7.80 / 22.00",
+            "draw": "0.30 / 1.00",
+            "totalP50P95": "8.20 / 22.10",
+            "totalP95": "22.10",
+            "rafP95": "50.00",
+            "dropped": "151 / 300 (50.3%)",
+            "pass": "No",
+            "buildMs": 24
+          },
+          "5M": {
+            "ds": "35.60 / 85.40",
+            "draw": "0.30 / 0.60",
+            "totalP50P95": "36.30 / 85.60",
+            "totalP95": "85.60",
+            "rafP95": "100.10",
+            "dropped": "268 / 300 (89.3%)",
+            "pass": "No",
+            "buildMs": 180
+          }
+        },
+        "sparkline": {
+          "ds": "18.40 / 33.40",
+          "draw": "1.70 / 4.90",
+          "totalP50P95": "24.80 / 45.80",
+          "totalP95": "45.80",
+          "rafP95": "66.70",
+          "dropped": "280 / 300 (93.3%)",
+          "pass": "No",
+          "buildMs": 1
+        }
+      },
+      "pyr:cpu4x": {
+        "singleResults": {
+          "100k": {
+            "ds": "1.00 / 5.90",
+            "draw": "0.40 / 1.90",
+            "totalP50P95": "1.50 / 6.90",
+            "totalP95": "6.90",
+            "rafP95": "33.40",
+            "dropped": "63 / 300 (21.0%)",
+            "pass": "No",
+            "buildMs": 19
+          },
+          "1M": {
+            "ds": "2.50 / 11.00",
+            "draw": "0.50 / 3.30",
+            "totalP50P95": "3.00 / 13.70",
+            "totalP95": "13.70",
+            "rafP95": "33.50",
+            "dropped": "80 / 300 (26.7%)",
+            "pass": "No",
+            "buildMs": 57
+          },
+          "5M": {
+            "ds": "3.50 / 10.60",
+            "draw": "0.50 / 1.10",
+            "totalP50P95": "4.10 / 12.00",
+            "totalP95": "12.00",
+            "rafP95": "33.40",
+            "dropped": "70 / 300 (23.3%)",
+            "pass": "No",
+            "buildMs": 376
+          }
+        },
+        "sparkline": {
+          "ds": "7.20 / 20.80",
+          "draw": "2.10 / 7.50",
+          "totalP50P95": "13.10 / 34.00",
+          "totalP95": "34.00",
+          "rafP95": "50.10",
+          "dropped": "234 / 300 (78.0%)",
+          "pass": "No",
+          "buildMs": 4
+        }
+      },
+      "tspyr:cpu4x": {
+        "singleResults": {
+          "100k": {
+            "ds": "1.40 / 7.70",
+            "draw": "0.50 / 2.10",
+            "totalP50P95": "1.80 / 9.00",
+            "totalP95": "9.00",
+            "rafP95": "33.50",
+            "dropped": "71 / 300 (23.7%)",
+            "pass": "No",
+            "buildMs": 20
+          },
+          "1M": {
+            "ds": "3.30 / 14.50",
+            "draw": "0.50 / 2.40",
+            "totalP50P95": "3.80 / 15.40",
+            "totalP95": "15.40",
+            "rafP95": "33.50",
+            "dropped": "103 / 300 (34.3%)",
+            "pass": "No",
+            "buildMs": 83
+          },
+          "5M": {
+            "ds": "5.00 / 16.00",
+            "draw": "0.50 / 2.50",
+            "totalP50P95": "5.60 / 17.20",
+            "totalP95": "17.20",
+            "rafP95": "33.50",
+            "dropped": "113 / 300 (37.7%)",
+            "pass": "No",
+            "buildMs": 1110
+          }
+        },
+        "sparkline": {
+          "ds": "10.20 / 20.80",
+          "draw": "2.30 / 5.80",
+          "totalP50P95": "17.40 / 31.60",
+          "totalP95": "31.60",
+          "rafP95": "50.10",
+          "dropped": "259 / 300 (86.3%)",
+          "pass": "No",
+          "buildMs": 3
+        }
+      }
+    }
+  },
+  "android-i2221": {
+    "spec": {
+      "label": "Android I2221",
+      "details": {
+        "Device": "I2221",
+        "User agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      }
+    },
+    "date": "2026-11-22",
+    "suites": {
+      "isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "0.20 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "1M": {
+            "ds": "1.00 / 1.90",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "1.00 / 2.00",
+            "totalP95": "2.00",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "5M": {
+            "ds": "3.40 / 7.60",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "3.40 / 7.80",
+            "totalP95": "7.80",
+            "rafP95": "11.10",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 0
+          }
+        },
+        "sparkline": {
+          "ds": "3.20 / 3.90",
+          "draw": "0.30 / 0.60",
+          "totalP50P95": "3.50 / 4.40",
+          "totalP95": "4.40",
+          "rafP95": "11.10",
+          "dropped": "1 / 300 (0.3%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.70",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.70",
+            "totalP95": "0.70",
+            "rafP95": "11.10",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "1M": {
+            "ds": "1.40 / 3.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.50 / 3.20",
+            "totalP95": "3.20",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 0
+          },
+          "5M": {
+            "ds": "4.20 / 7.60",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "4.30 / 7.70",
+            "totalP95": "7.70",
+            "rafP95": "11.10",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 0
+          }
+        },
+        "sparkline": {
+          "ds": "3.10 / 4.20",
+          "draw": "0.30 / 0.60",
+          "totalP50P95": "4.10 / 6.50",
+          "totalP95": "6.50",
+          "rafP95": "24.70",
+          "dropped": "39 / 300 (13.0%)",
+          "pass": "No",
+          "buildMs": 0
+        }
+      },
+      "wasm:isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.50 / 1.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.60 / 1.30",
+            "totalP95": "1.30",
+            "rafP95": "16.60",
+            "dropped": "2 / 300 (0.7%)",
+            "pass": "Yes",
+            "buildMs": 1
+          },
+          "1M": {
+            "ds": "4.40 / 9.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "4.50 / 9.60",
+            "totalP95": "9.60",
+            "rafP95": "16.60",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 11
+          },
+          "5M": {
+            "ds": "10.10 / 20.80",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "10.10 / 20.80",
+            "totalP95": "20.80",
+            "rafP95": "16.70",
+            "dropped": "14 / 300 (4.7%)",
+            "pass": "No",
+            "buildMs": 46
+          }
+        },
+        "sparkline": {
+          "ds": "4.90 / 5.70",
+          "draw": "0.30 / 0.70",
+          "totalP50P95": "5.30 / 6.20",
+          "totalP95": "6.20",
+          "rafP95": "16.60",
+          "dropped": "0 / 300 (0.0%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "wasm:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.50 / 1.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.50 / 1.30",
+            "totalP95": "1.30",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 2
+          },
+          "1M": {
+            "ds": "3.70 / 7.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "3.70 / 7.30",
+            "totalP95": "7.30",
+            "rafP95": "16.60",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 13
+          },
+          "5M": {
+            "ds": "9.00 / 20.70",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "9.00 / 20.70",
+            "totalP95": "20.70",
+            "rafP95": "33.10",
+            "dropped": "25 / 300 (8.3%)",
+            "pass": "No",
+            "buildMs": 53
+          }
+        },
+        "sparkline": {
+          "ds": "4.50 / 5.30",
+          "draw": "0.30 / 0.70",
+          "totalP50P95": "5.50 / 6.40",
+          "totalP95": "6.40",
+          "rafP95": "16.60",
+          "dropped": "1 / 300 (0.3%)",
+          "pass": "Yes",
+          "buildMs": 0
+        }
+      },
+      "pyr:isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.30 / 0.70",
+            "draw": "0.20 / 0.40",
+            "totalP50P95": "0.50 / 0.90",
+            "totalP95": "0.90",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 6
+          },
+          "1M": {
+            "ds": "0.90 / 2.10",
+            "draw": "0.20 / 0.30",
+            "totalP50P95": "1.00 / 2.30",
+            "totalP95": "2.30",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 28
+          },
+          "5M": {
+            "ds": "1.40 / 1.90",
+            "draw": "0.20 / 0.30",
+            "totalP50P95": "1.60 / 2.00",
+            "totalP95": "2.00",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 143
+          }
+        },
+        "sparkline": {
+          "ds": "2.30 / 2.90",
+          "draw": "0.50 / 0.80",
+          "totalP50P95": "2.90 / 3.50",
+          "totalP95": "3.50",
+          "rafP95": "16.60",
+          "dropped": "2 / 300 (0.7%)",
+          "pass": "Yes",
+          "buildMs": 1
+        }
+      },
+      "pyr:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.30 / 0.50",
+            "draw": "0.10 / 0.30",
+            "totalP50P95": "0.40 / 0.70",
+            "totalP95": "0.70",
+            "rafP95": "16.60",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 5
+          },
+          "1M": {
+            "ds": "0.70 / 1.20",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.80 / 1.40",
+            "totalP95": "1.40",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 27
+          },
+          "5M": {
+            "ds": "1.20 / 1.80",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.30 / 1.90",
+            "totalP95": "1.90",
+            "rafP95": "16.60",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 143
+          }
+        },
+        "sparkline": {
+          "ds": "2.40 / 3.80",
+          "draw": "0.50 / 1.20",
+          "totalP50P95": "3.80 / 6.00",
+          "totalP95": "6.00",
+          "rafP95": "16.60",
+          "dropped": "3 / 300 (1.0%)",
+          "pass": "Yes",
+          "buildMs": 1
+        }
+      },
+      "tspyr:isolated": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.20 / 0.70",
+            "totalP95": "0.70",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 2
+          },
+          "1M": {
+            "ds": "0.50 / 1.70",
+            "draw": "0.10 / 0.30",
+            "totalP50P95": "0.60 / 2.10",
+            "totalP95": "2.10",
+            "rafP95": "19.10",
+            "dropped": "14 / 300 (4.7%)",
+            "pass": "No",
+            "buildMs": 19
+          },
+          "5M": {
+            "ds": "0.80 / 1.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.90 / 1.60",
+            "totalP95": "1.60",
+            "rafP95": "16.60",
+            "dropped": "2 / 300 (0.7%)",
+            "pass": "Yes",
+            "buildMs": 111
+          }
+        },
+        "sparkline": {
+          "ds": "2.40 / 3.30",
+          "draw": "0.50 / 1.00",
+          "totalP50P95": "3.10 / 4.40",
+          "totalP95": "4.40",
+          "rafP95": "16.60",
+          "dropped": "1 / 300 (0.3%)",
+          "pass": "Yes",
+          "buildMs": 2
+        }
+      },
+      "tspyr:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 4
+          },
+          "1M": {
+            "ds": "0.70 / 1.10",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.80 / 1.20",
+            "totalP95": "1.20",
+            "rafP95": "16.60",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 20
+          },
+          "5M": {
+            "ds": "1.30 / 1.90",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.40 / 2.00",
+            "totalP95": "2.00",
+            "rafP95": "16.60",
+            "dropped": "1 / 300 (0.3%)",
+            "pass": "Yes",
+            "buildMs": 67
+          }
+        },
+        "sparkline": {
+          "ds": "2.30 / 2.90",
+          "draw": "0.50 / 1.00",
+          "totalP50P95": "3.50 / 4.40",
+          "totalP95": "4.40",
+          "rafP95": "16.60",
+          "dropped": "1 / 300 (0.3%)",
+          "pass": "Yes",
+          "buildMs": 1
+        }
+      }
+    }
+  }
+}

@@ -6,7 +6,9 @@
     "dev:host": "pnpm --filter bench-v0 dev --host",
     "build": "pnpm --filter bench-v0 build",
     "bench:desktop": "node scripts/record-baseline.mjs",
-    "bench:android": "node scripts/record-baseline.mjs --android"
+    "bench:android": "node scripts/record-baseline.mjs --android",
+    "build:wasm": "wasm-pack build crates/oviyan-ffi --release --target web --out-dir ../../packages/bench-v0/src/wasm",
+    "bench:engines": "node scripts/bench-engines.mjs"
   },
   "devDependencies": {
     "playwright": "^1.48.0"

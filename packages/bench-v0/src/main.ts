@@ -1,6 +1,6 @@
 import "./style.css";
 import { generateSeries, type SeriesData } from "./data";
-import { downsampleMinMax } from "./downsample";
+import { downsample, initEngine } from "./engine";
 
 const canvas = document.getElementById("chart") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d", { alpha: false })!;
@@ -124,7 +124,7 @@ function resize(): void {
   canvas.height = Math.floor(cssHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const needed = cssWidth * 4 + 16;
+  const needed = cssWidth * 8 + 16; // M4 emits up to 4 points per column
   if (outBuf.length < needed) {
     outBuf = new Float32Array(needed);
   }
@@ -133,17 +133,7 @@ function resize(): void {
 
 function renderSingle(): void {
   const t0 = performance.now();
-  const ptCount = downsampleMinMax(
-    series.x,
-    series.y,
-    viewX0,
-    viewX1,
-    cssWidth,
-    cssHeight,
-    series.yMin,
-    series.yMax,
-    outBuf
-  );
+  const ptCount = downsample(series, viewX0, viewX1, cssWidth, cssHeight, outBuf);
   const t1 = performance.now();
 
   ctx.fillStyle = "#ffffff";
@@ -207,7 +197,7 @@ function renderSparklines(phase: number): void {
     const x1 = x0 + span;
 
     const a = performance.now();
-    const pts = downsampleMinMax(item.data.x, item.data.y, x0, x1, w, h, item.data.yMin, item.data.yMax, outBuf);
+    const pts = downsample(item.data, x0, x1, w, h, outBuf);
     const b = performance.now();
 
     item.ctx.fillStyle = "#ffffff";
@@ -375,5 +365,7 @@ btnSparklines.addEventListener("click", () => {
   }
 });
 
-new ResizeObserver(resize).observe(canvas);
-resize();
+initEngine().then(() => {
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+});

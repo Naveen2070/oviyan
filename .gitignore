@@ -19,6 +19,7 @@ test-results/
 
 # WASM build outputs
 pkg/
+packages/bench-v0/src/wasm/
 *.wasm
 
 # Native Mobile (Android / iOS - for later phases)

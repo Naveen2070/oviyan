@@ -7,8 +7,8 @@ Read this file first. Deeper context is in the files listed under "Where to look
 ## Status (2026-11-22)
 
 - **v0.0 benchmark spike: done.** Results in `docs/BASELINE.md` (generated, do not hand-edit).
-- **Rust core so far:** min/max scan, min/max pyramid (O(log n) per pixel column, append-able), M4 output flag, linear/log/band scales, nice and time ticks, limits, error codes, libm shim. The downsampler is **not yet NaN-safe or total** (known blocker, fixed in Task 4/5).
-- **In progress:** display-list v0 builder. Execution plan: `.internal/exec-plan/2026-11-22-display-list-v0.md` (13 tasks). **Tasks 1-3 done** (docs/ADR, foundations, ticks/scales). **Next: Task 4** (total gap-aware linear scan), then Task 5 (NaN-safe pyramid). The plan's "Execution Mode per Task" table says which tasks use subagents and which run natively.
+- **Rust core so far:** min/max scan, min/max pyramid (O(log n) per pixel column, append-able), M4 output flag, linear/log/band scales, nice and time ticks, limits, error codes, libm shim. `scan` (linear, in `downsample/scan.rs`) is total and gap-aware; the pyramid is **not yet NaN-safe** (Task 5).
+- **In progress:** display-list v0 builder. Execution plan: `.internal/exec-plan/2026-11-22-display-list-v0.md` (13 tasks). **Tasks 1-4 done** (docs/ADR, foundations, ticks/scales, total gap-aware scan). **Next: Task 5** (NaN-safe pyramid with `query`, `visible_minmax`). The plan's "Execution Mode per Task" table says which tasks use subagents and which run natively; subagent runs keep a ledger in `.superpowers/sdd/` (local).
 - Not started: overlay list, C ABI, native players, React Native, export crate logic, area/scatter charts, dash/gradient tables.
 
 ## Folder structure

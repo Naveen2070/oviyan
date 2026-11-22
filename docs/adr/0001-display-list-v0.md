@@ -8,7 +8,7 @@ oviyan-core records a chart as a flat, versioned display list that players repla
 
 ## Decisions
 
-1. **Gaps.** The downsampler returns run splits: a `breaks` list of point indices where a new run starts. Non-finite samples are gaps. A one-point run is drawn as a zero-length round-cap segment. Empty ops are never emitted.
+1. **Gaps.** The downsampler returns run splits: a `breaks` list of point indices where a new run starts. Non-finite samples are gaps. When there are more than 2 samples per pixel, a pixel column is one unit: any usable sample draws through, and only fully empty columns create breaks. Gaps narrower than a pixel are therefore not rendered, which keeps output at most 2 points per column (4 with M4) for any input. A one-point run is drawn as a zero-length round-cap segment. Empty ops are never emitted.
 2. **Buffers.** Reusable `Vec`s owned by the builder or the caller. No lent slices; revisit only if a profile shows the copy.
 3. **Plot origin.** `ox, oy` fields on the downsampler's `Window`.
 4. **Maths.** `libm` behind one `math` module from day one. The decade exponent is corrected against exact powers of ten. Linux, macOS and WASM all run the goldens.

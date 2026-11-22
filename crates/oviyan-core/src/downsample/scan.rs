@@ -76,14 +76,15 @@ pub fn scan(
     };
     let y_scale = height / range;
 
-    let map = |i: usize| -> Option<(f32, f32)> {
+    // (px, py, y) of sample i, or None when the sample is unusable (see the doc comment)
+    let map = |i: usize| -> Option<(f32, f32, f32)> {
         let (xi, yi) = (*x.get(i)?, *y.get(i)?);
         if !xi.is_finite() || !yi.is_finite() {
             return None;
         }
         let px = w.ox + ((xi - w.x0) * x_scale) as f32;
         let py = w.oy + (height - (yi - w.y_min) * y_scale);
-        (px.is_finite() && py.is_finite()).then_some((px, py))
+        (px.is_finite() && py.is_finite()).then_some((px, py, yi))
     };
 
     let start = x.partition_point(|&v| v < w.x0).saturating_sub(1);
@@ -107,7 +108,7 @@ pub fn scan(
     if count <= width * 2 {
         for i in start..=end {
             match map(i) {
-                Some(p) => emit(p, &mut gap, out, breaks),
+                Some((px, py, _)) => emit((px, py), &mut gap, out, breaks),
                 None => gap = true,
             }
         }
@@ -127,10 +128,10 @@ pub fn scan(
             Option<Hit>,
         ) = (None, None, None, None);
         for i in b_start..=b_end {
-            let (Some(p), Some(&yi)) = (map(i), y.get(i)) else {
+            let Some((px, py, yi)) = map(i) else {
                 continue;
             };
-            let s = Some((i, p, yi));
+            let s = Some((i, (px, py), yi));
             first = first.or(s);
             if mn.is_none_or(|m| yi < m.2) {
                 mn = s;
@@ -144,6 +145,8 @@ pub fn scan(
             gap = true;
             continue;
         }
+        // ponytail: one small Vec per column per frame; switch to a fixed [Option<Hit>; 4] if the
+        // Task 6 perf guard shows allocation cost.
         let mut c: Vec<Hit> = if mode == LineMode::M4 {
             [first, mn, mx, last].into_iter().flatten().collect()
         } else {

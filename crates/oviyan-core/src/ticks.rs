@@ -1,20 +1,58 @@
-//! "Nice" tick generation (1/2/5 x 10^k steps), d3-style.
+//! "Nice" tick generation (1/2/5 x 10^k steps), d3-style. All maths goes through `math` so every
+//! target produces the same ticks.
 
-/// Returns tick values covering [min, max] with roughly `count` ticks.
-pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
-    if !(min.is_finite() && max.is_finite()) || count == 0 || min == max {
-        return if min == max && min.is_finite() {
-            vec![min]
+use crate::limits::MAX_TICKS;
+use crate::math;
+
+/// Largest integer k with `10^k <= x`, for finite `x > 0` (0 otherwise). Exact at powers of ten:
+/// libm's `log10` can land a hair either side of an integer, so the estimate is corrected against
+/// exact powers.
+pub fn decade_exponent(x: f64) -> i32 {
+    if !(x.is_finite() && x > 0.0) {
+        return 0;
+    }
+    let mut e = (math::log10(x).floor() as i32).clamp(-323, 308);
+    for _ in 0..3 {
+        if e < 308 && math::pow10(e + 1) <= x {
+            e += 1;
+        } else if e > -323 && math::pow10(e) > x {
+            e -= 1;
         } else {
-            vec![]
-        };
+            break;
+        }
+    }
+    e
+}
+
+/// Returns tick values covering [min, max] with roughly `count` ticks (at most `MAX_TICKS` are
+/// requested). Empty for non-finite input or a non-finite span.
+pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
+    if !(min.is_finite() && max.is_finite()) {
+        return vec![];
+    }
+    if min == max {
+        return vec![min];
+    }
+    if count == 0 {
+        return vec![];
     }
     let (lo, hi) = if min < max { (min, max) } else { (max, min) };
-    let step = nice_step((hi - lo) / count as f64);
-    let first = (lo / step).ceil() as i64;
-    let last = (hi / step).floor() as i64;
-    // multiply from integer index: avoids accumulated float drift
-    let mut v: Vec<f64> = (first..=last).map(|i| i as f64 * step).collect();
+    let span = hi - lo;
+    if !span.is_finite() {
+        return vec![];
+    }
+    let step = nice_step(span / count.min(MAX_TICKS) as f64);
+    if !(step.is_finite() && step > 0.0) {
+        return vec![];
+    }
+    let (first, last) = ((lo / step).ceil(), (hi / step).floor());
+    if !(last - first).is_finite() || last - first > (2 * MAX_TICKS + 2) as f64 {
+        return vec![];
+    }
+    // multiply from an integer index: avoids accumulated float drift
+    let mut v: Vec<f64> = (first as i64..=last as i64)
+        .map(|i| i as f64 * step)
+        .collect();
     if min > max {
         v.reverse();
     }
@@ -22,7 +60,7 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
 }
 
 fn nice_step(raw: f64) -> f64 {
-    let pow = 10f64.powf(raw.log10().floor());
+    let pow = math::pow10(decade_exponent(raw));
     let err = raw / pow;
     let mult = if err >= 7.07 {
         10.0
@@ -34,6 +72,16 @@ fn nice_step(raw: f64) -> f64 {
         1.0
     };
     mult * pow
+}
+
+/// Label text for a tick: fixed decimals derived from the step (never an exponent), no `-0`.
+pub fn format_tick(value: f64, step: f64) -> String {
+    let decimals = (-decade_exponent(step)).max(0) as usize;
+    let s = format!("{value:.decimals$}");
+    match s.strip_prefix('-') {
+        Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
+        _ => s,
+    }
 }
 
 /// Fixed time steps in ms, from 1 s to ~1 year. Ticks are in UTC.
@@ -60,18 +108,24 @@ const TIME_STEPS_MS: &[f64] = &[
 ];
 
 /// Tick timestamps (ms since epoch) in [min, max], picking the step closest to (max-min)/count.
+/// Empty when the span would need more than `2 * MAX_TICKS` ticks.
 pub fn time_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
     if !(min.is_finite() && max.is_finite()) || count == 0 || max <= min {
         return vec![];
     }
-    let target = (max - min) / count as f64;
+    let target = (max - min) / count.min(MAX_TICKS) as f64;
     let step = TIME_STEPS_MS
         .iter()
         .copied()
         .min_by(|a, b| (a - target).abs().total_cmp(&(b - target).abs()))
         .unwrap();
-    let (first, last) = ((min / step).ceil() as i64, (max / step).floor() as i64);
-    (first..=last).map(|i| i as f64 * step).collect()
+    let (first, last) = ((min / step).ceil(), (max / step).floor());
+    if !(last - first).is_finite() || last - first > (2 * MAX_TICKS) as f64 {
+        return vec![];
+    }
+    (first as i64..=last as i64)
+        .map(|i| i as f64 * step)
+        .collect()
 }
 
 #[cfg(test)]
@@ -98,9 +152,51 @@ mod tests {
     }
 
     #[test]
+    fn decade_exponent_at_exact_powers() {
+        for k in -6..=15 {
+            let x: f64 = format!("1e{k}").parse().unwrap();
+            assert_eq!(decade_exponent(x), k, "10^{k}");
+            assert_eq!(
+                decade_exponent(f64::from_bits(x.to_bits() - 1)),
+                k - 1,
+                "just below 10^{k}"
+            );
+        }
+        assert_eq!(decade_exponent(f64::NAN), 0);
+        assert_eq!(decade_exponent(-5.0), 0);
+    }
+
+    #[test]
+    fn nice_ticks_count_is_capped() {
+        assert!(nice_ticks(0.0, 1e300, 1_000_000).len() <= 2 * MAX_TICKS + 2);
+    }
+
+    #[test]
+    fn nice_ticks_rejects_non_finite() {
+        assert!(nice_ticks(0.0, f64::INFINITY, 5).is_empty());
+        assert!(nice_ticks(f64::NAN, 1.0, 5).is_empty());
+        assert!(nice_ticks(-f64::MAX, f64::MAX, 5).is_empty()); // span overflows
+    }
+
+    #[test]
     fn time_ticks_hourly() {
         let t = time_ticks(0.0, 6.0 * 3600e3, 6);
         assert_eq!(t.len(), 7);
         assert_eq!(t[1], 3600e3);
+    }
+
+    #[test]
+    fn time_ticks_huge_span_is_empty() {
+        assert!(time_ticks(0.0, 1e18, 5).is_empty());
+    }
+
+    #[test]
+    fn format_tick_cases() {
+        assert_eq!(format_tick(0.6000000000000001, 0.2), "0.6");
+        assert_eq!(format_tick(-0.0, 1.0), "0");
+        assert_eq!(format_tick(1500.0, 500.0), "1500");
+        assert_eq!(format_tick(0.05, 0.01), "0.05");
+        assert_eq!(format_tick(2.5, 0.5), "2.5");
+        assert_eq!(format_tick(-0.04, 0.5), "0.0");
     }
 }

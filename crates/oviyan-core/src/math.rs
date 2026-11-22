@@ -5,8 +5,21 @@ pub fn log10(x: f64) -> f64 {
     libm::log10(x)
 }
 
+/// 10^e as the correctly rounded double for every |e| <= 22 (built from exact multiplication and one
+/// division, no libm), and via libm beyond that.
 pub fn pow10(e: i32) -> f64 {
-    libm::pow(10.0, e as f64)
+    if (0..=22).contains(&e) {
+        (0..e).fold(1.0, |acc, _| acc * 10.0)
+    } else if (-22..0).contains(&e) {
+        1.0 / pow10(-e)
+    } else {
+        libm::pow(10.0, e as f64)
+    }
+}
+
+/// 10^e for a fractional exponent (log-scale inversion).
+pub fn pow10f(e: f64) -> f64 {
+    libm::pow(10.0, e)
 }
 
 #[cfg(test)]
@@ -21,6 +34,13 @@ mod tests {
         for (k, want) in table.iter().enumerate() {
             assert_eq!(pow10(k as i32), *want, "10^{k}");
         }
+    }
+
+    #[test]
+    fn pow10_negative_matches_literals() {
+        assert_eq!(pow10(-1), 1e-1);
+        assert_eq!(pow10(-3), 1e-3);
+        assert_eq!(pow10(-6), 1e-6);
     }
 
     #[test]

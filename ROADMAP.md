@@ -1,0 +1,44 @@
+# Roadmap
+
+Release plan and current position for Oviyan. Durations assume one full-time developer. Versions before v1.0 are experimental: the display-list format may change.
+
+## Timeline
+
+| Release | Focus | Est. duration | Validation gate | State |
+|---|---|---|---|---|
+| v0.0 | Benchmark spike | 1-2 weeks | 2D canvas plus downsampling is viable for 1M+ points | **Done** (see `docs/BASELINE.md`) |
+| v0.1 | Rust core, Web SDK, SVG export | 8-9 weeks | Display-list format, text strategy and config API validated with real users | **In progress** |
+| v0.2 | More chart types, PNG/PDF export | 4-5 weeks | Display list extends (`Arc`, `RectBatch`, gradients) without breaking changes | Not started |
+| v0.3 | Native iOS and Android players | 6-7 weeks | Cross-platform visual parity, 120 Hz and mid-range mobile performance | Not started |
+| v0.4 | React Native (Fabric + JSI), Expo | 4-5 weeks | 60 fps scrolling dashboards, no JS-thread work on zoom | Not started |
+| v1.0 | Animation, accessibility, semver lock | 4-5 weeks | Stable API, accessibility audit, display-list v1 frozen | Not started |
+| v1.x+ | Optional GPU backend (`wgpu`) | 6+ weeks | Only if real workloads fail the 2D player benchmarks | Deferred |
+
+## Now: v0.1 display-list v0 builder (6 of 13 steps done)
+
+| # | Step | State |
+|---|---|---|
+| 1 | ADR and format spec (`docs/adr/0001-display-list-v0.md`, `docs/display-list-format.md`) | Done |
+| 2 | Foundations: limits, error codes, libm shim, format version 0 | Done |
+| 3 | Deterministic ticks, validated scales, hairline snapping | Done |
+| 4 | Total, gap-aware scan downsampler | Done |
+| 5 | NaN-safe min/max pyramid with gap runs, `query`, `visible_minmax` | Done |
+| 6 | Wire `oviyan-ffi`, bench harness, performance guard | Done |
+| 7 | Opcode table and display-list builder | Next |
+| 8 | Decoder and validator | Pending |
+| 9 | Disassembler and golden-test harness | Pending |
+| 10 | Text measurer trait and fake | Pending |
+| 11 | Line chart layout and goldens | Pending |
+| 12 | Bar chart layout and golden | Pending |
+| 13 | CI and wrap-up | Pending |
+
+## v0.1 exit criteria
+
+- Golden display-list tests (rounded text dumps) pass on Linux, macOS and WASM.
+- Web SDK matches or beats the v0.0 baseline and stays within the WASM size budget.
+- Non-Latin fixtures (Tamil, Hindi, Arabic RTL, Thai, CJK, emoji) render without split grapheme clusters or missing-glyph boxes.
+- Published to npm and crates.io as `v0.1.0`.
+
+## Not started
+
+Overlay list, C ABI, native players, React Native, SVG/PNG/PDF export logic, area and scatter charts, dash and gradient tables.

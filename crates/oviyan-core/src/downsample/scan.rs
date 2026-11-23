@@ -1,40 +1,7 @@
 //! Total, gap-aware linear scan. Never panics on any input: lengths are clamped to the shorter
 //! slice, the window to the caps, and an invalid window yields zero points.
 
-use crate::limits::{MAX_HEIGHT_PX, MAX_WIDTH_PX};
-
-#[derive(Clone, Copy, Debug)]
-pub struct Window {
-    pub x0: f64,
-    pub x1: f64,
-    pub width_px: usize,
-    pub height_px: f32,
-    pub y_min: f32,
-    pub y_max: f32,
-    pub ox: f32,
-    pub oy: f32,
-}
-
-impl Window {
-    pub fn is_valid(&self) -> bool {
-        self.x0.is_finite()
-            && self.x1.is_finite()
-            && self.height_px.is_finite()
-            && self.y_min.is_finite()
-            && self.y_max.is_finite()
-            && self.ox.is_finite()
-            && self.oy.is_finite()
-            && self.x1 > self.x0
-            && self.height_px > 0.0
-            && self.width_px > 0
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LineMode {
-    MinMax,
-    M4,
-}
+use super::{Frame, LineMode, Sink, Window};
 
 /// Maps the visible x-range to pixels and writes (px, py) pairs into `out` (cleared first).
 ///
@@ -58,112 +25,50 @@ pub fn scan(
     out: &mut Vec<f32>,
     breaks: &mut Vec<u32>,
 ) -> usize {
-    out.clear();
-    breaks.clear();
-    let n = x.len().min(y.len());
-    if n == 0 || !w.is_valid() {
+    let mut sink = Sink::new(out, breaks);
+    let Some(f) = Frame::new(x, y, w) else {
         return 0;
-    }
-    let (x, y) = (&x[..n], &y[..n]);
-    let width = w.width_px.min(MAX_WIDTH_PX);
-    let height = w.height_px.min(MAX_HEIGHT_PX as f32);
-    let x_scale = width as f64 / (w.x1 - w.x0);
-    let range = w.y_max - w.y_min;
-    let range = if range == 0.0 || !range.is_finite() {
-        1.0
-    } else {
-        range
     };
-    let y_scale = height / range;
-
-    // (px, py, y) of sample i, or None when the sample is unusable (see the doc comment)
-    let map = |i: usize| -> Option<(f32, f32, f32)> {
-        let (xi, yi) = (*x.get(i)?, *y.get(i)?);
-        if !xi.is_finite() || !yi.is_finite() {
-            return None;
-        }
-        let px = w.ox + ((xi - w.x0) * x_scale) as f32;
-        let py = w.oy + (height - (yi - w.y_min) * y_scale);
-        (px.is_finite() && py.is_finite()).then_some((px, py, yi))
-    };
-
-    let start = x.partition_point(|&v| v < w.x0).saturating_sub(1);
-    let end = x.partition_point(|&v| v < w.x1).min(n - 1);
-    if end < start {
-        return 0;
-    }
-    let count = end - start + 1;
-
-    // true when a gap lay between the last emitted point and the next one
-    let mut gap = false;
-    let emit = |p: (f32, f32), gap: &mut bool, out: &mut Vec<f32>, breaks: &mut Vec<u32>| {
-        if *gap && !out.is_empty() {
-            breaks.push((out.len() / 2) as u32);
-        }
-        *gap = false;
-        out.push(p.0);
-        out.push(p.1);
-    };
-
-    if count <= width * 2 {
-        for i in start..=end {
-            match map(i) {
-                Some((px, py, _)) => emit((px, py), &mut gap, out, breaks),
-                None => gap = true,
+    if !f.reduced() {
+        for i in f.start..=f.end {
+            match f.map(i) {
+                Some((px, py, _)) => sink.push(px, py),
+                None => sink.gap = true,
             }
         }
-        return out.len() / 2;
+        return sink.points();
     }
-
-    // (index, point, y)
-    type Hit = (usize, (f32, f32), f32);
-    let step = count as f64 / width as f64;
-    for col in 0..width {
-        let b_start = start + (col as f64 * step) as usize;
-        let b_end = end.min((start + ((col + 1) as f64 * step) as usize).saturating_sub(1));
-        let (mut first, mut mn, mut mx, mut last): (
-            Option<Hit>,
-            Option<Hit>,
-            Option<Hit>,
-            Option<Hit>,
-        ) = (None, None, None, None);
-        for i in b_start..=b_end {
-            let Some((px, py, yi)) = map(i) else {
+    for col in 0..f.width {
+        let (a, b) = f.column(col);
+        let (mut first, mut last) = (None, None);
+        let mut mn: Option<(usize, f32)> = None;
+        let mut mx = mn;
+        for i in a..=b {
+            let Some((_, _, yi)) = f.map(i) else {
                 continue;
             };
-            let s = Some((i, (px, py), yi));
-            first = first.or(s);
-            if mn.is_none_or(|m| yi < m.2) {
-                mn = s;
+            first = first.or(Some(i));
+            last = Some(i);
+            if mn.is_none_or(|m| yi < m.1) {
+                mn = Some((i, yi));
             }
-            if mx.is_none_or(|m| yi > m.2) {
-                mx = s;
+            if mx.is_none_or(|m| yi > m.1) {
+                mx = Some((i, yi));
             }
-            last = s;
         }
-        if first.is_none() {
-            gap = true;
-            continue;
-        }
-        // ponytail: one small Vec per column per frame; switch to a fixed [Option<Hit>; 4] if the
-        // Task 6 perf guard shows allocation cost.
-        let mut c: Vec<Hit> = if mode == LineMode::M4 {
-            [first, mn, mx, last].into_iter().flatten().collect()
-        } else {
-            [mn, mx].into_iter().flatten().collect()
-        };
-        c.sort_by_key(|e| e.0);
-        c.dedup_by_key(|e| e.0);
-        for (_, p, _) in c {
-            emit(p, &mut gap, out, breaks);
-        }
+        f.emit_column(
+            &mut sink,
+            mode,
+            [first, mn.map(|m| m.0), mx.map(|m| m.0), last],
+        );
     }
-    out.len() / 2
+    sink.points()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downsample::{LineMode, Window};
     use crate::limits::{MAX_HEIGHT_PX, MAX_WIDTH_PX};
     use proptest::prelude::*;
 

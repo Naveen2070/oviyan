@@ -1,0 +1,29 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=25 floats=135 ints=78 text=18
+Line x0=33.60 y0=146.50 x1=311.60 y1=146.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=119.50 x1=311.60 y1=119.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=92.50 x1=311.60 y1=92.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=65.50 x1=311.60 y1=65.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=37.50 x1=311.60 y1=37.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=10.50 x1=311.60 y1=10.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.50 y0=8.00 x1=33.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=106.50 y0=8.00 x1=106.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=179.50 y0=8.00 x1=179.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=253.50 y0=8.00 x1=253.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.50 y0=8.00 x1=33.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=33.60 y0=153.50 x1=311.60 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=29.60 y=146.98 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=29.60 y=119.69 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "20"
+Text x=29.60 y=92.40 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "40"
+Text x=29.60 y=65.11 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "60"
+Text x=29.60 y=37.82 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "80"
+Text x=29.60 y=10.52 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "100"
+Text x=33.60 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "0"
+Text x=106.76 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "5"
+Text x=179.92 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "10"
+Text x=253.07 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "15"
+ClipRect x=33.60 y=8.00 w=278.00 h=145.60
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=20 pts=(33.60,146.98) (48.23,96.49) (62.86,46.00) (77.49,133.34) (92.13,82.85) (106.76,32.36) (121.39,119.69) (136.02,69.20) (150.65,18.71) (165.28,106.04) (179.92,55.56) (194.55,142.89) (209.18,92.40) (223.81,41.91) (238.44,129.24) (253.07,78.75) (267.71,28.26) (282.34,115.60) (296.97,65.11) (311.60,14.62)
+Restore

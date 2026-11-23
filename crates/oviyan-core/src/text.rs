@@ -38,7 +38,6 @@ pub fn safe_width(m: &dyn TextMeasurer, text: &str, font_size: f32) -> f32 {
 
 /// Test helper: scales another measurer's width (used by layout tests from Task 11).
 #[cfg(test)]
-#[allow(dead_code)]
 pub(crate) struct Scaled<M>(pub M, pub f32);
 
 #[cfg(test)]

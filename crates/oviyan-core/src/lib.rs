@@ -3,6 +3,7 @@
 pub mod dl;
 pub mod downsample;
 pub mod error;
+pub mod layout;
 pub mod limits;
 pub mod math;
 pub mod scale;

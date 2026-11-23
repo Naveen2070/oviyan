@@ -1,25 +1,21 @@
 version 0
 size 220.00x120.00 dpr 1.00
 flags 0x00000000
-counts ops=25 floats=1351 ints=78 text=24
+counts ops=21 floats=1337 ints=61 text=17
 Line x0=33.60 y0=89.50 x1=211.60 y1=89.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=33.60 y0=74.50 x1=211.60 y1=74.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=33.60 y0=58.50 x1=211.60 y1=58.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=33.60 y0=43.50 x1=211.60 y1=43.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=33.60 y0=27.50 x1=211.60 y1=27.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=33.60 y0=11.50 x1=211.60 y1=11.50 w=1.00 rgba=#E2E8F0FF dash=0
-Line x0=33.50 y0=8.00 x1=33.50 y1=93.60 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=78.50 y0=8.00 x1=78.50 y1=93.60 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=122.50 y0=8.00 x1=122.50 y1=93.60 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=167.50 y0=8.00 x1=167.50 y1=93.60 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=33.50 y0=8.00 x1=33.50 y1=93.60 w=1.00 rgba=#4A5568FF dash=0
 Line x0=33.60 y0=93.50 x1=211.60 y1=93.50 w=1.00 rgba=#4A5568FF dash=0
 Text x=29.60 y=89.71 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
-Text x=29.60 y=74.15 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "20"
 Text x=29.60 y=58.58 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "40"
-Text x=29.60 y=43.02 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "60"
 Text x=29.60 y=27.45 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "80"
-Text x=29.60 y=11.89 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "100"
 Text x=33.60 y=97.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "0"
 Text x=78.12 y=97.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "500"
 Text x=122.64 y=97.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "1000"

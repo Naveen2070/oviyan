@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# Toolchain pinned to the exact version the goldens were generated with (rustc 1.100.0).
+# tests/golden/synthetic.txt holds Tamil text escaped by str::escape_debug, whose output depends on
+# the toolchain's Unicode tables: when bumping this pin, rerun the goldens and re-check that file.
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # the cfg(wasm32) WasmSeries bindings are not compiled by the native steps
+      - run: cargo check -p oviyan-ffi --target wasm32-unknown-unknown
+        if: matrix.os == 'ubuntu-latest'
+      - run: cargo test --workspace
+      - run: cargo test --release -p oviyan-core
+
+  # Same golden files must pass under WASI: proves the display list is byte-identical on WASM.
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: wasm32-wasip1
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+      - run: cargo test -p oviyan-core --target wasm32-wasip1 --release
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime

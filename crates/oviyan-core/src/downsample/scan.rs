@@ -227,13 +227,14 @@ mod tests {
         let n = x.len().min(y.len());
         let width = w.width_px.min(MAX_WIDTH_PX);
         let height = w.height_px.min(MAX_HEIGHT_PX as f32);
-        let mut range = w.y_max - w.y_min;
-        if range == 0.0 || !range.is_finite() {
+        let mut range = f64::from(w.y_max) - f64::from(w.y_min);
+        if range == 0.0 {
             range = 1.0;
         }
         let pos = |i: usize| {
             let px = w.ox + ((x[i] - w.x0) * (width as f64 / (w.x1 - w.x0))) as f32;
-            let py = w.oy + (height - (y[i] - w.y_min) * (height / range));
+            let dy = (f64::from(y[i]) - f64::from(w.y_min)) * (f64::from(height) / range);
+            let py = w.oy + (f64::from(height) - dy) as f32;
             (px, py)
         };
         let ok = |i: usize| {

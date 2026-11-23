@@ -61,20 +61,19 @@ impl Default for ChartConfig {
     }
 }
 
-/// Config checks shared by every chart, in the fixed order: dpr, viewport, tick counts, font size,
-/// explicit domains.
+/// Config checks shared by every chart, in the fixed order: dpr, viewport (both dimensions finite
+/// and non-negative, then both within the caps), tick counts, font size, explicit domains.
 pub(crate) fn validate_view(cfg: &ChartConfig) -> Result<(), ConfigError> {
     use ConfigError::*;
     if !(cfg.dpr.is_finite() && cfg.dpr > 0.0 && cfg.dpr <= MAX_DPR) {
         return Err(InvalidDpr);
     }
-    for (v, cap) in [(cfg.width, MAX_WIDTH_PX), (cfg.height, MAX_HEIGHT_PX)] {
-        if !(v.is_finite() && v >= 0.0) {
-            return Err(InvalidViewport);
-        }
-        if v > cap as f32 {
-            return Err(ViewportTooLarge);
-        }
+    let view = [(cfg.width, MAX_WIDTH_PX), (cfg.height, MAX_HEIGHT_PX)];
+    if !view.iter().all(|&(v, _)| v.is_finite() && v >= 0.0) {
+        return Err(InvalidViewport);
+    }
+    if view.iter().any(|&(v, cap)| v > cap as f32) {
+        return Err(ViewportTooLarge);
     }
     if cfg.x_ticks > MAX_TICKS || cfg.y_ticks > MAX_TICKS {
         return Err(InvalidTickCount);
@@ -91,10 +90,16 @@ pub(crate) fn validate_view(cfg: &ChartConfig) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// A zero-span domain becomes one unit wide.
-pub(crate) fn widen((a, b): (f64, f64)) -> (f64, f64) {
+/// A zero-span domain becomes one unit wide, or 2e-6 of its magnitude when that is larger, so the
+/// widening survives narrowing to f32 (above 2^23 a fixed +-0.5 rounds away). A side that would
+/// pass `+-limit` (`f32::MAX` for a domain narrowed to f32, else `f64::MAX`) stays where it is,
+/// so the span stays finite and non-zero.
+pub(crate) fn widen((a, b): (f64, f64), limit: f64) -> (f64, f64) {
     if a == b {
-        (a - 0.5, b + 0.5)
+        let d = (a.abs() * 1e-6).max(0.5);
+        let lo = if a - d >= -limit { a - d } else { a };
+        let hi = if b + d <= limit { b + d } else { b };
+        (lo, hi)
     } else {
         (a, b)
     }
@@ -120,8 +125,32 @@ pub(crate) fn plot_box(cfg: &ChartConfig, widest: f64) -> Option<(f64, f64, f64,
     (w > 0.0 && h > 0.0).then_some((left, pad, w, h))
 }
 
-/// Moves a label centre `c` so a label of width `w` stays inside a viewport of width `vw`; a label
-/// wider than the viewport is centred.
+/// Placement of y tick labels at pixel rows `rows` (any order): each centre is pulled inside the
+/// viewport height `vh`, then labels `h` px tall are thinned from the bottom up, so the lowest
+/// (baseline) label always survives and a higher one is kept only if it clears the last kept
+/// label by `LABEL_GAP`. Returns the kept
+/// `(index, centre)` pairs in index order, so the emitted op order does not change.
+pub(crate) fn y_label_rows(rows: &[f64], h: f64, vh: f64) -> Vec<(usize, f64)> {
+    let mut order: Vec<(usize, f64)> = rows.iter().map(|&r| inside(r, h, vh)).enumerate().collect();
+    // bottom first: thin runs left to right, so feed it the rows mirrored (-y ascending)
+    order.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let spans: Vec<(f32, f32)> = order
+        .iter()
+        .map(|&(_, c)| ((-c - h / 2.0) as f32, (-c + h / 2.0) as f32))
+        .collect();
+    let keep = labels::thin(&spans, LABEL_GAP);
+    let mut kept: Vec<(usize, f64)> = order
+        .into_iter()
+        .zip(keep)
+        .filter(|p| p.1)
+        .map(|p| p.0)
+        .collect();
+    kept.sort_by_key(|p| p.0);
+    kept
+}
+
+/// Moves a label centre `c` so a label of size `w` stays inside a viewport of size `vw` (used
+/// for widths and heights); a label larger than the viewport is centred.
 pub(crate) fn inside(c: f64, w: f64, vw: f64) -> f64 {
     if w > vw {
         vw / 2.0

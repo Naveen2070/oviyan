@@ -554,7 +554,61 @@ mod tests {
         ]
     }
 
+    /// A list with a valid magic, version and length-consistent header but random counts, opcode
+    /// bytes (mostly known codes), operands and text, so the per-op paths run.
+    fn shaped_list() -> impl Strategy<Value = Vec<u8>> {
+        let code = prop_oneof![
+            4 => prop::sample::select(OPS.iter().map(|s| s.code).collect::<Vec<_>>()),
+            1 => any::<u8>(),
+        ];
+        let float = prop_oneof![
+            8 => (-1e4f32..1e4).prop_map(f32::to_bits),
+            1 => any::<u32>(),
+        ];
+        let int = prop_oneof![4 => 0u32..12, 1 => any::<u32>()];
+        (
+            prop::collection::vec(code, 0..12),
+            prop::collection::vec(float, 0..48),
+            prop::collection::vec(int, 0..48),
+            prop::collection::vec(any::<u8>(), 0..24),
+            any::<u32>(),
+            [any::<u32>(), any::<u32>(), any::<u32>()],
+        )
+            .prop_map(|(ops, floats, ints, text, flags, size)| {
+                let head = [
+                    MAGIC,
+                    DISPLAY_LIST_VERSION,
+                    ops.len() as u32,
+                    floats.len() as u32,
+                    ints.len() as u32,
+                    text.len() as u32,
+                    flags,
+                    0,
+                    size[0],
+                    size[1],
+                    size[2],
+                    0,
+                ];
+                let mut b: Vec<u8> = head.iter().flat_map(|w| w.to_le_bytes()).collect();
+                b.extend_from_slice(&ops);
+                b.resize(b.len().next_multiple_of(4), 0);
+                b.extend(floats.iter().chain(&ints).flat_map(|w| w.to_le_bytes()));
+                b.extend_from_slice(&text);
+                b.resize(b.len().next_multiple_of(4), 0);
+                b
+            })
+    }
+
     proptest! {
+        #[test]
+        fn decode_is_total_on_shaped_lists(bytes in shaped_list()) {
+            // the header always passes the length rule, so any error comes from the op checks
+            match decode(&bytes) {
+                Ok(d) => prop_assert_eq!(d.ops.len(), word(&bytes, 2) as usize),
+                Err(e) => prop_assert!(!matches!(e, DecodeError::Truncated | DecodeError::BadMagic | DecodeError::UnsupportedVersion(_) | DecodeError::TrailingBytes), "{:?}", e),
+            }
+        }
+
         #[test]
         fn decode_never_panics_on_random_bytes(
             bytes in prop::collection::vec(any::<u8>(), 0..512),

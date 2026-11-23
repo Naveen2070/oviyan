@@ -14,13 +14,19 @@ Timeline, release scope and current progress are tracked in [`ROADMAP.md`](ROADM
 oviyan/
 ├── AGENTS.md                     this context (CLAUDE.md is a local, gitignored file that imports it)
 ├── README.md                     public quickstart for the v0.0 benchmark
+├── ROADMAP.md                    timeline, release scope, current progress
+├── .github/workflows/ci.yml      fmt, clippy, tests (Linux, macOS, Windows), wasm32 check, goldens under WASI
 ├── Cargo.toml                    Rust workspace (release: opt-level z, lto, panic = "abort")
 ├── package.json, pnpm-*.yaml     pnpm workspace; scripts: dev, build, bench:desktop, bench:android, build:wasm, bench:engines
 ├── crates/
 │   ├── oviyan-core/              the engine (only runtime dependency: libm; dev: proptest)
-│   │   └── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  downsample.rs
-│   │       (planned: downsample/{mod,scan,pyramid}.rs, dl/, text.rs, layout/; tests/golden/)
-│   ├── oviyan-ffi/               wasm-bindgen WasmSeries today; C ABI later
+│   │   ├── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  text.rs
+│   │   │   ├── downsample/{mod,scan,pyramid}.rs    linear scan, min/max pyramid, shared window mapping
+│   │   │   ├── dl/{mod,ops,builder,decode,disasm}.rs   display list: opcode table, builder, reader, text dump
+│   │   │   └── layout/{mod,labels,line,bar}.rs     chart layout into the builder
+│   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
+│   │   └── examples/perf_line.rs                   5M-point layout perf guard (release)
+│   ├── oviyan-ffi/               wasm-bindgen WasmSeries (cfg wasm32) today; C ABI later
 │   └── oviyan-export/            SVG/PNG/PDF exporter (empty scaffold)
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts  (src/wasm/ is generated, gitignored)
@@ -74,6 +80,11 @@ oviyan/
 ```
 cargo test --workspace                 # all Rust tests
 cargo test --release -p oviyan-core    # also run in release (overflow checks off, like production)
+cargo clippy --workspace --all-targets -- -D warnings
+cargo check -p oviyan-ffi --target wasm32-unknown-unknown    # the cfg(wasm32) bindings
+CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime cargo test -p oviyan-core --target wasm32-wasip1 --release
+cargo run --release -p oviyan-core --example perf_line       # target: prevalidated p50 <= 1.5 ms at 5M points
+UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden      # regenerate goldens, then read the diff
 pnpm install && pnpm exec playwright install chromium
 pnpm dev                               # bench page at http://localhost:5173
 pnpm build:wasm                        # wasm-pack build of oviyan-ffi into packages/bench-v0/src/wasm
@@ -89,4 +100,5 @@ Bench page URL options: `?engine=ts|wasm|pyr|tspyr`, `&m4=0`.
 
 - **Never panic in oviyan-core.** Release uses `panic = "abort"`, which kills a host app. Public functions are total: no unchecked indexing on input-sized data, checked arithmetic, caps from `limits.rs`. Use `debug_assert` only for internal invariants.
 - **Non-finite y values are gaps**, never block min/max.
-- **Goldens** (once added): regenerate only with `UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden`; never hand-edit.
+- **Goldens:** regenerate only with `UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden`; never hand-edit. CI pins the toolchain (rustc 1.100.0) because `synthetic.txt` escapes Tamil with `str::escape_debug`, which follows the toolchain's Unicode tables; re-check it on a bump.
+- **x validation is O(n):** `build_line` checks x every call; per-frame paths use `build_line_prevalidated` with validity kept incrementally (`WasmSeries::x_valid`).

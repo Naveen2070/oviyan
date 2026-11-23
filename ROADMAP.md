@@ -14,7 +14,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | v1.0 | Animation, accessibility, semver lock | 4-5 weeks | Stable API, accessibility audit, display-list v1 frozen | Not started |
 | v1.x+ | Optional GPU backend (`wgpu`) | 6+ weeks | Only if real workloads fail the 2D player benchmarks | Deferred |
 
-## Now: v0.1 display-list v0 builder (12 of 13 steps done)
+## Now: v0.1 display-list v0 builder (13 of 13 steps done, final review done)
 
 | # | Step | State |
 |---|---|---|
@@ -30,7 +30,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 10 | Text measurer trait and fake | Done |
 | 11 | Line chart layout and goldens | Done |
 | 12 | Bar chart layout and golden | Done |
-| 13 | CI and wrap-up | Next |
+| 13 | CI and wrap-up | Done |
 
 ## v0.1 exit criteria
 

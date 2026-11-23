@@ -1,6 +1,7 @@
 //! Downsampling: a total, gap-aware linear scan and the NaN-safe min/max pyramid. Both share the
 //! window clamping, sample mapping, column bounds and break bookkeeping defined here, so `query`
-//! produces exactly `scan`'s output.
+//! produces exactly `scan`'s output for finite, sorted x whose samples map to finite pixel
+//! coordinates (otherwise both stay total and finite but may differ).
 
 mod pyramid;
 mod scan;
@@ -52,7 +53,7 @@ struct Frame<'a> {
     width: usize,
     height: f32,
     x_scale: f64,
-    y_scale: f32,
+    y_scale: f64,
     start: usize,
     end: usize,
 }
@@ -67,12 +68,9 @@ impl<'a> Frame<'a> {
         let (x, y) = (&x[..n], &y[..n]);
         let width = w.width_px.min(MAX_WIDTH_PX);
         let height = w.height_px.min(MAX_HEIGHT_PX as f32);
-        let range = w.y_max - w.y_min;
-        let range = if range == 0.0 || !range.is_finite() {
-            1.0
-        } else {
-            range
-        };
+        // f64: y_max - y_min can overflow f32 (e.g. -3e38..3e38)
+        let range = f64::from(w.y_max) - f64::from(w.y_min);
+        let range = if range == 0.0 { 1.0 } else { range };
         let start = x.partition_point(|&v| v < w.x0).saturating_sub(1);
         let end = x.partition_point(|&v| v < w.x1).min(n - 1);
         (end >= start).then_some(Frame {
@@ -82,7 +80,7 @@ impl<'a> Frame<'a> {
             width,
             height,
             x_scale: width as f64 / (w.x1 - w.x0),
-            y_scale: height / range,
+            y_scale: f64::from(height) / range,
             start,
             end,
         })
@@ -95,7 +93,8 @@ impl<'a> Frame<'a> {
             return None;
         }
         let px = self.w.ox + ((xi - self.w.x0) * self.x_scale) as f32;
-        let py = self.w.oy + (self.height - (yi - self.w.y_min) * self.y_scale);
+        let dy = (f64::from(yi) - f64::from(self.w.y_min)) * self.y_scale;
+        let py = self.w.oy + (f64::from(self.height) - dy) as f32;
         (px.is_finite() && py.is_finite()).then_some((px, py, yi))
     }
 

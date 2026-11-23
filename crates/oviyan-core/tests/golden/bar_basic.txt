@@ -1,8 +1,7 @@
 version 0
 size 320.00x180.00 dpr 1.00
 flags 0x00000000
-counts ops=22 floats=90 ints=69 text=10
-Line x0=19.20 y0=153.50 x1=311.20 y1=153.50 w=1.00 rgba=#E2E8F0FF dash=0
+counts ops=21 floats=85 ints=67 text=10
 Line x0=19.20 y0=121.50 x1=311.20 y1=121.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=19.20 y0=88.50 x1=311.20 y1=88.50 w=1.00 rgba=#E2E8F0FF dash=0
 Line x0=19.20 y0=56.50 x1=311.20 y1=56.50 w=1.00 rgba=#E2E8F0FF dash=0

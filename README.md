@@ -55,3 +55,31 @@ pnpm bench:android
 ```bash
 cargo check --workspace
 ```
+
+## Rust core (`oviyan-core`)
+
+What exists today (display list v0, experimental):
+
+- **Downsampling:** linear scan and a min/max pyramid (O(log n) per pixel column, append-able), M4 opt-in, NaN-safe with gap runs.
+- **Scales and ticks:** linear, log and band scales, nice and time ticks, hairline snapping.
+- **Display list:** `dl` module with an opcode table, builder, validating decoder and a text disassembler. Byte format: [`docs/display-list-format.md`](docs/display-list-format.md), decisions: [`docs/adr/0001-display-list-v0.md`](docs/adr/0001-display-list-v0.md).
+- **Layout:** `layout::line::build_line` and `layout::bar::build_bar` turn data and a `ChartConfig` into a display list; text widths come from a `TextMeasurer` (`FixedWidth` is the test fake).
+
+### Tests and goldens
+
+```bash
+cargo test --workspace                 # all Rust tests
+cargo test --release -p oviyan-core    # also in release, like production
+```
+
+Golden files in `crates/oviyan-core/tests/golden/` are rounded text dumps of display lists. They must be byte-identical on Linux, macOS, Windows and WASM (CI runs all four). Regenerate only when a layout change is intended, then read the diff:
+
+```bash
+UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden
+```
+
+CI pins the Rust toolchain to the exact version the goldens were made with (rustc 1.100.0): `synthetic.txt` contains Tamil text escaped by `str::escape_debug`, whose output depends on the toolchain's Unicode tables. A toolchain bump must re-check that golden.
+
+### Next
+
+Overlay list, C ABI export, and area, scatter and style (dash, gradient) tables are the next plan. See [`ROADMAP.md`](ROADMAP.md).

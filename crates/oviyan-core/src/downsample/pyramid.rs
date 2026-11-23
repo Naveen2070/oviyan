@@ -10,8 +10,9 @@ const NONE: u32 = u32::MAX;
 /// block's finite min and max (`NONE` when the block has no finite sample). Non-finite runs are kept
 /// as a sorted list so a column's first and last finite samples are a binary search away. Built
 /// once per DATA change and extended on append; a query reads O(log n) nodes per pixel column.
-// ponytail: stores u32 indices (8 B/pt total) so emitted x is exact; fan-out is 2, an 8/16-ary tree
-// would build faster if build time shows up in profiles.
+// ponytail: stores u32 indices (levels: 8 B/pt total) so emitted x is exact, plus the gap-run list
+// (8 B per run of non-finite y, so up to about 4 B/pt when finite and non-finite alternate); fan-out
+// is 2, an 8/16-ary tree would build faster if build time shows up in profiles.
 #[derive(Default)]
 pub struct Pyramid {
     levels: Vec<Vec<[u32; 2]>>, // levels[k-1][block] = [min_idx, max_idx]
@@ -230,6 +231,30 @@ mod tests {
     }
 
     type Out = (Vec<f32>, Vec<u32>, usize);
+
+    #[test]
+    fn y_range_wider_than_f32_still_draws() {
+        let n = 1000;
+        let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
+        let y: Vec<f32> = (0..n).map(|i| [-3e38, 0.0, 3e38, 1e38][i % 4]).collect();
+        let w = Window {
+            y_min: -3e38,
+            y_max: 3e38,
+            ..win(0.0, (n - 1) as f64, 50)
+        };
+        for m in [LineMode::MinMax, LineMode::M4] {
+            let (q, s) = both(&Pyramid::new(&y), &x, &y, &w, m);
+            assert_eq!(q, s);
+            let (out, breaks, pts) = q;
+            assert!(pts >= 100 && breaks.is_empty(), "{pts} points, {breaks:?}");
+            let (lo, hi) = out
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+            assert_eq!((lo, hi), (0.0, 100.0));
+        }
+    }
 
     fn both(p: &Pyramid, x: &[f64], y: &[f32], w: &Window, m: LineMode) -> (Out, Out) {
         let (mut o, mut b, mut o2, mut b2) = (vec![], vec![], vec![], vec![]);

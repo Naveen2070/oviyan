@@ -45,6 +45,7 @@ Flag bits: `1<<0` EMPTY_VIEWPORT, `1<<1` HAD_GAPS, `1<<2` CLAMPED, `1<<3` TRUNCA
 - Opcode numbers are frozen for v0. v0 emits only these six.
 - `Polyline` is the only variable-length opcode: it consumes `1 + 2*count` floats. Its flags: bit 0 = round caps. A one-point run is stored as two identical points with round caps.
 - `rgba` is `0xRRGGBBAA`. `dash_id` 0 means solid; there is no dash table in v0.
+- The builder stores a finite negative `radius`, `stroke_w` or text `size` as 0; a non-finite one drops the op and sets DROPPED_OPS.
 - `Text` flags: bits 0-1 horizontal align (0 left, 1 center, 2 right); bits 2-3 vertical align (0 top, 1 middle, 2 baseline, 3 bottom); bits 4-5 direction (0 auto, 1 ltr, 2 rtl).
 - `text_off` and `text_len` are byte offsets into the text blob. The blob is UTF-8 and is not NUL-terminated.
 - `Restore` pops the most recent `ClipRect`. Nesting is allowed. A list must be balanced.
@@ -53,6 +54,13 @@ Flag bits: `1<<0` EMPTY_VIEWPORT, `1<<1` HAD_GAPS, `1<<2` CLAMPED, `1<<3` TRUNCA
 ## Reading rules
 
 A reader validates first (version, length, opcode operand counts, clip balance, finite floats, text bounds) and rejects the whole list on any failure. The three cursors (opcode, float, int) must end exactly at the header counts. A reader must reject a list whose `Text` lengths sum to more than `text_bytes`.
+
+- **Text:** the reader rejects invalid UTF-8, and text ranges that are out of bounds or do not start and end on a char boundary.
+- **Not checked by v0:** the `reserved` and `epoch` header words and the zero padding bytes after the opcodes and the text blob.
+- **Check order:** length >= 48, magic, version, total length. Then per op, in order: known opcode, operand counts, clip balance, finite floats, text. Then end-of-list checks: clip balance, finite header floats (`width`, `height`, `dpr`), cursors.
+- **Error assignment:** `Truncated` = body shorter than the length rule, or a section size that overflows; `TrailingBytes` = body longer; `CursorMismatch` = too few operands for an op, a `Polyline` count that runs past the floats, or cursors that do not end at the header counts; `TextOutOfBounds` = a `Text` byte range outside the blob, or `Text` lengths that sum to more than `text_bytes`; `BadUtf8` = the range is not valid UTF-8 (this includes a range that starts or ends inside a character); `BadMagic`, `UnsupportedVersion(v)` and `UnknownOpcode(code)` = the header magic, the version word or an opcode byte is not one this reader knows; `UnbalancedClip` = a `Restore` with no open clip, or a clip still open at the end; `NonFiniteFloat` = any float operand or header size is NaN or infinite.
+- **Short polylines:** a `Polyline` with fewer than 2 points is accepted by the reader; players must skip it. The builder never writes one.
+- **Out-of-range text flags:** a player falls back to Left for horizontal align 3 and Auto for direction 3; the 2-bit vertical field has no out-of-range value. The disassembler prints the raw number.
 
 ## Lifetime
 

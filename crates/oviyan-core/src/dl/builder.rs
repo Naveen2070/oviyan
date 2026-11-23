@@ -38,6 +38,20 @@ fn finite_or_zero(v: f32) -> f32 {
     }
 }
 
+/// Radius, stroke width and text size: a finite negative becomes 0; a non-finite value passes
+/// through so the op is dropped.
+fn non_neg(v: f32) -> f32 {
+    if v.is_finite() {
+        if v > 0.0 {
+            v
+        } else {
+            0.0 // negatives and -0.0 alike, so the stored bits are canonical
+        }
+    } else {
+        v
+    }
+}
+
 fn pad4(buf: &mut Vec<u8>) {
     buf.resize(buf.len().next_multiple_of(4), 0);
 }
@@ -94,7 +108,7 @@ impl Builder {
     pub fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, rgba: u32) {
         let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
         let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
-        self.push(OP_FILL_RECT, &[x, y, w, h, radius], &[rgba]);
+        self.push(OP_FILL_RECT, &[x, y, w, h, non_neg(radius)], &[rgba]);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -108,7 +122,11 @@ impl Builder {
         rgba: u32,
         dash_id: u32,
     ) {
-        self.push(OP_LINE, &[x0, y0, x1, y1, stroke_w], &[rgba, dash_id]);
+        self.push(
+            OP_LINE,
+            &[x0, y0, x1, y1, non_neg(stroke_w)],
+            &[rgba, dash_id],
+        );
     }
 
     /// `points` are x,y pairs (a trailing odd float is ignored). `breaks` are ascending point
@@ -126,6 +144,7 @@ impl Builder {
         if !stroke_w.is_finite() {
             return self.drop_op();
         }
+        let stroke_w = non_neg(stroke_w);
         let style = [rgba, dash_id];
         let mut next_break = breaks.iter().map(|&b| b as usize).peekable();
         let mut start = 0;
@@ -144,6 +163,7 @@ impl Builder {
             }
         }
         self.poly_run(points, start, points.len() / 2, stroke_w, style);
+        // per the format spec HAD_GAPS means "a split happened", even if a split-off run was dropped
         if split {
             self.flags |= FLAG_HAD_GAPS;
         }
@@ -202,7 +222,7 @@ impl Builder {
         let before = self.ops.len();
         self.push(
             OP_TEXT,
-            &[x, y, size],
+            &[x, y, non_neg(size)],
             &[rgba, font_id, off as u32, s.len() as u32, flags],
         );
         if self.ops.len() > before {
@@ -381,6 +401,53 @@ mod tests {
         assert_eq!(&h[2..6], &[0, 0, 0, 0]);
         assert_eq!(h[6], FLAG_DROPPED_OPS);
         assert_eq!(v.bytes.len(), 48);
+    }
+
+    #[test]
+    fn negative_zero_operands_are_stored_as_positive_zero() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        b.fill_rect(0.0, 0.0, 1.0, 1.0, -0.0, 0);
+        b.line(0.0, 0.0, 1.0, 1.0, -0.0, 0, 0);
+        b.text(0.0, 0.0, -0.0, 0, 0, HAlign::Left, VAlign::Top, "x");
+        let v = b.finish();
+        let (_, floats, _) = sections(v.bytes);
+        // radius, line stroke, text size
+        for i in [4, 9, 12] {
+            assert_eq!(floats[i].to_bits(), 0, "float {i}");
+        }
+    }
+
+    #[test]
+    fn negative_radius_stroke_and_size_clamp_to_zero() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        b.fill_rect(0.0, 0.0, 1.0, 1.0, -2.0, 0);
+        b.line(0.0, 0.0, 1.0, 1.0, -1.0, 0, 0);
+        b.polyline_runs(&[0.0, 0.0, 1.0, 1.0], &[], -1.5, 0, 0);
+        b.text(0.0, 0.0, -12.0, 0, 0, HAlign::Left, VAlign::Top, "x");
+        let v = b.finish();
+        assert_eq!(header(v.bytes)[6], 0);
+        let (_, floats, _) = sections(v.bytes);
+        // radius, line stroke, polyline stroke, text size
+        assert_eq!([floats[4], floats[9], floats[10], floats[17]], [0.0; 4]);
+        // non-finite negatives are still dropped
+        b.reset(10.0, 10.0, 1.0);
+        b.fill_rect(0.0, 0.0, 1.0, 1.0, f32::NEG_INFINITY, 0);
+        b.line(0.0, 0.0, 1.0, 1.0, f32::NEG_INFINITY, 0, 0);
+        b.polyline_runs(&[0.0, 0.0, 1.0, 1.0], &[], f32::NEG_INFINITY, 0, 0);
+        b.text(
+            0.0,
+            0.0,
+            f32::NEG_INFINITY,
+            0,
+            0,
+            HAlign::Left,
+            VAlign::Top,
+            "x",
+        );
+        let h = header(b.finish().bytes);
+        assert_eq!((h[2], h[6]), (0, FLAG_DROPPED_OPS));
     }
 
     #[test]

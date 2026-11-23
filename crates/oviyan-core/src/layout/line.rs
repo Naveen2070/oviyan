@@ -2,8 +2,8 @@
 
 use super::labels;
 use super::{
-    inside, plot_box, tick_step, validate_view, widen, ChartConfig, Rect, GRID_STROKE, LABEL_GAP,
-    SERIES_STROKE,
+    inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect,
+    GRID_STROKE, LABEL_GAP, SERIES_STROKE,
 };
 use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT};
 use crate::dl::Builder;
@@ -39,10 +39,17 @@ fn validate(cfg: &ChartConfig, x: &[f64], y: &[f32]) -> Result<(), ConfigError> 
     if x.len() > MAX_SERIES_LEN {
         return Err(TooManyItems);
     }
-    if !(x.iter().all(|v| v.is_finite()) && x.is_sorted()) {
-        return Err(UnsortedX);
-    }
     Ok(())
+}
+
+/// `UnsortedX` unless every x is finite and x is non-decreasing. O(n): run it once per data
+/// change (or keep the property incrementally on append), not once per frame.
+pub fn validate_x(x: &[f64]) -> Result<(), ConfigError> {
+    if x.iter().all(|v| v.is_finite()) && x.is_sorted() {
+        Ok(())
+    } else {
+        Err(ConfigError::UnsortedX)
+    }
 }
 
 /// Layout returned with an empty list (zero viewport or no room for a plot).
@@ -71,6 +78,8 @@ fn empty_layout(b: &mut Builder) -> LineLayout {
 /// Lays out a line chart and records it into `b` (reset first). Invalid config is an error; bad
 /// data (non-finite y, empty series) becomes gaps or an axes-only chart. `pyr`, when given and
 /// built over `y`, makes the y extent and the downsampling O(log n) per pixel column.
+/// Checks x with [`validate_x`] (O(n)); per-frame callers that already know x is valid use
+/// [`build_line_prevalidated`].
 pub fn build_line(
     cfg: &ChartConfig,
     x: &[f64],
@@ -80,17 +89,40 @@ pub fn build_line(
     scratch: &mut LineScratch,
     b: &mut Builder,
 ) -> Result<LineLayout, ConfigError> {
-    validate(cfg, x, y)?;
+    // reset first: an Err leaves an empty valid list, never the previous frame
     b.reset(cfg.width, cfg.height, cfg.dpr);
+    validate(cfg, x, y)?; // before validate_x, so config errors keep priority over UnsortedX
+    validate_x(x)?;
+    build_line_prevalidated(cfg, x, y, pyr, measurer, scratch, b)
+}
+
+/// [`build_line`] without the O(n) x scan; every other config and length rule is still checked.
+/// The caller guarantees x is finite and non-decreasing (checked once with [`validate_x`], or
+/// maintained incrementally on append). If that guarantee is broken the chart is garbage but
+/// safe: the call is total, never panics, and the list stays finite and decodable.
+pub fn build_line_prevalidated(
+    cfg: &ChartConfig,
+    x: &[f64],
+    y: &[f32],
+    pyr: Option<&Pyramid>,
+    measurer: &dyn TextMeasurer,
+    scratch: &mut LineScratch,
+    b: &mut Builder,
+) -> Result<LineLayout, ConfigError> {
+    b.reset(cfg.width, cfg.height, cfg.dpr); // an Err leaves an empty list, not a stale chart
+    validate(cfg, x, y)?;
     if cfg.width == 0.0 || cfg.height == 0.0 {
         return Ok(empty_layout(b));
     }
 
-    // x is finite and sorted, so its ends are its extent
+    // x is finite and sorted, so its ends are its extent (the filter only matters when the
+    // caller of build_line_prevalidated broke that promise)
+    let ends = x.first().copied().zip(x.last().copied());
     let (x0, x1) = widen(
         cfg.x_domain
-            .or(x.first().copied().zip(x.last().copied()))
+            .or(ends.filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b))
             .unwrap_or((0.0, 1.0)),
+        f64::MAX,
     );
 
     let (y0, y1) = match cfg.y_domain {
@@ -117,7 +149,7 @@ pub fn build_line(
         }
     };
     // the window works in f32; the y scale uses the same narrowed domain so ticks match the data
-    let (y0, y1) = widen((y0, y1));
+    let (y0, y1) = widen((y0, y1), f32::MAX.into());
     let (y_min, y_max) = (y0 as f32, y1 as f32);
     let (y0, y1) = (f64::from(y_min), f64::from(y_max));
 
@@ -182,24 +214,33 @@ pub fn build_line(
 
     let snap = |v: f64| snap_hairline(v as f32, GRID_STROKE, cfg.dpr);
     let (lf, rf, tf, bf) = (l as f32, r as f32, t as f32, bt as f32);
+    let (ax, ay) = (snap(l), snap(bt));
+    // a grid line on an axis is skipped: the axis is drawn over it anyway
     for &v in &y_ticks {
         let py = snap(ys.map(v));
-        b.line(lf, py, rf, py, GRID_STROKE, cfg.grid_rgba, 0);
+        if py != ay {
+            b.line(lf, py, rf, py, GRID_STROKE, cfg.grid_rgba, 0);
+        }
     }
     for &v in &x_ticks {
         let px = snap(xs.map(v));
-        b.line(px, tf, px, bf, GRID_STROKE, cfg.grid_rgba, 0);
+        if px != ax {
+            b.line(px, tf, px, bf, GRID_STROKE, cfg.grid_rgba, 0);
+        }
     }
-    let (ax, ay) = (snap(l), snap(bt));
     b.line(ax, tf, ax, bf, GRID_STROKE, cfg.axis_rgba, 0);
     b.line(lf, ay, rf, ay, GRID_STROKE, cfg.axis_rgba, 0);
 
     let tx = (l - gap) as f32;
-    for (&v, (s, _)) in y_ticks.iter().zip(&y_labels) {
-        let py = ys.map(v) as f32;
+    let rows: Vec<f64> = y_ticks.iter().map(|&v| ys.map(v)).collect();
+    let vh = f64::from(cfg.height);
+    for (i, py) in y_label_rows(&rows, font.into(), vh) {
+        let Some((s, _)) = y_labels.get(i) else {
+            continue;
+        };
         b.text(
             tx,
-            py,
+            py as f32,
             font,
             cfg.text_rgba,
             0,
@@ -368,6 +409,65 @@ mod tests {
     }
 
     #[test]
+    fn large_constant_series_keeps_nondegenerate_f32_domain() {
+        let x: Vec<f64> = (0..10).map(f64::from).collect();
+        for v in [1.6e7f32, 1e8, 1.7e9, 1e30] {
+            let (l, d) = run(&ChartConfig::default(), &x, &[v; 10]).unwrap();
+            assert!(l.y.d0 < l.y.d1, "{v}");
+            assert!((l.y.d0 as f32) < (l.y.d1 as f32), "{v}");
+            assert!(l.y_ticks.len() >= 2, "{v}: {:?}", l.y_ticks);
+            let p = l.plot;
+            let mut ys = Vec::new();
+            for o in &d.ops {
+                if let Op::Polyline { points, .. } = o {
+                    ys.extend(points.iter().skip(1).step_by(2).copied());
+                }
+            }
+            assert!(!ys.is_empty(), "{v}");
+            for py in &ys {
+                assert!(*py >= p.y && *py <= p.y + p.h, "{v}: {py}");
+            }
+            assert!(ys.iter().any(|&py| py < p.y + p.h), "{v}: on the x axis");
+        }
+    }
+
+    #[test]
+    fn domains_at_the_float_limits_stay_finite() {
+        let x: Vec<f64> = (0..10).map(f64::from).collect();
+        for v in [f32::MAX, -f32::MAX] {
+            let (l, d) = run(&ChartConfig::default(), &x, &[v; 10]).unwrap();
+            assert!(l.y.d0.is_finite() && l.y.d1.is_finite(), "{v}");
+            assert!(
+                (l.y.d0 as f32).is_finite() && (l.y.d1 as f32).is_finite(),
+                "{v}"
+            );
+            assert!((l.y.d0 as f32) < (l.y.d1 as f32), "{v}");
+            assert_eq!(count(&d, is_poly), 1, "{v}");
+        }
+        for v in [1.7e308, f64::MAX, -f64::MAX] {
+            let (l, d) = run(&ChartConfig::default(), &[v, v], &[1.0, 2.0]).unwrap();
+            assert!(
+                l.x.d0.is_finite() && l.x.d1.is_finite() && l.x.d0 < l.x.d1,
+                "{v}"
+            );
+            assert_eq!(count(&d, is_poly), 1, "{v}");
+        }
+    }
+
+    #[test]
+    fn single_point_at_huge_x_draws_dot() {
+        let (l, d) = run(&ChartConfig::default(), &[1e16], &[7.0]).unwrap();
+        assert!(l.x.d0 < l.x.d1);
+        let polys: Vec<_> = d.ops.iter().filter(|o| is_poly(o)).collect();
+        assert_eq!(polys.len(), 1);
+        let Op::Polyline { flags, points, .. } = polys[0] else {
+            unreachable!()
+        };
+        assert_eq!(points.len(), 4);
+        assert_eq!(*flags, POLY_ROUND_CAPS);
+    }
+
+    #[test]
     fn gap_splits_polyline() {
         let x: Vec<f64> = (0..100).map(f64::from).collect();
         let mut y: Vec<f32> = (0..100u16).map(f32::from).collect();
@@ -413,6 +513,162 @@ mod tests {
             ..base()
         };
         assert_eq!(err(nan, &x, &y), InvalidDomain);
+    }
+
+    #[test]
+    fn error_leaves_an_empty_list_not_the_previous_frame() {
+        let (x, y) = series(10);
+        let (mut b, mut s) = (Builder::new(), LineScratch::default());
+        let m = FixedWidth::default();
+        build_line(&ChartConfig::default(), &x, &y, None, &m, &mut s, &mut b).unwrap();
+        let bad = ChartConfig {
+            dpr: 0.0,
+            ..Default::default()
+        };
+        assert!(build_line(&bad, &x, &y, None, &m, &mut s, &mut b).is_err());
+        assert!(decode(b.finish().bytes).unwrap().ops.is_empty());
+        assert!(build_line(
+            &ChartConfig::default(),
+            &[1.0, 0.0],
+            &y[..2],
+            None,
+            &m,
+            &mut s,
+            &mut b
+        )
+        .is_err());
+        assert!(decode(b.finish().bytes).unwrap().ops.is_empty());
+    }
+
+    #[test]
+    fn viewport_checks_both_dimensions_before_caps() {
+        use ConfigError::*;
+        let (x, y) = series(10);
+        let cfg = |width, height, dpr| ChartConfig {
+            width,
+            height,
+            dpr,
+            ..Default::default()
+        };
+        assert_eq!(
+            run(&cfg(20000.0, f32::NAN, 1.0), &x, &y).unwrap_err(),
+            InvalidViewport
+        );
+        assert_eq!(
+            run(&cfg(640.0, f32::NAN, 1.0), &x, &y).unwrap_err(),
+            InvalidViewport
+        );
+        assert_eq!(
+            run(&cfg(640.0, 20000.0, 1.0), &x, &y).unwrap_err(),
+            ViewportTooLarge
+        );
+        let (_, d) = run(&cfg(640.0, 360.0, 1.5), &x, &y).unwrap();
+        assert_eq!(d.header.dpr, 1.5);
+        assert_eq!(count(&d, is_poly), 1);
+    }
+
+    /// Text ops with the given flags as (x, y, text).
+    fn labels_with(d: &Decoded, h: HAlign, v: VAlign) -> Vec<(f32, f32, String)> {
+        let want = text_flags(h, v, Dir::Auto);
+        d.ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Text {
+                    x, y, flags, text, ..
+                } if *flags == want => Some((*x, *y, text.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn y_labels_are_thinned_and_inside_the_viewport() {
+        let (x, y) = series(10);
+        let cfg = ChartConfig {
+            height: 70.0,
+            y_ticks: 30,
+            ..Default::default()
+        };
+        let (l, d) = run(&cfg, &x, &y).unwrap();
+        assert!(l.y_ticks.len() > 4, "{:?}", l.y_ticks);
+        let mut ys: Vec<f32> = labels_with(&d, HAlign::Right, VAlign::Middle)
+            .iter()
+            .map(|l| l.1)
+            .collect();
+        assert!(!ys.is_empty() && ys.len() < l.y_ticks.len(), "{ys:?}");
+        ys.sort_by(f32::total_cmp);
+        let half = cfg.font_size / 2.0;
+        for w in ys.windows(2) {
+            assert!(w[1] - w[0] >= cfg.font_size + LABEL_GAP, "{ys:?}");
+        }
+        assert!(
+            ys.iter()
+                .all(|&v| v - half >= 0.0 && v + half <= cfg.height),
+            "{ys:?}"
+        );
+    }
+
+    #[test]
+    fn y_label_thinning_keeps_the_baseline_label() {
+        let (x, y) = series(2000);
+        for (height, ticks) in [(120.0, 5), (120.0, 30), (70.0, 30)] {
+            let cfg = ChartConfig {
+                height,
+                y_ticks: ticks,
+                ..Default::default()
+            };
+            let (l, d) = run(&cfg, &x, &y).unwrap();
+            let shown = labels_with(&d, HAlign::Right, VAlign::Middle);
+            assert!(shown.len() < l.y_ticks.len(), "{height}: nothing thinned");
+            let step = tick_step(&l.y_ticks, l.y.d0, l.y.d1);
+            let lowest = format_tick(l.y_ticks[0], step);
+            assert!(
+                shown.iter().any(|s| s.2 == lowest),
+                "{height}/{ticks}: {lowest} missing from {shown:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_grid_line_on_top_of_an_axis() {
+        let (x, y) = series(20);
+        for dpr in [1.0, 1.5, 2.0] {
+            let cfg = ChartConfig {
+                dpr,
+                ..Default::default()
+            };
+            let (_, d) = run(&cfg, &x, &y).unwrap();
+            let ls = lines(&d);
+            for (i, a) in ls.iter().enumerate() {
+                assert!(
+                    !ls[i + 1..].contains(a),
+                    "duplicate line {a:?} at dpr {dpr}"
+                );
+            }
+        }
+    }
+
+    struct WideLong;
+    impl TextMeasurer for WideLong {
+        fn measure(&self, s: &str, size: f32) -> f32 {
+            if s.len() > 6 {
+                10_000.0
+            } else {
+                FixedWidth::default().measure(s, size)
+            }
+        }
+    }
+
+    #[test]
+    fn x_label_wider_than_viewport_is_centred() {
+        let cfg = ChartConfig {
+            x_domain: Some((1e9, 1e9 + 1.0)),
+            ..Default::default()
+        };
+        let (_, d) = run_with(&cfg, &[1e9], &[1.0], &WideLong).unwrap();
+        let xl = labels_with(&d, HAlign::Center, VAlign::Top);
+        assert_eq!(xl.len(), 1, "{xl:?}");
+        assert_eq!(xl[0].0, cfg.width / 2.0);
     }
 
     #[test]
@@ -474,6 +730,54 @@ mod tests {
         // pyramid and linear scan agree
         build_line(&cfg, &x, &y, None, &m, &mut s, &mut b).unwrap();
         assert_eq!(b.finish().bytes, &first[..]);
+    }
+
+    #[test]
+    fn validate_x_rejects_unsorted_and_non_finite() {
+        assert_eq!(validate_x(&[]), Ok(()));
+        assert_eq!(validate_x(&[0.0, 0.0, 1.0]), Ok(()));
+        for bad in [
+            &[1.0, 0.0][..],
+            &[0.0, f64::NAN],
+            &[f64::NEG_INFINITY, 0.0],
+            &[0.0, f64::INFINITY],
+        ] {
+            assert_eq!(validate_x(bad), Err(ConfigError::UnsortedX), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn prevalidated_trusts_x_but_stays_total() {
+        let cfg = ChartConfig::default();
+        let m = FixedWidth::default();
+        let (mut b, mut s) = (Builder::new(), LineScratch::default());
+        let y = [1.0f32, 2.0, 3.0, 4.0, 5.0];
+        let pyr = Pyramid::new(&y);
+        for x in [
+            [3.0, 1.0, 2.0, -5.0, 0.0],
+            [f64::NAN, 1.0, 2.0, 3.0, f64::NAN],
+            [f64::INFINITY, 1.0, f64::NEG_INFINITY, 3.0, 1.7e308],
+        ] {
+            let r = build_line(&cfg, &x, &y, None, &m, &mut s, &mut b);
+            assert_eq!(r.unwrap_err(), ConfigError::UnsortedX, "{x:?}");
+            for p in [None, Some(&pyr)] {
+                build_line_prevalidated(&cfg, &x, &y, p, &m, &mut s, &mut b).unwrap();
+                decode(b.finish().bytes).expect("decodes");
+            }
+        }
+        // every other rule is still checked
+        let x = [0.0, 1.0];
+        let r = build_line_prevalidated(&cfg, &x, &y, None, &m, &mut s, &mut b);
+        assert_eq!(r.unwrap_err(), ConfigError::LengthMismatch);
+        let bad = ChartConfig {
+            dpr: 0.0,
+            ..Default::default()
+        };
+        let r = build_line_prevalidated(&bad, &x, &y[..2], None, &m, &mut s, &mut b);
+        assert_eq!(r.unwrap_err(), ConfigError::InvalidDpr);
+        // error order is unchanged: config errors win over UnsortedX
+        let r = build_line(&bad, &[1.0, 0.0], &y[..2], None, &m, &mut s, &mut b);
+        assert_eq!(r.unwrap_err(), ConfigError::InvalidDpr);
     }
 
     fn lines(d: &Decoded) -> Vec<[f32; 4]> {
@@ -547,7 +851,17 @@ mod tests {
             let pyr = Pyramid::new(&ys);
             let (mut b, mut s) = (Builder::new(), LineScratch::default());
             let m = FixedWidth::default();
-            if build_line(&cfg, &x, &ys, use_pyr.then_some(&pyr), &m, &mut s, &mut b).is_ok() {
+            let p = use_pyr.then_some(&pyr);
+            let checked = build_line(&cfg, &x, &ys, p, &m, &mut s, &mut b);
+            if checked.is_ok() {
+                prop_assert!(decode(b.finish().bytes).is_ok());
+            }
+            // skipping the x check never panics and never breaks the list
+            let trusted = build_line_prevalidated(&cfg, &x, &ys, p, &m, &mut s, &mut b);
+            if matches!(checked, Ok(_) | Err(ConfigError::UnsortedX)) {
+                prop_assert!(trusted.is_ok(), "{:?}", trusted);
+            }
+            if trusted.is_ok() {
                 prop_assert!(decode(b.finish().bytes).is_ok());
             }
         }

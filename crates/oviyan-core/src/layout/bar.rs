@@ -2,7 +2,8 @@
 
 use super::labels;
 use super::{
-    inside, plot_box, tick_step, validate_view, widen, ChartConfig, Rect, GRID_STROKE, LABEL_GAP,
+    inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect,
+    GRID_STROKE, LABEL_GAP,
 };
 use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS};
 use crate::dl::Builder;
@@ -59,6 +60,7 @@ pub fn build_bar(
     measurer: &dyn TextMeasurer,
     b: &mut Builder,
 ) -> Result<BarLayout, ConfigError> {
+    b.reset(cfg.width, cfg.height, cfg.dpr); // an Err leaves an empty list, not a stale chart
     validate_view(cfg)?;
     let n = bars.values.len();
     if bars.labels.len() != n {
@@ -67,7 +69,6 @@ pub fn build_bar(
     if n > MAX_LABELS {
         return Err(ConfigError::TooManyItems);
     }
-    b.reset(cfg.width, cfg.height, cfg.dpr);
     if cfg.width == 0.0 || cfg.height == 0.0 {
         return empty_layout(b);
     }
@@ -90,7 +91,7 @@ pub fn build_bar(
             }
         }
     };
-    let (y0, y1) = widen((y0, y1));
+    let (y0, y1) = widen((y0, y1), f64::MAX);
     let y_ticks = nice_ticks(y0, y1, cfg.y_ticks);
 
     let font = cfg.font_size;
@@ -124,20 +125,27 @@ pub fn build_bar(
 
     let snap = |v: f64| snap_hairline(v as f32, GRID_STROKE, cfg.dpr);
     let (lf, rf, tf, bf) = (l as f32, r as f32, t as f32, bt as f32);
+    let (ax, ay) = (snap(l), snap(bt));
+    // a grid line on the bottom axis is skipped: the axis is drawn over it anyway
     for &v in &y_ticks {
         let py = snap(ys.map(v));
-        b.line(lf, py, rf, py, GRID_STROKE, cfg.grid_rgba, 0);
+        if py != ay {
+            b.line(lf, py, rf, py, GRID_STROKE, cfg.grid_rgba, 0);
+        }
     }
-    let (ax, ay) = (snap(l), snap(bt));
     b.line(ax, tf, ax, bf, GRID_STROKE, cfg.axis_rgba, 0);
     b.line(lf, ay, rf, ay, GRID_STROKE, cfg.axis_rgba, 0);
 
     let tx = (l - gap) as f32;
-    for (&v, (s, _)) in y_ticks.iter().zip(&y_labels) {
-        let py = ys.map(v) as f32;
+    let rows: Vec<f64> = y_ticks.iter().map(|&v| ys.map(v)).collect();
+    let vh = f64::from(cfg.height);
+    for (i, py) in y_label_rows(&rows, font.into(), vh) {
+        let Some((s, _)) = y_labels.get(i) else {
+            continue;
+        };
         b.text(
             tx,
-            py,
+            py as f32,
             font,
             cfg.text_rgba,
             0,
@@ -247,6 +255,14 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn constant_large_bar_value_decodes() {
+        let (_, d) = run(&["a", "b"], &[1e8, 1e8]).unwrap();
+        let r = rects(&d);
+        assert_eq!(r.len(), 2);
+        assert!(r.iter().all(|b| b.3 >= 0.0), "{r:?}");
     }
 
     #[test]
@@ -393,6 +409,125 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(run_cfg(&cfg, &["a"], &[1.0]).unwrap_err(), InvalidDomain);
+    }
+
+    #[test]
+    fn error_leaves_an_empty_list_not_the_previous_frame() {
+        let mut b = Builder::new();
+        let m = FixedWidth::default();
+        let ok = Bars {
+            labels: &["a", "b"],
+            values: &[1.0, 2.0],
+        };
+        build_bar(&ChartConfig::default(), &ok, &m, &mut b).unwrap();
+        let bad = Bars {
+            labels: &["a"],
+            values: &[1.0, 2.0],
+        };
+        assert!(build_bar(&ChartConfig::default(), &bad, &m, &mut b).is_err());
+        assert!(decode(b.finish().bytes).unwrap().ops.is_empty());
+    }
+
+    #[test]
+    fn viewport_checks_both_dimensions_before_caps() {
+        use ConfigError::*;
+        let cfg = |width, height, dpr| ChartConfig {
+            width,
+            height,
+            dpr,
+            ..Default::default()
+        };
+        let err = |c| run_cfg(&c, &["a"], &[1.0]).unwrap_err();
+        assert_eq!(err(cfg(20000.0, f32::NAN, 1.0)), InvalidViewport);
+        assert_eq!(err(cfg(640.0, f32::NAN, 1.0)), InvalidViewport);
+        assert_eq!(err(cfg(640.0, 20000.0, 1.0)), ViewportTooLarge);
+        let (_, d) = run_cfg(&cfg(640.0, 360.0, 1.5), &["a"], &[1.0]).unwrap();
+        assert_eq!(d.header.dpr, 1.5);
+        assert_eq!(rects(&d).len(), 1);
+    }
+
+    #[test]
+    fn y_labels_are_thinned_and_inside_the_viewport() {
+        let cfg = ChartConfig {
+            height: 70.0,
+            y_ticks: 30,
+            ..Default::default()
+        };
+        let (l, d) = run_cfg(&cfg, &["a", "b"], &[1.0, 100.0]).unwrap();
+        let flags = text_flags(HAlign::Right, VAlign::Middle, Dir::Auto);
+        let mut ys: Vec<f32> = d
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Text { y, flags: f, .. } if *f == flags => Some(*y),
+                _ => None,
+            })
+            .collect();
+        assert!(!ys.is_empty() && ys.len() < l.y_ticks.len(), "{ys:?}");
+        ys.sort_by(f32::total_cmp);
+        for w in ys.windows(2) {
+            assert!(w[1] - w[0] >= cfg.font_size + LABEL_GAP, "{ys:?}");
+        }
+        let half = cfg.font_size / 2.0;
+        assert!(
+            ys.iter()
+                .all(|&v| v - half >= 0.0 && v + half <= cfg.height),
+            "{ys:?}"
+        );
+    }
+
+    #[test]
+    fn y_label_thinning_keeps_the_baseline_label() {
+        let cfg = ChartConfig {
+            height: 120.0,
+            y_ticks: 30,
+            ..Default::default()
+        };
+        let (l, d) = run_cfg(&cfg, &["a", "b"], &[1.0, 100.0]).unwrap();
+        let flags = text_flags(HAlign::Right, VAlign::Middle, Dir::Auto);
+        let shown: Vec<String> = d
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Text { text, flags: f, .. } if *f == flags => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(shown.len() < l.y_ticks.len(), "{shown:?}");
+        assert!(shown.contains(&"0".to_string()), "{shown:?}");
+    }
+
+    #[test]
+    fn no_grid_line_on_top_of_an_axis() {
+        for dpr in [1.0, 1.5, 2.0] {
+            let cfg = ChartConfig {
+                dpr,
+                ..Default::default()
+            };
+            let (_, d) = run_cfg(&cfg, &["a", "b"], &[-1.0, 2.0]).unwrap();
+            let ls: Vec<_> = d
+                .ops
+                .iter()
+                .filter_map(|o| match *o {
+                    Op::Line { x0, y0, x1, y1, .. } => Some([x0, y0, x1, y1]),
+                    _ => None,
+                })
+                .collect();
+            for (i, a) in ls.iter().enumerate() {
+                assert!(
+                    !ls[i + 1..].contains(a),
+                    "duplicate line {a:?} at dpr {dpr}"
+                );
+            }
+        }
+        // the 0 tick sits on the bottom axis of an all-positive chart
+        let (l, d) = run(&["a"], &[5.0]).unwrap();
+        let n = d
+            .ops
+            .iter()
+            .filter(|o| matches!(o, Op::Line { .. }))
+            .count();
+        assert_eq!(n, l.y_ticks.len() + 1, "{:?}", l.y_ticks);
     }
 
     #[test]

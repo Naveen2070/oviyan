@@ -14,7 +14,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | v1.0 | Animation, accessibility, semver lock | 4-5 weeks | Stable API, accessibility audit, display-list v1 frozen | Not started |
 | v1.x+ | Optional GPU backend (`wgpu`) | 6+ weeks | Only if real workloads fail the 2D player benchmarks | Deferred |
 
-## Now: v0.1 display-list v0 builder (6 of 13 steps done)
+## Now: v0.1 display-list v0 builder (10 of 13 steps done)
 
 | # | Step | State |
 |---|---|---|
@@ -24,11 +24,11 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 4 | Total, gap-aware scan downsampler | Done |
 | 5 | NaN-safe min/max pyramid with gap runs, `query`, `visible_minmax` | Done |
 | 6 | Wire `oviyan-ffi`, bench harness, performance guard | Done |
-| 7 | Opcode table and display-list builder | Next |
-| 8 | Decoder and validator | Pending |
-| 9 | Disassembler and golden-test harness | Pending |
-| 10 | Text measurer trait and fake | Pending |
-| 11 | Line chart layout and goldens | Pending |
+| 7 | Opcode table and display-list builder | Done |
+| 8 | Decoder and validator | Done |
+| 9 | Disassembler and golden-test harness | Done |
+| 10 | Text measurer trait and fake | Done |
+| 11 | Line chart layout and goldens | Next |
 | 12 | Bar chart layout and golden | Pending |
 | 13 | CI and wrap-up | Pending |
 

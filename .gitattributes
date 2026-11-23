@@ -1,0 +1,12 @@
+# Normalise all text files to LF on every platform (index and working tree).
+* text=auto eol=lf
+
+# Never touch binaries.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff2 binary
+*.wasm binary
+*.pdf binary

@@ -52,7 +52,7 @@ Flag bits: `1<<0` EMPTY_VIEWPORT, `1<<1` HAD_GAPS, `1<<2` CLAMPED, `1<<3` TRUNCA
 
 ## Reading rules
 
-A reader validates first (version, length, opcode operand counts, clip balance, finite floats, text bounds) and rejects the whole list on any failure. The three cursors (opcode, float, int) must end exactly at the header counts.
+A reader validates first (version, length, opcode operand counts, clip balance, finite floats, text bounds) and rejects the whole list on any failure. The three cursors (opcode, float, int) must end exactly at the header counts. A reader must reject a list whose `Text` lengths sum to more than `text_bytes`.
 
 ## Lifetime
 

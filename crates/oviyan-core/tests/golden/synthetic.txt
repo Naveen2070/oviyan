@@ -1,0 +1,13 @@
+version 0
+size 400.00x300.00 dpr 2.00
+flags 0x00000006
+counts ops=9 floats=35 ints=25 text=30
+ClipRect x=40.00 y=10.00 w=350.00 h=260.00
+FillRect x=40.00 y=10.00 w=350.00 h=260.00 r=4.00 rgba=#F7FAFCFF
+Line x0=40.00 y0=270.00 x1=390.00 y1=270.00 w=1.00 rgba=#4A5568FF dash=0
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=2 pts=(40.00,200.00) (80.00,150.50)
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=2 pts=(160.00,90.25) (200.00,0.00)
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=round n=2 pts=(240.00,120.00) (240.00,120.00)
+Text x=215.00 y=290.00 size=12.00 rgba=#1A202CFF font=1 align=center/top dir=auto "ம\u{bbe}ர\u{bcd}ச\u{bcd}"
+Text x=35.00 y=200.00 size=11.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "tab\there \"q\""
+Restore

@@ -1,10 +1,12 @@
 //! Oviyan core: scales, ticks, downsampling, layout, hit-testing, and display-list builder.
 
+pub mod dl;
 pub mod downsample;
 pub mod error;
 pub mod limits;
 pub mod math;
 pub mod scale;
+pub mod text;
 pub mod ticks;
 
 pub use error::ConfigError;

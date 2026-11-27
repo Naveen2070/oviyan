@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter bench-v0 dev",
+    "demo": "pnpm build:wasm && pnpm --filter @oviyan/chart demo",
     "dev:host": "pnpm --filter bench-v0 dev --host",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r --if-present typecheck",

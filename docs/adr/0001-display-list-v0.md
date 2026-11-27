@@ -4,7 +4,7 @@ Status: accepted, 2026-11-22. The format is experimental until v1.0.
 
 ## Context
 
-oviyan-core records a chart as a flat, versioned display list that players replay on web, iOS and Android. Design review (seven fresh-context reviewers) found gaps in the original plan; this ADR records the decisions that close them. Source brief: `.internal/plan/concepts_brief_display_list.md`.
+oviyan-core records a chart as a flat, versioned display list that players replay on web, iOS and Android. Design review (seven fresh-context reviewers) found gaps in the original plan; this ADR records the decisions that close them.
 
 ## Decisions
 

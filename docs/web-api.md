@@ -76,7 +76,7 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 
 ## Errors
 
-`onError` receives a numeric code. `errors.ts` in the web package is generated from this table.
+`onError` receives a numeric code. `errors.ts` in the web package repeats this table, and a test checks that the two match.
 
 | Code | Name | Meaning |
 | --- | --- | --- |

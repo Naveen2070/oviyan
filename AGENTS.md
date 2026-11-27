@@ -38,43 +38,27 @@ oviyan/
 │   ├── record-baseline.mjs       records a machine's results into docs/baseline-data.json and renders docs/BASELINE.md
 │   ├── bench-engines.mjs         headless TS-vs-Rust engine comparison
 │   └── bench-sparklines.mjs      headed 20-sparkline comparison
-├── docs/
-│   ├── BASELINE.md               generated benchmark report (per machine, per engine)
-│   ├── baseline-data.json        source data for BASELINE.md
-│   ├── display-list-format.md    byte-level format spec (v0, experimental)
-│   ├── web-api.md                web layer API, error codes, options blob
-│   ├── web-toolchain.md          version pins for the web layer
-│   ├── web-draw-semantics.md     how the web player draws a display list
-│   └── adr/  0001-display-list-v0.md   decisions for the display list
-│             0002 to 0015              decisions for the web layer
-└── .internal/                    LOCAL ONLY, gitignored (see below)
-```
-
-`.internal/` (not in git, may be missing on a fresh clone):
-
-```
-.internal/
-├── plan/
-│   ├── chart_engine_plan_revised.md          architecture and phases (section 4.1 display list, 4.2 overlay, 4.4 FFI contract)
-│   ├── release_based_implementation_plan.md  releases v0.0 to v1.0 with exit criteria
-│   └── concepts_brief_display_list.md        EGM design brief: reviewer findings and the 8 resolved decisions
-├── exec-plan/2026-11-22-display-list-v0.md   task-by-task implementation plan (follow this)
-├── ideas/2026-11-22.md                       measurements, rejected ideas, open issues, next steps
-└── *.txt                                     raw benchmark logs (scratch)
+└── docs/
+    ├── BASELINE.md               generated benchmark report (per machine, per engine)
+    ├── baseline-data.json        source data for BASELINE.md
+    ├── display-list-format.md    byte-level format spec (v0, experimental)
+    ├── web-api.md                web layer API, error codes, options blob
+    ├── web-toolchain.md          version pins for the web layer
+    ├── web-draw-semantics.md     how the web player draws a display list
+    └── adr/  0001-display-list-v0.md   decisions for the display list
+              0002 to 0015              decisions for the web layer
 ```
 
 ## Where to look
 
 | Question                                                   | File                                                                                                 |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| What are we building and in what order?                    | `.internal/plan/chart_engine_plan_revised.md`, `.internal/plan/release_based_implementation_plan.md` |
-| What do I implement next, with exact signatures and tests? | `.internal/exec-plan/2026-11-22-display-list-v0.md`                                                  |
-| Why was a design choice made?                              | `docs/adr/0001-display-list-v0.md`, `.internal/plan/concepts_brief_display_list.md`                  |
+| What are we building, in what order, and what is done?     | `ROADMAP.md`                                                                                         |
+| Why was a design choice made?                              | `docs/adr/0001-display-list-v0.md`                                                                   |
 | Display-list bytes, opcodes, flags, header                 | `docs/display-list-format.md`                                                                        |
 | Web API, error codes, options blob                         | `docs/web-api.md`                                                                                    |
 | Why was a web layer choice made?                           | `docs/adr/0002-*.md` to `0015-*.md`                                                                  |
 | Performance numbers, device specs, GPU decision            | `docs/BASELINE.md`                                                                                   |
-| What was tried and rejected, and why                       | `.internal/ideas/2026-11-22.md`                                                                      |
 | Numeric caps / error codes                                 | `crates/oviyan-core/src/limits.rs`, `error.rs`                                                       |
 
 ## Key decisions and measured facts
@@ -97,6 +81,7 @@ cargo run --release -p oviyan-core --example perf_line       # target: prevalida
 UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden      # regenerate goldens, then read the diff
 pnpm install && pnpm exec playwright install chromium
 pnpm dev                               # bench page at http://localhost:5173
+pnpm demo                              # build:wasm, then open the chart demo page (/e2e/chart.html)
 pnpm build:wasm                        # wasm-pack build of oviyan-ffi into packages/chart/src/wasm
 pnpm typecheck                         # tsc in every package (build:wasm first)
 pnpm test                              # build:wasm, then every package test

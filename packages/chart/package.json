@@ -8,6 +8,7 @@
     "./internal": "./src/chart.ts"
   },
   "scripts": {
+    "demo": "vite --open /e2e/chart.html",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit"

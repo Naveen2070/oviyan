@@ -47,7 +47,7 @@ Three creation modes (`mode` option):
 
 The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari).
 
-Build and test it: `pnpm build:wasm`, `pnpm test`, `pnpm test:e2e`, `pnpm size`.
+See it: `pnpm demo` (the demo page is `/e2e/chart.html`; the server root has no page). Build and test it: `pnpm build:wasm`, `pnpm test`, `pnpm test:e2e`, `pnpm size`.
 
 ## Quickstart (`v0.0` Benchmark)
 

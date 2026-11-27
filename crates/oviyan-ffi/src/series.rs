@@ -1,0 +1,186 @@
+//! x/y series state shared by the JS-facing types. Native, so it is tested without a browser.
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+
+use oviyan_core::downsample::Pyramid;
+use oviyan_core::layout::line::validate_x;
+
+/// Points taken from an `x`/`y` pair: the shorter length, so x and y never misalign (extra
+/// values on the longer side are ignored).
+pub(crate) fn aligned_len(x: &[f64], y: &[f32]) -> usize {
+    x.len().min(y.len())
+}
+
+/// Values left unpaired (and so ignored) when `x` and `y` differ in length.
+pub(crate) fn ignored_len(x: &[f64], y: &[f32]) -> usize {
+    x.len().abs_diff(y.len())
+}
+
+/// Whether x stays finite and non-decreasing after appending `new` to a series whose x so far was
+/// `valid` and ended at `last`. O(new.len()), so validity is kept incrementally, never rescanned.
+fn x_valid_after_append(valid: bool, last: Option<f64>, new: &[f64]) -> bool {
+    let joins = match (last, new.first()) {
+        (Some(l), Some(&f)) => l <= f,
+        _ => true,
+    };
+    valid && joins && validate_x(new).is_ok()
+}
+
+/// Splits `joined` at n+1 UTF-8 byte boundaries: the first is 0, the last `joined.len()`, none
+/// goes backwards and each falls on a char boundary. Anything else is `None`.
+pub(crate) fn split_labels<'a>(joined: &'a str, offsets: &[u32]) -> Option<Vec<&'a str>> {
+    let ends_match =
+        offsets.first() == Some(&0) && offsets.last().map(|&o| o as usize) == Some(joined.len());
+    if !ends_match {
+        return None;
+    }
+    // `get` rejects a backwards range and a boundary inside a char
+    offsets
+        .iter()
+        .zip(offsets.iter().skip(1))
+        .map(|(&a, &b)| joined.get(a as usize..b as usize))
+        .collect()
+}
+
+/// x, y, the optional min/max pyramid over y, and whether x is finite and non-decreasing.
+#[derive(Default)]
+pub(crate) struct Series {
+    x: Vec<f64>,
+    y: Vec<f32>,
+    /// Inverted so that `Default` (an empty series) is valid.
+    x_bad: bool,
+    pyr: Option<Pyramid>,
+}
+
+impl Series {
+    pub fn set_x(&mut self, x: &[f64]) {
+        self.x_bad = !x_valid_after_append(true, None, x);
+        self.x = x.to_vec();
+    }
+
+    /// Replaces y and drops the pyramid, which indexes the old values.
+    pub fn set_y(&mut self, y: &[f32]) {
+        self.y = y.to_vec();
+        self.pyr = None;
+    }
+
+    /// Appends the shorter of the two lengths and keeps an existing pyramid in step.
+    pub fn append(&mut self, x: &[f64], y: &[f32]) {
+        let n = aligned_len(x, y);
+        let (x, y) = (x.get(..n).unwrap_or(x), y.get(..n).unwrap_or(y));
+        self.x_bad = !x_valid_after_append(!self.x_bad, self.x.last().copied(), x);
+        self.x.extend_from_slice(x);
+        self.y.extend_from_slice(y);
+        if let Some(p) = &mut self.pyr {
+            p.extend(&self.y);
+        }
+    }
+
+    pub fn x(&self) -> &[f64] {
+        &self.x
+    }
+
+    pub fn y(&self) -> &[f32] {
+        &self.y
+    }
+
+    pub fn x_valid(&self) -> bool {
+        !self.x_bad
+    }
+
+    pub fn ensure_pyramid(&mut self) {
+        let y = &self.y;
+        self.pyr.get_or_insert_with(|| Pyramid::new(y));
+    }
+
+    pub fn pyramid(&self) -> Option<&Pyramid> {
+        self.pyr.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_labels_uses_byte_boundaries() {
+        assert_eq!(split_labels("aé", &[0, 1, 3]), Some(vec!["a", "é"]));
+        assert_eq!(split_labels("", &[0]), Some(vec![]));
+    }
+
+    #[test]
+    fn split_labels_rejects_bad_offsets() {
+        // empty, inside "é", backwards, wrong start, wrong end, past the end
+        for bad in [
+            &[][..],
+            &[0, 2, 3],
+            &[0, 3, 1, 3],
+            &[1, 3],
+            &[0, 1],
+            &[0, 9],
+        ] {
+            assert_eq!(split_labels("aé", bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn replacing_y_drops_the_pyramid() {
+        let mut s = Series::default();
+        s.set_x(&[0.0, 1.0]);
+        s.set_y(&[1.0, 2.0]);
+        s.ensure_pyramid();
+        assert_eq!(s.pyramid().map(|p| p.len()), Some(2));
+        s.set_y(&[3.0]);
+        assert!(s.pyramid().is_none());
+    }
+
+    #[test]
+    fn validity_follows_replaced_x() {
+        let mut s = Series::default();
+        assert!(s.x_valid());
+        s.set_x(&[1.0, 0.0]);
+        assert!(!s.x_valid());
+        s.set_x(&[0.0, 1.0]);
+        assert!(s.x_valid());
+    }
+
+    #[test]
+    fn append_aligns_and_keeps_the_pyramid_in_step() {
+        let mut s = Series::default();
+        s.append(&[0.0, 1.0, 2.0], &[1.0, 2.0]);
+        assert_eq!((s.x().len(), s.y().len()), (2, 2));
+        s.ensure_pyramid();
+        s.append(&[3.0], &[4.0, 5.0]);
+        assert_eq!(s.y(), [1.0, 2.0, 4.0]);
+        assert_eq!(s.pyramid().map(|p| p.len()), Some(3));
+        assert!(s.x_valid());
+        s.append(&[0.0], &[0.0]);
+        assert!(!s.x_valid());
+    }
+
+    #[test]
+    fn ignored_len_counts_the_unpaired_values() {
+        assert_eq!(ignored_len(&[0.0; 3], &[0.0; 5]), 2);
+        assert_eq!(ignored_len(&[0.0; 4], &[0.0; 2]), 2);
+        assert_eq!(ignored_len(&[0.0; 3], &[0.0; 3]), 0);
+    }
+
+    #[test]
+    fn x_validity_is_tracked_across_appends() {
+        assert!(x_valid_after_append(true, None, &[]));
+        assert!(x_valid_after_append(true, None, &[0.0, 0.0, 1.0]));
+        assert!(!x_valid_after_append(true, None, &[1.0, 0.0]));
+        assert!(!x_valid_after_append(true, None, &[0.0, f64::NAN]));
+        assert!(x_valid_after_append(true, Some(1.0), &[1.0, 2.0]));
+        assert!(!x_valid_after_append(true, Some(3.0), &[2.0]));
+        assert!(!x_valid_after_append(true, Some(3.0), &[f64::INFINITY]));
+        assert!(x_valid_after_append(true, Some(3.0), &[]));
+        // once broken, stays broken
+        assert!(!x_valid_after_append(false, Some(0.0), &[1.0]));
+    }
+
+    #[test]
+    fn aligned_len_is_the_shorter_side() {
+        assert_eq!(aligned_len(&[0.0; 3], &[0.0; 5]), 3);
+        assert_eq!(aligned_len(&[0.0; 4], &[0.0; 2]), 2);
+    }
+}

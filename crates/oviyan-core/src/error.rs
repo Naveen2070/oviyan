@@ -1,6 +1,7 @@
 //! Invalid *configuration* is an error; bad *data* is never one (it becomes gaps or an empty list).
 
-/// Stable numeric codes, safe to hand across an FFI boundary.
+/// Stable numeric codes, safe to hand across an FFI boundary. Codes are only ever added.
+#[non_exhaustive]
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigError {
@@ -15,6 +16,10 @@ pub enum ConfigError {
     LengthMismatch = 9,
     TooManyItems = 10,
     InvalidFontSize = 11,
+    /// The options blob ends inside a record.
+    OptionsTruncated = 12,
+    /// A known options record has the wrong length, or another bridge input is malformed.
+    OptionsBadValue = 13,
 }
 
 impl ConfigError {
@@ -36,6 +41,8 @@ impl ConfigError {
             9 => LengthMismatch,
             10 => TooManyItems,
             11 => InvalidFontSize,
+            12 => OptionsTruncated,
+            13 => OptionsBadValue,
             _ => return None,
         })
     }
@@ -47,12 +54,15 @@ mod tests {
 
     #[test]
     fn config_error_codes_are_stable() {
+        const LAST_CODE: u32 = 13;
         assert_eq!(ConfigError::InvalidDpr.code(), 1);
         assert_eq!(ConfigError::InvalidFontSize.code(), 11);
-        for c in 1..=11 {
-            assert_eq!(ConfigError::from_code(c).unwrap().code(), c);
+        assert_eq!(ConfigError::OptionsTruncated.code(), 12);
+        assert_eq!(ConfigError::OptionsBadValue.code(), 13);
+        for c in 1..=LAST_CODE {
+            assert_eq!(ConfigError::from_code(c).map(ConfigError::code), Some(c));
         }
         assert_eq!(ConfigError::from_code(0), None);
-        assert_eq!(ConfigError::from_code(12), None);
+        assert_eq!(ConfigError::from_code(LAST_CODE + 1), None);
     }
 }

@@ -9,4 +9,5 @@
 *.ico binary
 *.woff2 binary
 *.wasm binary
+*.bin binary
 *.pdf binary

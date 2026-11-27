@@ -2,7 +2,7 @@
 mod common;
 
 use oviyan_core::dl::ops::{HAlign, VAlign, FLAG_CLAMPED};
-use oviyan_core::dl::{dump, Builder};
+use oviyan_core::dl::Builder;
 use oviyan_core::downsample::{LineMode, Pyramid};
 use oviyan_core::layout::bar::{build_bar, Bars};
 use oviyan_core::layout::line::{build_line, LineScratch};
@@ -55,7 +55,7 @@ fn synthetic() {
         "tab\there \"q\"",
     );
     b.restore();
-    assert_golden!("synthetic", dump(b.finish().bytes).unwrap());
+    assert_golden!("synthetic", b.finish().to_owned());
 }
 
 /// Integer-only data so every platform rounds the same.
@@ -63,7 +63,7 @@ fn series(n: usize) -> (Vec<f64>, Vec<f32>) {
     (0..n).map(|i| (i as f64, ((i * 37) % 101) as f32)).unzip()
 }
 
-fn line_chart(cfg: &ChartConfig, x: &[f64], y: &[f32]) -> String {
+fn line_chart(cfg: &ChartConfig, x: &[f64], y: &[f32]) -> Vec<u8> {
     let (mut b, mut s) = (Builder::new(), LineScratch::default());
     let pyr = Pyramid::new(y);
     build_line(
@@ -76,7 +76,7 @@ fn line_chart(cfg: &ChartConfig, x: &[f64], y: &[f32]) -> String {
         &mut b,
     )
     .unwrap();
-    dump(b.finish().bytes).unwrap()
+    b.finish().to_owned()
 }
 
 fn small(dpr: f32) -> ChartConfig {
@@ -124,7 +124,7 @@ fn line_m4() {
     assert_golden!("line_m4", line_chart(&cfg, &x, &y));
 }
 
-fn bar_chart(labels: &[&str], values: &[f32]) -> String {
+fn bar_chart(labels: &[&str], values: &[f32]) -> Vec<u8> {
     let mut b = Builder::new();
     build_bar(
         &small(1.0),
@@ -133,7 +133,7 @@ fn bar_chart(labels: &[&str], values: &[f32]) -> String {
         &mut b,
     )
     .unwrap();
-    dump(b.finish().bytes).unwrap()
+    b.finish().to_owned()
 }
 
 #[test]

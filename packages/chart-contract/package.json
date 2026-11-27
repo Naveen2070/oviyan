@@ -1,0 +1,31 @@
+{
+  "name": "@oviyan/chart-contract",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "demo:react": "vite --open /demo-react.html",
+    "demo:angular": "vite --open /demo-angular.html",
+    "test:contract": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@angular/common": "21.2.26",
+    "@angular/compiler": "21.2.26",
+    "@angular/core": "21.2.26",
+    "@angular/platform-browser": "21.2.26",
+    "@oviyan/angular": "workspace:*",
+    "@oviyan/chart": "workspace:*",
+    "@oviyan/react": "workspace:*",
+    "@playwright/test": "1.65.0",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rxjs": "7.8.2",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "zone.js": "0.16.3"
+  }
+}

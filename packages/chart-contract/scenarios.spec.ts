@@ -1,0 +1,155 @@
+// The same behaviour, required of every framework wrapper. The host box is 320x180.
+import { expect, test, type Page } from "@playwright/test";
+import type { Contract, Props } from "./adapter.ts";
+
+declare const window: Window & { contract: Contract };
+
+const line: Props = { series: [{ type: "line", y: [1, 5, 3, 8, 2] }] };
+const bar: Props = { series: [{ type: "bar", y: [3, 7, 5] }], xAxis: { categories: ["a", "b", "c"] } };
+const mismatch: Props = { series: [{ type: "line", x: [0, 1], y: [1, 2, 3] }] };
+
+test.beforeEach(async ({ page }, info) => {
+  await page.goto(info.project.metadata.page as string);
+  await page.waitForFunction(() => window.contract !== undefined);
+});
+
+const mount = (page: Page, props: Props, handler = 1) =>
+  page.evaluate(([p, h]) => window.contract.mount(p, h), [props, handler] as const);
+const set = (page: Page, props: Props | "same", handler = 1) =>
+  page.evaluate(([p, h]) => window.contract.set(p, h), [props, handler] as const);
+const errors = (page: Page) => page.evaluate(() => window.contract.errors);
+
+const look = (page: Page) =>
+  page.evaluate(() => {
+    const canvases = document.querySelectorAll<HTMLCanvasElement>("#host canvas");
+    const canvas = canvases[0];
+    const data = canvas?.width ? canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data : [];
+    let painted = 0;
+    let ink = 0; // changes when any pixel changes
+    for (let i = 0; i < data.length; i++) {
+      ink = (ink * 31 + data[i]) | 0;
+      if (i % 4 === 3 && data[i] > 0) painted++;
+    }
+    const box = canvas?.getBoundingClientRect();
+    return {
+      canvases: canvases.length,
+      label: canvas?.getAttribute("aria-label") ?? null,
+      width: box?.width ?? 0,
+      height: box?.height ?? 0,
+      painted,
+      ink,
+    };
+  });
+
+/** Mounts and waits for the first picture (the engine loads asynchronously). */
+async function drawn(page: Page, props: Props, handler = 1) {
+  await mount(page, props, handler);
+  await expect.poll(async () => (await look(page)).painted).toBeGreaterThan(500);
+}
+
+test("draws a line chart that fills its box", async ({ page }) => {
+  await drawn(page, line);
+  expect(await look(page)).toMatchObject({ canvases: 1, width: 320, height: 180, label: "line chart" });
+  expect(await errors(page)).toEqual([]);
+});
+
+test("draws a bar chart", async ({ page }) => {
+  await drawn(page, bar);
+  expect((await look(page)).label).toBe("bar chart");
+  expect(await errors(page)).toEqual([]);
+});
+
+test("changes from a line to a bar chart", async ({ page }) => {
+  await drawn(page, line);
+  await set(page, bar);
+  await expect.poll(async () => (await look(page)).label).toBe("bar chart");
+  expect(await look(page)).toMatchObject({ canvases: 1 });
+  expect(await errors(page)).toEqual([]);
+});
+
+test("redraws nothing for the same props", async ({ page }) => {
+  await drawn(page, line);
+  const before = await page.evaluate(() => window.contract.draws());
+  await set(page, "same");
+  await set(page, "same");
+  expect(await page.evaluate(() => window.contract.draws())).toBe(before);
+});
+
+test("keeps the last picture after a bad update", async ({ page }) => {
+  await drawn(page, line);
+  const before = (await look(page)).ink;
+  await set(page, mismatch);
+  expect(await errors(page)).toEqual([{ handler: 1, code: 9 }]);
+  expect((await look(page)).ink).toBe(before);
+});
+
+test("accepts a fix after a rejected update", async ({ page }) => {
+  await drawn(page, line);
+  const colored = (color: string): Props => ({ series: [{ type: "line", y: [1, 2], color }], width: 200 });
+  await set(page, colored("red"));
+  expect(await errors(page)).toEqual([{ handler: 1, code: 1002 }]);
+  await set(page, colored("#112233"));
+  await expect.poll(async () => (await look(page)).width).toBe(200);
+  expect(await errors(page)).toHaveLength(1);
+});
+
+test("calls the newest error handler", async ({ page }) => {
+  await drawn(page, line, 1);
+  await set(page, mismatch, 2);
+  expect(await errors(page)).toEqual([{ handler: 2, code: 9 }]);
+});
+
+test("follows an explicit size, and its removal", async ({ page }) => {
+  await drawn(page, line);
+  await set(page, { ...line, width: 200, height: 100 });
+  await expect.poll(async () => (await look(page)).width).toBe(200);
+  expect((await look(page)).height).toBe(100);
+  await set(page, line);
+  await expect.poll(async () => (await look(page)).width).toBe(320);
+  expect((await look(page)).height).toBe(180);
+});
+
+test("uses a default height, with a warning, in a box that has none", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on("console", (m) => m.type() === "warning" && warnings.push(m.text()));
+  await page.evaluate(() => (document.getElementById("host")!.style.height = "auto"));
+  await drawn(page, line);
+  await page.waitForTimeout(300); // time for any further resizing
+  expect(await look(page)).toMatchObject({ width: 320, height: 300 });
+  expect(warnings.filter((w) => w.includes("has no height"))).toHaveLength(1);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("removes its canvas on unmount", async ({ page }) => {
+  await drawn(page, line);
+  await page.evaluate(() => window.contract.unmount());
+  expect((await look(page)).canvases).toBe(0);
+});
+
+test("leaves nothing when unmounted while the engine loads", async ({ page }) => {
+  await page.evaluate(async (props) => {
+    const mounting = window.contract.mount(props, 1);
+    await window.contract.unmount();
+    await mounting;
+    await new Promise((done) => setTimeout(done, 500));
+  }, line);
+  expect((await look(page)).canvases).toBe(0);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("frees everything over 30 mount cycles", async ({ page }) => {
+  const got = await page.evaluate(async () => {
+    const props = { series: [{ type: "line", y: Array.from({ length: 20_000 }, (_, i) => i % 97) }] };
+    let early = 0;
+    for (let i = 1; i <= 30; i++) {
+      await window.contract.mount(props, 1);
+      for (let n = 0; n < 100 && !window.contract.memory(); n++) await new Promise(requestAnimationFrame);
+      await window.contract.unmount();
+      if (i === 5) early = window.contract.memory();
+    }
+    return { early, late: window.contract.memory(), canvases: document.querySelectorAll("canvas").length };
+  });
+  expect(got.early).toBeGreaterThan(0);
+  expect(got.late).toBe(got.early);
+  expect(got.canvases).toBe(0);
+});

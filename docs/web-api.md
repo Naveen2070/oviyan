@@ -1,0 +1,140 @@
+# Web API (step 1)
+
+> Experimental, `0.x`. Nothing here is implemented yet. Later steps add only optional fields and methods.
+
+Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0015.
+
+## Words used
+
+| Word | Meaning |
+| --- | --- |
+| Display list | The flat list of drawing instructions the Rust core writes ([format](display-list-format.md)). |
+| Player | Code that draws a display list, here on a Canvas 2D. |
+| Host | The application, or the layer, that embeds the core. |
+| Handle | The object returned by `createChart`. |
+| Series | One set of data drawn as a line or as bars. |
+| Measurer | The callback that returns the width of a label. |
+| Options blob | The packed bytes that carry options into WASM. |
+| DPR | Device pixel ratio. |
+| Golden | A saved text dump of a display list that tests compare against. |
+
+## TypeScript signatures
+
+```ts
+export type CreationMode = 'deferred' | 'async' | 'sync';
+
+export interface Series {
+  type: 'line' | 'bar';
+  name?: string;
+  color?: string; // '#RRGGBB' or '#RRGGBBAA'
+  x?: Float64Array | number[];
+  y: Float32Array | number[];
+}
+
+export interface XAxis {
+  type?: 'category' | 'value'; // default 'value'; 'time' is added in step 2d
+  categories?: string[];
+}
+
+export interface ChartOptions {
+  series: Series[]; // step 1: exactly one
+  xAxis?: XAxis;
+  width?: number; // CSS pixels
+  height?: number; // CSS pixels
+  fontFamily?: string;
+  mode?: CreationMode; // default 'deferred'
+  onError?: (code: number, message: string) => void;
+}
+
+export interface ChartHandle {
+  readonly ready: Promise<void>;
+  update(options: Partial<Omit<ChartOptions, 'mode'>>): void;
+  destroy(): void;
+}
+
+export function createChart(
+  container: HTMLElement,
+  options: ChartOptions & { mode: 'async' },
+): Promise<ChartHandle>;
+export function createChart(container: HTMLElement, options: ChartOptions): ChartHandle;
+
+export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
+```
+
+- In step 1, `xAxis.type` is `category` for bars and `value` for lines.
+- `update` replaces data and shallow-merges options ([ADR 0008](adr/0008-update-semantics.md)).
+- `ready` is already resolved for handles created in `'async'` and `'sync'` modes.
+- `destroy` may be called more than once.
+- `legend` and `getLegendItems()` are added in step 2c; `xAxis.tz` in step 2e.
+
+## Errors
+
+`onError` receives a numeric code. `errors.ts` in the web package is generated from this table.
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| 1 | `InvalidDpr` | The device pixel ratio is not finite, not positive or above the cap. |
+| 2 | `InvalidTickCount` | Too many ticks requested. |
+| 3 | `InvalidDomain` | An axis domain is not finite or is reversed. |
+| 4 | `InvalidBandPadding` | Bar padding is out of range. |
+| 5 | `InvalidLogDomain` | A log scale domain is not positive. |
+| 6 | `ViewportTooLarge` | Width or height is above the cap. |
+| 7 | `InvalidViewport` | Width or height is negative or not finite. |
+| 8 | `UnsortedX` | x values go backwards or are not finite. |
+| 9 | `LengthMismatch` | Two arrays that must match in length do not. |
+| 10 | `TooManyItems` | More points or labels than the cap. |
+| 11 | `InvalidFontSize` | The font size is not finite or not positive. |
+| 12 | `OptionsTruncated` | The options blob ends inside a record. New in step 1a. |
+| 13 | `OptionsBadValue` | A known option record has the wrong length. New in step 1a. |
+| 1000 | `HostCallbackFailed` | A host callback threw. Raised by TypeScript, at most once per build. |
+
+Codes are only added. Codes for step 2 start at 14.
+
+## Options blob
+
+TypeScript writes it and `oviyan-ffi` decodes it. Each record is:
+
+| Field | Type |
+| --- | --- |
+| tag | `u16` |
+| length | `u32`, bytes in the value |
+| value | `length` bytes |
+
+Little-endian, no padding. An empty blob is valid.
+
+| Tag | Option | Value | When absent |
+| --- | --- | --- | --- |
+| 1 | Series colour | `u32` as `0xRRGGBBAA`, length 4 | the core default `line_rgba` (`0x2C5282FF`) |
+
+Example, colour `#2C5282`:
+
+```text
+01 00 | 04 00 00 00 | FF 82 52 2C
+```
+
+Rules:
+
+- Decoding is all or nothing: on any error no record is applied.
+- A header shorter than 6 bytes, or a length past the end, returns `OptionsTruncated`.
+- A known tag with the wrong length returns `OptionsBadValue`.
+- Unknown tags are skipped. A repeated tag keeps the last record.
+- Tags are never reused or renumbered. A new tag is added to this table before the decoder changes.
+
+What does not cross in the blob:
+
+- Width, height and DPR are arguments of `build`.
+- The chart kind is the constructor argument: `0` line, `1` bar. A kind change builds a new chart.
+- Bar labels use their own setter.
+- `fontFamily` and `xAxis.type` stay in TypeScript.
+- Every other core setting keeps its default and is not public in step 1.
+
+TypeScript accepts a colour only as `#RRGGBB` (alpha `FF`) or `#RRGGBBAA`. Anything else is reported through `onError` and the last good frame stays.
+
+## Not yet decided
+
+| Point | Needed before |
+| --- | --- |
+| Behaviour when a series omits `x` | 1a-2 |
+| Whether `width`/`height` or the container size wins | 1a-6 |
+| Error code for a trapped WASM module | 1a-6 |
+| Error code and message for a rejected colour or a wrong option value found in TypeScript | 1a-6 |

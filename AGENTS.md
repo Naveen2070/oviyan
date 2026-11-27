@@ -38,7 +38,10 @@ oviyan/
 │   ├── BASELINE.md               generated benchmark report (per machine, per engine)
 │   ├── baseline-data.json        source data for BASELINE.md
 │   ├── display-list-format.md    byte-level format spec (v0, experimental)
-│   └── adr/0001-display-list-v0.md   decisions for the display list
+│   ├── web-api.md                web layer API, error codes, options blob (not implemented yet)
+│   ├── web-toolchain.md          version pins for the web layer
+│   └── adr/  0001-display-list-v0.md   decisions for the display list
+│             0002 to 0015              decisions for the web layer
 └── .internal/                    LOCAL ONLY, gitignored (see below)
 ```
 
@@ -63,6 +66,8 @@ oviyan/
 | What do I implement next, with exact signatures and tests? | `.internal/exec-plan/2026-11-22-display-list-v0.md`                                                  |
 | Why was a design choice made?                              | `docs/adr/0001-display-list-v0.md`, `.internal/plan/concepts_brief_display_list.md`                  |
 | Display-list bytes, opcodes, flags, header                 | `docs/display-list-format.md`                                                                        |
+| Web API, error codes, options blob                         | `docs/web-api.md`                                                                                    |
+| Why was a web layer choice made?                           | `docs/adr/0002-*.md` to `0015-*.md`                                                                  |
 | Performance numbers, device specs, GPU decision            | `docs/BASELINE.md`                                                                                   |
 | What was tried and rejected, and why                       | `.internal/ideas/2026-11-22.md`                                                                      |
 | Numeric caps / error codes                                 | `crates/oviyan-core/src/limits.rs`, `error.rs`                                                       |

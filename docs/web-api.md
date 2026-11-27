@@ -6,17 +6,17 @@ Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0015.
 
 ## Words used
 
-| Word | Meaning |
-| --- | --- |
+| Word         | Meaning                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------- |
 | Display list | The flat list of drawing instructions the Rust core writes ([format](display-list-format.md)). |
-| Player | Code that draws a display list, here on a Canvas 2D. |
-| Host | The application, or the layer, that embeds the core. |
-| Handle | The object returned by `createChart`. |
-| Series | One set of data drawn as a line or as bars. |
-| Measurer | The callback that returns the width of a label. |
-| Options blob | The packed bytes that carry options into WASM. |
-| DPR | Device pixel ratio. |
-| Golden | A saved text dump of a display list that tests compare against. |
+| Player       | Code that draws a display list, here on a Canvas 2D.                                           |
+| Host         | The application, or the layer, that embeds the core.                                           |
+| Handle       | The object returned by `createChart`.                                                          |
+| Series       | One set of data drawn as a line or as bars.                                                    |
+| Measurer     | The callback that returns the width of a label.                                                |
+| Options blob | The packed bytes that carry options into WASM.                                                 |
+| DPR          | Device pixel ratio.                                                                            |
+| Golden       | A saved text dump of a display list that tests compare against.                                |
 
 ## TypeScript signatures
 
@@ -74,28 +74,86 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 - `destroy` may be called more than once.
 - `legend` and `getLegendItems()` are added in step 2c; `xAxis.tz` in step 2e.
 
+## Without a build tool
+
+The built package is plain ES modules. Copy the whole `packages/chart/dist` folder (it holds the `.wasm` file) into your site as `/dist/` and serve it with any static file server, which should send `application/wasm` for `.wasm`. For another folder name, change the import path to match.
+
+```html
+<div id="chart" style="width: 600px; height: 300px"></div>
+<script type="module">
+  import { createChart } from "/dist/index.js";
+  createChart(document.getElementById("chart"), { series: [{ type: "line", y: [3, 7, 5] }] });
+</script>
+```
+
+## React
+
+`@oviyan/react` (React 18 or 19). Client only: on a server it renders an empty element with the chart's size.
+
+```tsx
+import { Chart, type Series } from "@oviyan/react";
+
+const series: Series[] = [{ type: "line", y: [3, 7, 5, 9, 1] }]; // keep it stable
+
+export function Sales() {
+  return <Chart series={series} width={600} height={300} onError={(code, message) => console.error(code, message)} />;
+}
+```
+
+Props: `series`, `xAxis`, `width`, `height`, `fontFamily`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+
+## Angular
+
+`@oviyan/angular` (Angular 21 or 22), a standalone component. On a server it renders an empty element with the chart's size.
+
+```ts
+import { Component } from "@angular/core";
+import { OviyanChartComponent, type Series } from "@oviyan/angular";
+
+@Component({
+  selector: "app-sales",
+  imports: [OviyanChartComponent],
+  template: `<oviyan-chart [series]="series" [width]="600" [height]="300" (chartError)="report($event.message)" />`,
+})
+export class SalesComponent {
+  readonly series: Series[] = [{ type: "line", y: [3, 7, 5, 9, 1] }]; // keep it stable
+  report(message: string) {
+    console.error(message);
+  }
+}
+```
+
+Inputs: `series` (required), `xAxis`, `width`, `height`, `fontFamily`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
+
+## Rules for both components
+
+- `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.
+- **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
+- Changes are detected by reference. A new `series` or `xAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. Changing an array in place is not seen.
+- There is no ready event or access to the chart handle yet.
+
 ## Errors
 
 `onError` receives a numeric code. `errors.ts` in the web package repeats this table, and a test checks that the two match.
 
-| Code | Name | Meaning |
-| --- | --- | --- |
-| 1 | `InvalidDpr` | The device pixel ratio is not finite, not positive or above the cap. |
-| 2 | `InvalidTickCount` | Too many ticks requested. |
-| 3 | `InvalidDomain` | An axis domain is not finite or is reversed. |
-| 4 | `InvalidBandPadding` | Bar padding is out of range. |
-| 5 | `InvalidLogDomain` | A log scale domain is not positive. |
-| 6 | `ViewportTooLarge` | Width or height is above the cap. |
-| 7 | `InvalidViewport` | Width or height is negative or not finite. |
-| 8 | `UnsortedX` | x values go backwards or are not finite. |
-| 9 | `LengthMismatch` | Two arrays that must match in length do not. |
-| 10 | `TooManyItems` | More points or labels than the cap. |
-| 11 | `InvalidFontSize` | The font size is not finite or not positive. |
-| 12 | `OptionsTruncated` | The options blob ends inside a record. New in step 1a. |
-| 13 | `OptionsBadValue` | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
-| 1000 | `HostCallbackFailed` | A host callback threw. Raised by TypeScript, at most once per build. |
-| 1001 | `ChartEngineCrashed` | The WASM module failed to load or trapped. Raised by TypeScript. |
-| 1002 | `InvalidOption` | An option has an invalid value; the message names it. Raised by TypeScript. |
+| Code | Name                 | Meaning                                                                                                           |
+| ---- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1    | `InvalidDpr`         | The device pixel ratio is not finite, not positive or above the cap.                                              |
+| 2    | `InvalidTickCount`   | Too many ticks requested.                                                                                         |
+| 3    | `InvalidDomain`      | An axis domain is not finite or is reversed.                                                                      |
+| 4    | `InvalidBandPadding` | Bar padding is out of range.                                                                                      |
+| 5    | `InvalidLogDomain`   | A log scale domain is not positive.                                                                               |
+| 6    | `ViewportTooLarge`   | Width or height is above the cap.                                                                                 |
+| 7    | `InvalidViewport`    | Width or height is negative or not finite.                                                                        |
+| 8    | `UnsortedX`          | x values go backwards or are not finite.                                                                          |
+| 9    | `LengthMismatch`     | Two arrays that must match in length do not.                                                                      |
+| 10   | `TooManyItems`       | More points or labels than the cap.                                                                               |
+| 11   | `InvalidFontSize`    | The font size is not finite or not positive.                                                                      |
+| 12   | `OptionsTruncated`   | The options blob ends inside a record. New in step 1a.                                                            |
+| 13   | `OptionsBadValue`    | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
+| 1000 | `HostCallbackFailed` | A host callback threw. Raised by TypeScript, at most once per build.                                              |
+| 1001 | `ChartEngineCrashed` | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
+| 1002 | `InvalidOption`      | An option has an invalid value; the message names it. Raised by TypeScript.                                       |
 
 Codes are only added. Codes for step 2 start at 14.
 
@@ -103,17 +161,17 @@ Codes are only added. Codes for step 2 start at 14.
 
 TypeScript writes it and `oviyan-ffi` decodes it. Each record is:
 
-| Field | Type |
-| --- | --- |
-| tag | `u16` |
+| Field  | Type                      |
+| ------ | ------------------------- |
+| tag    | `u16`                     |
 | length | `u32`, bytes in the value |
-| value | `length` bytes |
+| value  | `length` bytes            |
 
 Little-endian, no padding. An empty blob is valid.
 
-| Tag | Option | Value | When absent |
-| --- | --- | --- | --- |
-| 1 | Series colour | `u32` as `0xRRGGBBAA`, length 4 | the core default `line_rgba` (`0x2C5282FF`) |
+| Tag | Option        | Value                           | When absent                                 |
+| --- | ------------- | ------------------------------- | ------------------------------------------- |
+| 1   | Series colour | `u32` as `0xRRGGBBAA`, length 4 | the core default `line_rgba` (`0x2C5282FF`) |
 
 Example, colour `#2C5282`:
 

@@ -10,14 +10,14 @@ How the Canvas 2D player (`packages/chart/src/player.ts`) draws a [display list]
 
 ## Operations
 
-| Operation | Rule |
-| --- | --- |
-| `ClipRect` | save, then clip to the rectangle |
-| `Restore` | restore the latest clip; one with no open clip is ignored. Clips left open are closed at the end |
-| `FillRect` | `roundRect` when `radius` > 0, otherwise `fillRect` |
-| `Line` | butt caps; not drawn when the width is 0 |
+| Operation  | Rule                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `ClipRect` | save, then clip to the rectangle                                                                               |
+| `Restore`  | restore the latest clip; one with no open clip is ignored. Clips left open are closed at the end               |
+| `FillRect` | `roundRect` when `radius` > 0, otherwise `fillRect`                                                            |
+| `Line`     | butt caps; not drawn when the width is 0                                                                       |
 | `Polyline` | round joins; round caps when flag bit 0 is set, otherwise butt; skipped with fewer than 2 points or zero width |
-| `Text` | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif` |
+| `Text`     | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif`                       |
 
 - `dash_id` other than 0 draws solid.
 - Header flags do not change drawing.
@@ -25,9 +25,9 @@ How the Canvas 2D player (`packages/chart/src/player.ts`) draws a [display list]
 
 ## Text flags
 
-| Value | Horizontal (`textAlign`) | Vertical (`textBaseline`) | Direction |
-| --- | --- | --- | --- |
-| 0 | `left` | `top` | `inherit` (auto) |
-| 1 | `center` | `middle` | `ltr` |
-| 2 | `right` | `alphabetic` (baseline) | `rtl` |
-| 3 | `left` (fallback) | `bottom` | `inherit` (fallback) |
+| Value | Horizontal (`textAlign`) | Vertical (`textBaseline`) | Direction            |
+| ----- | ------------------------ | ------------------------- | -------------------- |
+| 0     | `left`                   | `top`                     | `inherit` (auto)     |
+| 1     | `center`                 | `middle`                  | `ltr`                |
+| 2     | `right`                  | `alphabetic` (baseline)   | `rtl`                |
+| 3     | `left` (fallback)        | `bottom`                  | `inherit` (fallback) |

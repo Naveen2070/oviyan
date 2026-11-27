@@ -21,6 +21,15 @@ Per-framework features: the two would drift.
 
 A feature must exist in the neutral package before either wrapper can offer it.
 
-## Open
+## Details
 
-- Component props, events and the test setup. Owner, needed before 1b.
+Accepted 2026-11-27. Usage is in [`web-api.md`](../web-api.md).
+
+- The shared behaviour is one function, `mountChart`, in the neutral package.
+- Props: `series`, `xAxis`, `width`, `height`, `fontFamily`; React adds `onError`, `className` and `style`; Angular has the `chartError` output. No ready event, handle access or slots yet.
+- Changes are detected by reference.
+- A component whose element has a width but no height is drawn 300px tall, with one console warning. This differs from `createChart`, which draws nothing (accepted 2026-11-27).
+- With no listener, errors still reach the console (Angular always logs, because it cannot tell whether anyone listens).
+- Angular peer range `^21 || ^22`, built and tested with 21. React `^18 || ^19`, tested with 19. The untested versions are covered when packaging is proven.
+- Both are tested by one scenario list in a real browser, not with TestBed. The Angular harness loads the built library with the JIT compiler.
+- The neutral package ships a built `dist`, because the Angular compiler cannot consume its TypeScript source.

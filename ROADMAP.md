@@ -4,52 +4,52 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 
 ## Timeline
 
-| Release | Focus | Est. duration | Validation gate | State |
-|---|---|---|---|---|
-| v0.0 | Benchmark spike | 1-2 weeks | 2D canvas plus downsampling is viable for 1M+ points | **Done** (see `docs/BASELINE.md`) |
-| v0.1 | Rust core, Web SDK, SVG export | 8-9 weeks | Display-list format, text strategy and config API validated with real users | **In progress** |
-| v0.2 | More chart types, PNG/PDF export | 4-5 weeks | Display list extends (`Arc`, `RectBatch`, gradients) without breaking changes | Not started |
-| v0.3 | Native iOS and Android players | 6-7 weeks | Cross-platform visual parity, 120 Hz and mid-range mobile performance | Not started |
-| v0.4 | React Native (Fabric + JSI), Expo | 4-5 weeks | 60 fps scrolling dashboards, no JS-thread work on zoom | Not started |
-| v1.0 | Animation, accessibility, semver lock | 4-5 weeks | Stable API, accessibility audit, display-list v1 frozen | Not started |
-| v1.x+ | Optional GPU backend (`wgpu`) | 6+ weeks | Only if real workloads fail the 2D player benchmarks | Deferred |
+| Release | Focus                                 | Est. duration | Validation gate                                                               | State                             |
+| ------- | ------------------------------------- | ------------- | ----------------------------------------------------------------------------- | --------------------------------- |
+| v0.0    | Benchmark spike                       | 1-2 weeks     | 2D canvas plus downsampling is viable for 1M+ points                          | **Done** (see `docs/BASELINE.md`) |
+| v0.1    | Rust core, Web SDK, SVG export        | 8-9 weeks     | Display-list format, text strategy and config API validated with real users   | **In progress**                   |
+| v0.2    | More chart types, PNG/PDF export      | 4-5 weeks     | Display list extends (`Arc`, `RectBatch`, gradients) without breaking changes | Not started                       |
+| v0.3    | Native iOS and Android players        | 6-7 weeks     | Cross-platform visual parity, 120 Hz and mid-range mobile performance         | Not started                       |
+| v0.4    | React Native (Fabric + JSI), Expo     | 4-5 weeks     | 60 fps scrolling dashboards, no JS-thread work on zoom                        | Not started                       |
+| v1.0    | Animation, accessibility, semver lock | 4-5 weeks     | Stable API, accessibility audit, display-list v1 frozen                       | Not started                       |
+| v1.x+   | Optional GPU backend (`wgpu`)         | 6+ weeks      | Only if real workloads fail the 2D player benchmarks                          | Deferred                          |
 
 ## Now: v0.1 display-list v0 builder (13 of 13 steps done, final review done)
 
-| # | Step | State |
-|---|---|---|
-| 1 | ADR and format spec (`docs/adr/0001-display-list-v0.md`, `docs/display-list-format.md`) | Done |
-| 2 | Foundations: limits, error codes, libm shim, format version 0 | Done |
-| 3 | Deterministic ticks, validated scales, hairline snapping | Done |
-| 4 | Total, gap-aware scan downsampler | Done |
-| 5 | NaN-safe min/max pyramid with gap runs, `query`, `visible_minmax` | Done |
-| 6 | Wire `oviyan-ffi`, bench harness, performance guard | Done |
-| 7 | Opcode table and display-list builder | Done |
-| 8 | Decoder and validator | Done |
-| 9 | Disassembler and golden-test harness | Done |
-| 10 | Text measurer trait and fake | Done |
-| 11 | Line chart layout and goldens | Done |
-| 12 | Bar chart layout and golden | Done |
-| 13 | CI and wrap-up | Done |
+| #   | Step                                                                                    | State |
+| --- | --------------------------------------------------------------------------------------- | ----- |
+| 1   | ADR and format spec (`docs/adr/0001-display-list-v0.md`, `docs/display-list-format.md`) | Done  |
+| 2   | Foundations: limits, error codes, libm shim, format version 0                           | Done  |
+| 3   | Deterministic ticks, validated scales, hairline snapping                                | Done  |
+| 4   | Total, gap-aware scan downsampler                                                       | Done  |
+| 5   | NaN-safe min/max pyramid with gap runs, `query`, `visible_minmax`                       | Done  |
+| 6   | Wire `oviyan-ffi`, bench harness, performance guard                                     | Done  |
+| 7   | Opcode table and display-list builder                                                   | Done  |
+| 8   | Decoder and validator                                                                   | Done  |
+| 9   | Disassembler and golden-test harness                                                    | Done  |
+| 10  | Text measurer trait and fake                                                            | Done  |
+| 11  | Line chart layout and goldens                                                           | Done  |
+| 12  | Bar chart layout and golden                                                             | Done  |
+| 13  | CI and wrap-up                                                                          | Done  |
 
 ## Web layer (v0.1)
 
 `createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0015 in [`docs/adr/`](docs/adr/). Listed in build order.
 
-| Step | Scope | State |
-|---|---|---|
-| 0 | Decision records, API signatures, toolchain file | **Done** |
-| 1a | Engine path: bridge, reader, player, measurer, `createChart` | **Done** |
-| 1b | React and Angular wrappers | Not started |
-| 1c | Packaging proof: Vite, webpack, Next.js, Angular CLI | Not started |
-| 2a | Several line series | Not started |
-| 2c | Core-drawn legend | Not started |
-| 2d | Time axis (may slip behind steps 3 to 5) | Not started |
-| 2e | Time zones (may slip behind steps 3 to 5) | Not started |
-| 3 | Bar unification, zoom and pan | Not started |
-| Mixed chart | Bars and lines together | Not started |
-| 4 | Overlay, hit-testing, tooltip | Not started |
-| 5 | Legend toggling | Not started |
+| Step        | Scope                                                        | State       |
+| ----------- | ------------------------------------------------------------ | ----------- |
+| 0           | Decision records, API signatures, toolchain file             | **Done**    |
+| 1a          | Engine path: bridge, reader, player, measurer, `createChart` | **Done**    |
+| 1b          | React and Angular wrappers                                   | **Done**    |
+| 1c          | Packaging proof: Vite, webpack, Next.js, Angular CLI         | Not started |
+| 2a          | Several line series                                          | Not started |
+| 2c          | Core-drawn legend                                            | Not started |
+| 2d          | Time axis (may slip behind steps 3 to 5)                     | Not started |
+| 2e          | Time zones (may slip behind steps 3 to 5)                    | Not started |
+| 3           | Bar unification, zoom and pan                                | Not started |
+| Mixed chart | Bars and lines together                                      | Not started |
+| 4           | Overlay, hit-testing, tooltip                                | Not started |
+| 5           | Legend toggling                                              | Not started |
 
 ## v0.1 exit criteria
 

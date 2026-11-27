@@ -45,6 +45,7 @@ jobs:
         with:
           tool: wasm-pack@0.15.0
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:md
       - run: pnpm build:wasm
       - run: pnpm size
       - run: pnpm build
@@ -52,6 +53,7 @@ jobs:
       - run: pnpm -r --if-present test
       - run: pnpm --filter @oviyan/chart exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - run: pnpm test:contract
 
   # Same golden files must pass under WASI: proves the display list is byte-identical on WASM.
   wasm:

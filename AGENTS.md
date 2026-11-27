@@ -10,7 +10,7 @@ Timeline, release scope and current progress are tracked in [`ROADMAP.md`](ROADM
 
 ## Folder structure
 
-```
+```text
 oviyan/
 ├── AGENTS.md                     this context (CLAUDE.md is a local, gitignored file that imports it)
 ├── README.md                     public quickstart for the v0.0 benchmark
@@ -31,9 +31,12 @@ oviyan/
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts
 ├── packages/chart/               @oviyan/chart: the web layer (stage 1a)
-│   ├── src/  index.ts  chart.ts  bridge.ts  reader.ts  dump.ts  player.ts  options.ts  errors.ts  measure.ts  host.ts
+│   ├── src/  index.ts  internal.ts  chart.ts  mount.ts  bridge.ts  reader.ts  dump.ts  player.ts  options.ts  errors.ts  measure.ts  host.ts
 │   │         (src/wasm/ is generated, gitignored; only bridge.ts imports it)
-│   └── test/ (vitest, Node)  e2e/ (Playwright: pixel probes and createChart)
+│   └── test/ (vitest, Node)  e2e/ (Playwright: pixel probes, createChart, no build tool)   dist/ is the built output
+├── packages/react/               @oviyan/react: the React component
+├── packages/angular/             @oviyan/angular: the Angular component (ng-packagr, TypeScript 5.9)
+├── packages/chart-contract/      one Playwright scenario list run against both components
 ├── scripts/
 │   ├── record-baseline.mjs       records a machine's results into docs/baseline-data.json and renders docs/BASELINE.md
 │   ├── bench-engines.mjs         headless TS-vs-Rust engine comparison
@@ -51,15 +54,15 @@ oviyan/
 
 ## Where to look
 
-| Question                                                   | File                                                                                                 |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| What are we building, in what order, and what is done?     | `ROADMAP.md`                                                                                         |
-| Why was a design choice made?                              | `docs/adr/0001-display-list-v0.md`                                                                   |
-| Display-list bytes, opcodes, flags, header                 | `docs/display-list-format.md`                                                                        |
-| Web API, error codes, options blob                         | `docs/web-api.md`                                                                                    |
-| Why was a web layer choice made?                           | `docs/adr/0002-*.md` to `0015-*.md`                                                                  |
-| Performance numbers, device specs, GPU decision            | `docs/BASELINE.md`                                                                                   |
-| Numeric caps / error codes                                 | `crates/oviyan-core/src/limits.rs`, `error.rs`                                                       |
+| Question                                               | File                                           |
+| ------------------------------------------------------ | ---------------------------------------------- |
+| What are we building, in what order, and what is done? | `ROADMAP.md`                                   |
+| Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`             |
+| Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                  |
+| Web API, error codes, options blob                     | `docs/web-api.md`                              |
+| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0015-*.md`            |
+| Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                             |
+| Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs` |
 
 ## Key decisions and measured facts
 
@@ -71,7 +74,7 @@ oviyan/
 
 ## Commands
 
-```
+```bash
 cargo test --workspace                 # all Rust tests
 cargo test --release -p oviyan-core    # also run in release (overflow checks off, like production)
 cargo clippy --workspace --all-targets -- -D warnings
@@ -82,10 +85,18 @@ UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden      # regenerate golden
 pnpm install && pnpm exec playwright install chromium
 pnpm dev                               # bench page at http://localhost:5173
 pnpm demo                              # build:wasm, then open the chart demo page (/e2e/chart.html)
-pnpm build:wasm                        # wasm-pack build of oviyan-ffi into packages/chart/src/wasm
+pnpm demo:react                        # build, then open the React demo page
+pnpm demo:angular                      # build, then open the Angular demo page
+pnpm lint:md                           # check markdown formatting (Prettier) and rules (markdownlint)
+pnpm format:md                         # format the markdown
+pnpm build:wasm                        # wasm-pack build into packages/chart/src/wasm, then build @oviyan/chart
+pnpm build                             # build every package (build:wasm first)
+                                       # the components use the built chart: run build:wasm after editing its source
+                                       # (the bench page reads the chart source directly)
 pnpm typecheck                         # tsc in every package (build:wasm first)
 pnpm test                              # build:wasm, then every package test
 pnpm test:e2e                          # build:wasm, then Playwright at device pixel ratios 1 and 2
+pnpm test:contract                     # build the components, then the shared browser scenarios
 pnpm size                              # gzipped WASM and JS against scripts/size-thresholds.json
 pnpm bench:desktop                     # headed Chromium, all engines, updates docs/BASELINE.md
 pnpm bench:android                     # USB or wireless adb phone, opens Chrome via adb + CDP
@@ -99,5 +110,6 @@ Bench page URL options: `?engine=ts|wasm|pyr|tspyr|chart`, `&m4=0`.
 
 - **Never panic in oviyan-core.** Release uses `panic = "abort"`, which kills a host app. Public functions are total: no unchecked indexing on input-sized data, checked arithmetic, caps from `limits.rs`. Use `debug_assert` only for internal invariants.
 - **Non-finite y values are gaps**, never block min/max.
+- **Markdown** is formatted by Prettier and checked by markdownlint (`pnpm lint:md`, also in CI). `docs/BASELINE.md` is generated and excluded.
 - **Goldens:** regenerate only with `UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden`; never hand-edit. CI pins the toolchain (rustc 1.100.0) because `synthetic.txt` escapes Tamil with `str::escape_debug`, which follows the toolchain's Unicode tables; re-check it on a bump.
 - **x validation is O(n):** `build_line` checks x every call; per-frame paths use `build_line_prevalidated` with validity kept incrementally (`WasmSeries::x_valid`).

@@ -13,6 +13,9 @@ oviyan/
 │   └── oviyan-export/         # SVG / PNG / PDF exporter
 ├── packages/
 │   ├── chart/                 # Web layer: createChart over WASM and Canvas 2D
+│   ├── react/                 # React component
+│   ├── angular/               # Angular component
+│   ├── chart-contract/        # One browser test list for both components
 │   └── bench-v0/              # v0.0 TypeScript + Canvas 2D benchmark spike
 ├── scripts/
 │   └── record-baseline.mjs    # Automated Playwright baseline recorder
@@ -39,30 +42,47 @@ chart.destroy();
 
 Three creation modes (`mode` option):
 
-| Mode | Behaviour |
-|---|---|
+| Mode                   | Behaviour                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------- |
 | `'deferred'` (default) | Returns a handle at once; it draws when the engine has loaded (`chart.ready`) |
-| `'async'` | `await createChart(...)` |
-| `'sync'` | `await initOviyan()` once, then `createChart` is synchronous |
+| `'async'`              | `await createChart(...)`                                                      |
+| `'sync'`               | `await initOviyan()` once, then `createChart` is synchronous                  |
 
 The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari).
 
 See it: `pnpm demo` (the demo page is `/e2e/chart.html`; the server root has no page). Build and test it: `pnpm build:wasm`, `pnpm test`, `pnpm test:e2e`, `pnpm size`.
 
+## React and Angular (experimental)
+
+`@oviyan/react` and `@oviyan/angular` wrap the same chart; both are private to this workspace.
+
+```tsx
+<Chart series={series} width={600} height={300} />
+```
+
+```html
+<oviyan-chart [series]="series" [width]="600" [height]="300" />
+```
+
+See them: `pnpm demo:react` or `pnpm demo:angular`. Usage, and how to use the chart without any build tool, is in [`docs/web-api.md`](docs/web-api.md). Test both: `pnpm test:contract`.
+
 ## Quickstart (`v0.0` Benchmark)
 
 ### Prerequisites
+
 - Node.js 20+ and `pnpm`
 - Rust toolchain (`rustup target add wasm32-unknown-unknown` for `v0.1`)
 - `adb` (only if running the automated Android benchmark over USB)
 
 ### Install Dependencies
+
 ```bash
 pnpm install
 pnpm exec playwright install chromium
 ```
 
 ### Run Interactive Benchmark
+
 ```bash
 # Local desktop
 pnpm dev
@@ -72,6 +92,7 @@ pnpm dev:host
 ```
 
 ### Auto-Record Baseline into `docs/BASELINE.md`
+
 ```bash
 # Desktop (headed Chromium for real hardware acceleration & vsync)
 pnpm bench:desktop
@@ -81,6 +102,7 @@ pnpm bench:android
 ```
 
 ### Verify Rust Workspace
+
 ```bash
 cargo check --workspace
 ```

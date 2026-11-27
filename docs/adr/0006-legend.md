@@ -28,16 +28,16 @@ Two renderers, space reserved in layout, and more measurer calls.
 
 Owner decides.
 
-| Value | Needed before | State |
-| --- | --- | --- |
-| Default palette (first colour equals today's `line_rgba`, `0x2C5282FF`) | 2a | open |
-| `MAX_SERIES` | 2a | open |
-| Series name length limit | 2a | open |
-| `MAX_TOTAL_POINTS`, cap on the summed length of all series | 2a | starting value 20,000,000 (about 480 MB at 24 bytes per point) |
-| New `ConfigError` codes and numbers (from 14) | 2a, 2c | open |
-| Legend row cap | 2c | open |
-| Legend height cap, as a fraction of the viewport | 2c | open |
-| Swatch size, gaps, padding, font size | 2c | open |
-| Wrap and truncation rule | 2c | open |
-| `legend` option shape and its blob tag | 2c | open |
-| `getLegendItems()` item struct | 2c | open |
+| Value                                                                   | Needed before | State                                                          |
+| ----------------------------------------------------------------------- | ------------- | -------------------------------------------------------------- |
+| Default palette (first colour equals today's `line_rgba`, `0x2C5282FF`) | 2a            | open                                                           |
+| `MAX_SERIES`                                                            | 2a            | open                                                           |
+| Series name length limit                                                | 2a            | open                                                           |
+| `MAX_TOTAL_POINTS`, cap on the summed length of all series              | 2a            | starting value 20,000,000 (about 480 MB at 24 bytes per point) |
+| New `ConfigError` codes and numbers (from 14)                           | 2a, 2c        | open                                                           |
+| Legend row cap                                                          | 2c            | open                                                           |
+| Legend height cap, as a fraction of the viewport                        | 2c            | open                                                           |
+| Swatch size, gaps, padding, font size                                   | 2c            | open                                                           |
+| Wrap and truncation rule                                                | 2c            | open                                                           |
+| `legend` option shape and its blob tag                                  | 2c            | open                                                           |
+| `getLegendItems()` item struct                                          | 2c            | open                                                           |

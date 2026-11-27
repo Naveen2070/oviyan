@@ -16,10 +16,14 @@
     "bench:android": "node scripts/record-baseline.mjs --android",
     "build:wasm": "wasm-pack build crates/oviyan-ffi --release --target web --out-dir ../../packages/chart/src/wasm && pnpm --filter @oviyan/chart build",
     "bench:engines": "node scripts/bench-engines.mjs",
-    "size": "node scripts/check-size.mjs"
+    "size": "node scripts/check-size.mjs",
+    "format:md": "prettier --write \"*.md\" \"docs/**/*.md\"",
+    "lint:md": "prettier --check \"*.md\" \"docs/**/*.md\" && markdownlint-cli2"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "playwright": "^1.48.0"
+    "markdownlint-cli2": "0.24.1",
+    "playwright": "^1.48.0",
+    "prettier": "3.10.1"
   }
 }

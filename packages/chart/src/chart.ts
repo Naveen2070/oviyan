@@ -85,6 +85,9 @@ class Chart implements ChartHandle {
   #ratio: MediaQueryList | undefined;
   /** Cancels the redraw that waits for the engine. */
   #stopWaiting: (() => void) | undefined;
+  /** For components: the height of a box that has a width but no height. */
+  #defaultHeight: number | undefined;
+  #warnedNoHeight = false;
 
   constructor(container: HTMLElement, options: ChartOptions) {
     this.#container = container;
@@ -143,6 +146,10 @@ class Chart implements ChartHandle {
     charts.delete(this);
   }
 
+  setDefaultHeight(height: number): void {
+    this.#defaultHeight = height;
+  }
+
   /** Queues one redraw for the next frame. */
   schedule(): void {
     if (this.#destroyed || trapped || this.#frame !== null || !isReady()) return;
@@ -185,7 +192,17 @@ class Chart implements ChartHandle {
     // its content would grow on every frame
     const box = contentBox(this.#container).map((v, i) => (v === this.#own?.box[i] ? (this.#own.drawn[i] ?? v) : v));
     const width = options.width ?? box[0];
-    const height = options.height ?? box[1];
+    let height = options.height ?? box[1];
+    // a width but no height anywhere: not hidden, just never given one
+    if (this.#defaultHeight && options.height === undefined && width > 0 && !(height > 0)) {
+      height = this.#defaultHeight;
+      if (!this.#warnedNoHeight) {
+        this.#warnedNoHeight = true;
+        console.warn(
+          `oviyan: the chart's element has no height, so it is drawn ${height}px tall. Set height, or give the element a height with CSS.`,
+        );
+      }
+    }
     const dpr = globalThis.devicePixelRatio || 1;
     const deviceWidth = Math.round(width * dpr);
     const deviceHeight = Math.round(height * dpr);
@@ -290,6 +307,11 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 /** Internal, for the benchmark: turns the `oviyan:layout` and `oviyan:replay` timings on or off. */
 export function recordTimings(on: boolean): void {
   timing = on;
+}
+
+/** Internal, for the components: how tall to draw in a box that has no height. */
+export function setDefaultHeight(handle: ChartHandle, height: number): void {
+  (handle as Chart).setDefaultHeight(height);
 }
 
 /** Internal, for the benchmark: redraws with unchanged data on the next frame. */

@@ -11,7 +11,7 @@
     "test:e2e": "pnpm build:wasm && pnpm --filter @oviyan/chart test:e2e",
     "bench:desktop": "node scripts/record-baseline.mjs",
     "bench:android": "node scripts/record-baseline.mjs --android",
-    "build:wasm": "wasm-pack build crates/oviyan-ffi --release --target web --out-dir ../../packages/chart/src/wasm",
+    "build:wasm": "wasm-pack build crates/oviyan-ffi --release --target web --out-dir ../../packages/chart/src/wasm && pnpm --filter @oviyan/chart build",
     "bench:engines": "node scripts/bench-engines.mjs",
     "size": "node scripts/check-size.mjs"
   },

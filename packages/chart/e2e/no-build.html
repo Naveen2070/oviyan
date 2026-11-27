@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Oviyan without a build tool</title>
+<div id="line" style="width: 320px; height: 180px"></div>
+<div id="bar" style="width: 320px; height: 180px"></div>
+<script type="module">
+  import { createChart } from "/dist/index.js";
+
+  const errors = [];
+  const onError = (code, message) => errors.push(`${code} ${message}`);
+  const y = [1, 5, 3, 8, 2];
+  const charts = [
+    createChart(document.getElementById("line"), { series: [{ type: "line", y }], onError }),
+    createChart(document.getElementById("bar"), {
+      series: [{ type: "bar", y }],
+      xAxis: { categories: ["a", "b", "c", "d", "e"] },
+      onError,
+    }),
+  ];
+  await Promise.all(charts.map((chart) => chart.ready));
+  for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+  Object.assign(window, { __errors: errors, __ready: true });
+</script>

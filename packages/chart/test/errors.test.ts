@@ -4,7 +4,8 @@ import { expect, it } from "vitest";
 import { errorMessage, ERRORS } from "../src/errors.ts";
 
 const doc = readFileSync(new URL("../../../docs/web-api.md", import.meta.url), "utf8");
-const rows = [...doc.matchAll(/^\| (\d+) \| `(\w+)` \|/gm)].map((m) => [m[2], Number(m[1])] as const);
+// cells may be padded: the markdown formatter aligns the columns
+const rows = [...doc.matchAll(/^\| +(\d+) +\| +`(\w+)` +\|/gm)].map((m) => [m[2], Number(m[1])] as const);
 
 it("matches the documented table", () => {
   expect(rows.length).toBe(16);

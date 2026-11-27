@@ -1,0 +1,187 @@
+// mountChart: what every framework wrapper relies on. Real engine, browser doubles.
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComponentOptions } from "../src/mount.ts";
+import { fakeDom, type FakeContainer } from "./doubles.ts";
+
+const wasm = () => readFileSync(new URL("../src/wasm/oviyan_ffi_bg.wasm", import.meta.url));
+
+async function setup() {
+  vi.resetModules();
+  const dom = fakeDom();
+  const bridge = await import("../src/bridge.ts");
+  const { mountChart } = await import("../src/mount.ts");
+  bridge.initFromBytes(wasm());
+  const copies = vi.spyOn(bridge.Bridge.prototype, "setData");
+  return { dom, mountChart, copies };
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const series: ComponentOptions["series"] = [{ type: "line", y: [1, 3, 2] }];
+const draws = (box: FakeContainer) => box.children[0].calls.filter((c) => c[0] === "clearRect").length;
+
+describe("mountChart", () => {
+  it("mounts and draws", async () => {
+    const { dom, mountChart } = await setup();
+    const box = dom.container();
+    mountChart(box, { series });
+    dom.tick();
+    expect(box.children).toHaveLength(1);
+    expect(draws(box)).toBe(1);
+  });
+
+  it("does nothing when the same references are set again", async () => {
+    const { dom, mountChart, copies } = await setup();
+    const xAxis = {};
+    const chart = mountChart(dom.container(), { series, xAxis, width: 100 });
+    dom.tick();
+    chart.set({ series, xAxis, width: 100, onError: () => {} });
+    expect(dom.pendingFrames()).toBe(0);
+    expect(copies).toHaveBeenCalledTimes(1);
+  });
+
+  it("redraws a new size without copying data", async () => {
+    const { dom, mountChart, copies } = await setup();
+    const box = dom.container();
+    const chart = mountChart(box, { series });
+    dom.tick();
+    chart.set({ series, width: 100 });
+    dom.tick();
+    expect(box.children[0].width).toBe(100);
+    expect(copies).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies a new series once", async () => {
+    const { dom, mountChart, copies } = await setup();
+    const chart = mountChart(dom.container(), { series });
+    dom.tick();
+    chart.set({ series: [...series] });
+    dom.tick();
+    expect(copies).toHaveBeenCalledTimes(2);
+  });
+
+  it("resets a size that is removed", async () => {
+    const { dom, mountChart } = await setup();
+    const box = dom.container(320, 180);
+    const chart = mountChart(box, { series, width: 100 });
+    dom.tick();
+    chart.set({ series });
+    dom.tick();
+    expect(box.children[0].width).toBe(320);
+  });
+
+  it("loses nothing from a rejected set", async () => {
+    const { dom, mountChart } = await setup();
+    const onError = vi.fn();
+    const box = dom.container();
+    const chart = mountChart(box, { series, onError });
+    dom.tick();
+    chart.set({ series: [{ ...series[0], color: "red" }], width: 100, onError });
+    expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("color"));
+    chart.set({ series: [{ ...series[0], color: "#112233" }], width: 100, onError });
+    dom.tick();
+    expect(box.children[0].width).toBe(100);
+  });
+
+  it("recovers from invalid first options", async () => {
+    const { dom, mountChart } = await setup();
+    const box = dom.container();
+    const chart = mountChart(box, { series: [], width: 100, onError: () => {} });
+    dom.tick();
+    expect(draws(box)).toBe(0);
+    chart.set({ series, width: 100 });
+    dom.tick();
+    expect(box.children[0].width).toBe(100);
+  });
+
+  it("calls only the newest error handler", async () => {
+    const { dom, mountChart } = await setup();
+    const [first, second] = [vi.fn(), vi.fn()];
+    const chart = mountChart(dom.container(), { series, onError: first });
+    dom.tick();
+    chart.set({ series: [{ type: "line", x: [0], y: [1, 2] }], onError: second });
+    dom.tick();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith(9, expect.any(String));
+  });
+
+  it("warns on the console without a handler", async () => {
+    const { dom, mountChart } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mountChart(dom.container(), { series: [] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("InvalidOption"));
+  });
+
+  // a component dropped into a page with no height set anywhere
+  it("gives a box without a height a default one, and says so once", async () => {
+    const { dom, mountChart } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const box = dom.container(320, 0);
+    const onError = vi.fn();
+    mountChart(box, { series, onError });
+    for (let i = 0; i < 3; i++) {
+      dom.tick();
+      dom.resize(box, 320, 0);
+    }
+    expect([box.children[0].width, box.children[0].height]).toEqual([320, 300]);
+    expect(warn.mock.calls).toEqual([[expect.stringContaining("has no height")]]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("follows a height the box gets later", async () => {
+    const { dom, mountChart } = await setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const box = dom.container(320, 0);
+    mountChart(box, { series });
+    dom.tick();
+    dom.resize(box, 320, 120);
+    dom.tick();
+    expect(box.children[0].height).toBe(120);
+  });
+
+  it("stays blank and quiet in a hidden box", async () => {
+    const { dom, mountChart } = await setup();
+    const warn = vi.spyOn(console, "warn");
+    const box = dom.container(0, 0);
+    mountChart(box, { series });
+    dom.tick();
+    expect(draws(box)).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses no default when a height is given", async () => {
+    const { dom, mountChart } = await setup();
+    const warn = vi.spyOn(console, "warn");
+    const box = dom.container(320, 0);
+    mountChart(box, { series, height: 50 });
+    dom.tick();
+    expect(box.children[0].height).toBe(50);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps the newer options when onError sets them during an update", async () => {
+    const { dom, mountChart, copies } = await setup();
+    const fixed: ComponentOptions["series"] = [{ type: "line", y: [4, 5] }];
+    const chart = mountChart(dom.container(), { series, onError: () => {} });
+    dom.tick();
+    const onError = () => chart.set({ series: fixed, onError });
+    chart.set({ series: [{ type: "line", y: [1], color: "red" }], onError });
+    dom.tick();
+    chart.set({ series: fixed, onError });
+    expect(dom.pendingFrames()).toBe(0);
+    expect(copies).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes the canvas on destroy and ignores later sets", async () => {
+    const { dom, mountChart } = await setup();
+    const box = dom.container();
+    const chart = mountChart(box, { series });
+    chart.destroy();
+    expect(box.children).toHaveLength(0);
+    expect(() => chart.set({ series: [...series] })).not.toThrow();
+    expect(() => chart.destroy()).not.toThrow();
+  });
+});

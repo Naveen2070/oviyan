@@ -23,6 +23,6 @@ The display-list format leaves some drawing choices to the player.
 
 Round joins cost a little more to draw than bevel joins.
 
-## Open
+## Details
 
-Owner, needed before 1a-4: backing-store rounding rule; mapping of align and direction values to canvas properties; rectangle corner radius; non-zero `dash_id`; use of header flags; colour and font string formats.
+The full rules (backing store, text flags, rectangles, dashes, formats) are in [`web-draw-semantics.md`](../web-draw-semantics.md), accepted 2026-11-27.

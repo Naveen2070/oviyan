@@ -19,7 +19,8 @@ test-results/
 
 # WASM build outputs
 pkg/
-packages/bench-v0/src/wasm/
+packages/chart/src/wasm/
+packages/chart/test-results/
 *.wasm
 
 # Native Mobile (Android / iOS - for later phases)

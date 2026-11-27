@@ -39,7 +39,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | Step | Scope | State |
 |---|---|---|
 | 0 | Decision records, API signatures, toolchain file | **Done** |
-| 1a | Engine path: bridge, reader, player, measurer, `createChart` | Not started |
+| 1a | Engine path: bridge, reader, player, measurer, `createChart` | **Done** |
 | 1b | React and Angular wrappers | Not started |
 | 1c | Packaging proof: Vite, webpack, Next.js, Angular CLI | Not started |
 | 2a | Several line series | Not started |

@@ -1,0 +1,453 @@
+// createChart against the real WASM engine (built by `pnpm build:wasm`), with browser doubles.
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChartOptions } from "../src/options.ts";
+import { fakeDom, type Call, type FakeContainer } from "./doubles.ts";
+
+const wasm = () => readFileSync(new URL("../src/wasm/oviyan_ffi_bg.wasm", import.meta.url));
+
+/** Fresh modules (their own engine instance) and fresh browser doubles. */
+async function setup({ init = true } = {}) {
+  vi.resetModules();
+  const dom = fakeDom();
+  const bridge = await import("../src/bridge.ts");
+  const chart = await import("../src/chart.ts");
+  if (init) bridge.initFromBytes(wasm());
+  const onError = vi.fn();
+  return { dom, bridge, ...chart, onError };
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const line = (extra: Partial<ChartOptions> = {}): ChartOptions => ({
+  series: [{ type: "line", x: [0, 1, 2], y: [1, 3, 2] }],
+  ...extra,
+});
+const calls = (box: FakeContainer) => box.children[0].calls;
+const named = (list: Call[], name: string) => list.filter((c) => c[0] === name);
+const draws = (box: FakeContainer) => named(calls(box), "clearRect").length;
+const texts = (box: FakeContainer) => named(calls(box), "fillText").map((c) => c[1]);
+const strokeStyles = (box: FakeContainer) => named(calls(box), "set strokeStyle").map((c) => c[1]);
+
+describe("drawing", () => {
+  it("draws a line chart on one labelled canvas", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    createChart(box, line({ onError }));
+    dom.tick();
+    expect(box.children).toHaveLength(1);
+    expect(box.children[0].attributes).toEqual({ role: "img", "aria-label": "line chart" });
+    expect(named(calls(box), "stroke").length).toBeGreaterThan(0);
+    expect(texts(box).length).toBeGreaterThan(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("draws a bar chart with non-ASCII categories", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    createChart(box, { series: [{ type: "bar", y: [1, 2, 3] }], xAxis: { categories: ["a", "é", "ஒ"] }, onError });
+    dom.tick();
+    expect(texts(box)).toEqual(expect.arrayContaining(["a", "é", "ஒ"]));
+    expect(box.children[0].attributes["aria-label"]).toBe("bar chart");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("numbers the points when x is omitted", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    createChart(box, { series: [{ type: "line", y: [1, 3, 2] }], onError });
+    dom.tick();
+    expect(texts(box)).toContain("2.0");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("draws several updates once per frame", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, line());
+    dom.tick();
+    chart.update({ width: 200 });
+    chart.update({ width: 210 });
+    chart.update({ width: 220 });
+    expect(dom.pendingFrames()).toBe(1);
+    dom.tick();
+    expect(draws(box)).toBe(2);
+    expect(box.children[0].width).toBe(220);
+  });
+
+  it("changes a line chart into a bar chart", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, line({ onError }));
+    dom.tick();
+    chart.update({ series: [{ type: "bar", y: [1, 2] }], xAxis: { categories: ["left", "right"] } });
+    dom.tick();
+    expect(texts(box)).toEqual(expect.arrayContaining(["left", "right"]));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("sizes the backing store by the ratio and redraws when it changes", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container(101, 50);
+    createChart(box, line());
+    dom.tick();
+    dom.ratioChanged(1.25);
+    dom.tick();
+    const canvas = box.children[0];
+    expect([canvas.width, canvas.height]).toEqual([126, 63]);
+    expect(canvas.style).toMatchObject({ width: "100.8px", height: "50.4px" });
+    expect(draws(box)).toBe(2);
+  });
+
+  it("redraws after web fonts load", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container();
+    createChart(box, line());
+    dom.tick();
+    const measured = vi.spyOn(box.children[0].context, "measureText" as never);
+    dom.fontsLoaded();
+    dom.tick();
+    expect(draws(box)).toBe(2);
+    expect(measured).toHaveBeenCalled(); // the width cache was cleared
+  });
+
+  // clientWidth includes padding; filling it would grow an auto-sized box on every frame
+  it("fills the content box, not the padding", async () => {
+    const { dom, createChart } = await setup();
+    vi.stubGlobal("getComputedStyle", () => ({
+      paddingLeft: "10px",
+      paddingRight: "6px",
+      paddingTop: "4px",
+      paddingBottom: "8px",
+    }));
+    const box = dom.container(320, 180);
+    createChart(box, line());
+    dom.tick();
+    expect([box.children[0].width, box.children[0].height]).toEqual([304, 168]);
+  });
+
+  // e.g. a title inside an auto-height box: its height is title + canvas
+  it("stops growing when the box is sized by the chart itself", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container(320, 30);
+    Object.defineProperty(box, "clientHeight", {
+      get: () => 30 + (parseFloat(box.children[0]?.style.height) || 0),
+    });
+    createChart(box, line());
+    for (let i = 0; i < 5; i++) {
+      dom.tick();
+      dom.resize(box, 320, 0);
+    }
+    expect(box.children[0].height).toBe(30);
+  });
+
+  it("fills the container again when an explicit size is removed", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container(400, 200);
+    const chart = createChart(box, line());
+    dom.tick();
+    chart.update({ width: 200, height: 100 });
+    dom.tick();
+    expect([box.children[0].width, box.children[0].height]).toEqual([200, 100]);
+    chart.update({ width: undefined, height: undefined });
+    dom.tick();
+    expect([box.children[0].width, box.children[0].height]).toEqual([400, 200]);
+  });
+
+  // User Timing entries are never evicted, so a live chart must not add them
+  it("records timings only when asked", async () => {
+    const { dom, createChart, invalidate, recordTimings } = await setup();
+    const count = () => performance.getEntriesByName("oviyan:layout").length;
+    performance.clearMeasures();
+    const chart = createChart(dom.container(), line());
+    dom.tick();
+    expect(performance.getEntriesByName("oviyan:replay").length + count()).toBe(0);
+    recordTimings(true);
+    invalidate(chart);
+    dom.tick();
+    expect([count(), performance.getEntriesByName("oviyan:replay").length]).toEqual([1, 1]);
+    performance.clearMeasures();
+  });
+
+  it("draws without a ResizeObserver", async () => {
+    const { dom, createChart, onError } = await setup();
+    vi.stubGlobal("ResizeObserver", undefined);
+    const box = dom.container();
+    const chart = createChart(box, line({ onError }));
+    dom.tick();
+    expect(draws(box)).toBe(1);
+    expect(onError).not.toHaveBeenCalled();
+    chart.destroy();
+    expect(box.children).toHaveLength(0);
+  });
+
+  it("draws nothing at zero size, then draws once it has one", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container(0, 0);
+    createChart(box, line({ onError }));
+    dom.tick();
+    expect(draws(box)).toBe(0);
+    dom.resize(box, 320, 180);
+    dom.tick();
+    expect(draws(box)).toBe(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("keeps two charts apart in one engine", async () => {
+    const { dom, createChart } = await setup();
+    const a = dom.container();
+    const b = dom.container();
+    createChart(a, line());
+    dom.tick();
+    const redraw = () => {
+      const from = calls(a).length;
+      dom.resize(a, 320, 180);
+      dom.tick();
+      return calls(a).slice(from);
+    };
+    const before = redraw();
+    const y = Float32Array.from({ length: 100_000 }, (_, i) => (i * 37) % 101);
+    createChart(b, { series: [{ type: "line", y }] });
+    dom.tick();
+    expect(before.length).toBeGreaterThan(0);
+    expect(redraw()).toEqual(before);
+  });
+});
+
+describe("errors", () => {
+  it("keeps the last picture on a length mismatch", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, line({ onError }));
+    dom.tick();
+    const from = calls(box).length;
+    chart.update({ series: [{ type: "line", x: [0, 1], y: [1, 2, 3] }] });
+    dom.tick();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(9, expect.stringContaining("LengthMismatch"));
+    expect(named(calls(box).slice(from), "clearRect")).toHaveLength(0);
+  });
+
+  it("rejects an invalid update as a whole", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const series = [{ type: "line" as const, y: [1, 2], color: "#112233" }];
+    const chart = createChart(box, { series, onError });
+    dom.tick();
+    chart.update({ series: [{ type: "line", y: [1, 2], color: "red" }], width: 100 });
+    expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("color"));
+    chart.update({ width: 200 });
+    dom.tick();
+    expect(box.children[0].width).toBe(200);
+    expect(strokeStyles(box).at(-1)).toBe("#112233ff");
+  });
+
+  it("recovers from invalid first options", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [], onError });
+    dom.tick();
+    expect(draws(box)).toBe(0);
+    expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("series"));
+    chart.update(line());
+    dom.tick();
+    expect(draws(box)).toBe(1);
+  });
+
+  it("warns on the console when there is no onError", async () => {
+    const { dom, createChart } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    createChart(dom.container(), { series: [] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("InvalidOption"));
+  });
+
+  it("never lets a throwing onError out of a frame", async () => {
+    const { dom, createChart } = await setup();
+    const chart = createChart(dom.container(), line({
+      onError: () => {
+        throw new Error("host bug");
+      },
+    }));
+    chart.update({ series: [{ type: "line", x: [0], y: [1, 2] }] });
+    expect(() => dom.tick()).not.toThrow();
+  });
+
+  it("reports a throwing measurer once per build and still draws", async () => {
+    const { dom, createChart, onError } = await setup();
+    dom.onCanvas((c) => {
+      (c.context as unknown as { measureText: () => never }).measureText = () => {
+        throw new Error("no fonts");
+      };
+    });
+    const box = dom.container();
+    createChart(box, line({ onError }));
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([1000]);
+    expect(draws(box)).toBe(1);
+  });
+
+  it("marks every chart dead when the engine traps", async () => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const other = vi.fn();
+    const boxes = [dom.container(), dom.container()];
+    const [a, b] = [createChart(boxes[0], line({ onError })), createChart(boxes[1], line({ onError: other }))];
+    dom.tick();
+    vi.spyOn(bridge.Bridge.prototype, "build").mockImplementation(() => {
+      throw new WebAssembly.RuntimeError("unreachable");
+    });
+    a.update({ width: 200 });
+    expect(() => dom.tick()).not.toThrow();
+    for (const report of [onError, other]) {
+      expect(report).toHaveBeenCalledWith(1001, expect.stringContaining("ChartEngineCrashed"));
+    }
+    b.update({ width: 200 });
+    dom.tick();
+    expect(boxes.map(draws)).toEqual([1, 1]);
+    expect(() => [a.destroy(), b.destroy()]).not.toThrow();
+  });
+});
+
+describe("lifecycle", () => {
+  it("leaves nothing behind when destroyed before the engine is ready", async () => {
+    const { dom, bridge, createChart } = await setup({ init: false });
+    const loading = bridge.initOviyan({ wasmUrl: wasm() as unknown as URL });
+    const box = dom.container();
+    const chart = createChart(box, line());
+    const canvas = box.children[0];
+    chart.destroy();
+    await loading;
+    await chart.ready;
+    dom.tick();
+    expect(box.children).toHaveLength(0);
+    expect(canvas.calls.filter((c) => c[0] === "clearRect")).toHaveLength(0);
+  });
+
+  it("draws after a deferred load", async () => {
+    const { dom, bridge, createChart } = await setup({ init: false });
+    void bridge.initOviyan({ wasmUrl: wasm() as unknown as URL });
+    const box = dom.container();
+    const chart = createChart(box, line());
+    expect(dom.pendingFrames()).toBe(0);
+    await chart.ready;
+    dom.tick();
+    expect(draws(box)).toBe(1);
+  });
+
+  it("rejects ready and reports 1001 when the engine cannot load", async () => {
+    const { dom, bridge, createChart, onError } = await setup({ init: false });
+    bridge.initOviyan({ wasmUrl: new Uint8Array([1, 2, 3]) as unknown as URL }).catch(() => {});
+    const chart = createChart(dom.container(), line({ onError }));
+    await expect(chart.ready).rejects.toThrow();
+    expect(onError).toHaveBeenCalledWith(1001, expect.any(String));
+  });
+
+  it("draws a waiting chart when a retried load succeeds", async () => {
+    const { dom, bridge, createChart, onError } = await setup({ init: false });
+    bridge.initOviyan({ wasmUrl: new Uint8Array([1, 2, 3]) as unknown as URL }).catch(() => {});
+    const box = dom.container();
+    const chart = createChart(box, line({ onError }));
+    await expect(chart.ready).rejects.toThrow();
+    await bridge.initOviyan({ wasmUrl: wasm() as unknown as URL });
+    dom.tick();
+    expect(draws(box)).toBe(1);
+  });
+
+  it("reports nothing to a destroyed chart when the load fails", async () => {
+    const { dom, bridge, createChart, onError } = await setup({ init: false });
+    bridge.initOviyan({ wasmUrl: new Uint8Array([1, 2, 3]) as unknown as URL }).catch(() => {});
+    const chart = createChart(dom.container(), line({ onError }));
+    chart.destroy();
+    await expect(chart.ready).rejects.toThrow();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("stops the frame when onError destroys the chart", async () => {
+    const { dom, createChart } = await setup();
+    dom.onCanvas((c) => {
+      (c.context as unknown as { measureText: () => never }).measureText = () => {
+        throw new Error("no fonts");
+      };
+    });
+    const box = dom.container();
+    const chart = createChart(box, line({ onError: () => chart.destroy() }));
+    const canvas = box.children[0];
+    dom.tick();
+    expect(box.children).toHaveLength(0);
+    expect(canvas.calls.filter((c) => c[0] === "clearRect")).toHaveLength(0);
+  });
+
+  it("treats an empty update as no change", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), line({ onError }));
+    expect(() => chart.update(undefined as never)).not.toThrow();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("tells a chart created during a crash only once", async () => {
+    const { dom, bridge, createChart } = await setup();
+    const late = vi.fn();
+    const first = createChart(
+      dom.container(),
+      line({ onError: () => void createChart(dom.container(), line({ onError: late })) }),
+    );
+    dom.tick();
+    vi.spyOn(bridge.Bridge.prototype, "build").mockImplementation(() => {
+      throw new WebAssembly.RuntimeError("unreachable");
+    });
+    first.update({ width: 200 });
+    dom.tick();
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a second destroy and refuses updates after it", async () => {
+    const { dom, createChart } = await setup();
+    const chart = createChart(dom.container(), line());
+    chart.destroy();
+    expect(() => chart.destroy()).not.toThrow();
+    expect(() => chart.update({ width: 1 })).toThrow(/destroy/);
+  });
+
+  it("needs initOviyan before 'sync' mode", async () => {
+    const { dom, createChart } = await setup({ init: false });
+    expect(() => createChart(dom.container(), line({ mode: "sync" }))).toThrow(/initOviyan/);
+  });
+
+  it("needs a container", async () => {
+    const { createChart } = await setup();
+    expect(() => createChart(null as unknown as HTMLElement, line())).toThrow(/container/);
+  });
+
+  it("resolves to a ready handle in 'async' mode", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container();
+    const chart = await createChart(box, line({ mode: "async" }) as ChartOptions & { mode: "async" });
+    await chart.ready;
+    dom.tick();
+    expect(draws(box)).toBe(1);
+  });
+
+  it("frees everything over 200 create and destroy cycles", async () => {
+    const { dom, bridge, createChart } = await setup();
+    const y = Float32Array.from({ length: 50_000 }, (_, i) => i % 97);
+    let afterTen = 0;
+    for (let i = 1; i <= 200; i++) {
+      const box = dom.container();
+      const chart = createChart(box, { series: [{ type: "line", y }] });
+      dom.tick();
+      chart.destroy();
+      expect(box.children).toHaveLength(0);
+      if (i === 10) afterTen = bridge.memoryBytes();
+    }
+    expect(afterTen).toBeGreaterThan(0);
+    expect(bridge.memoryBytes()).toBe(afterTen);
+    expect(dom.listenerCount()).toBe(0);
+    expect(dom.pendingFrames()).toBe(0);
+  });
+
+  it("can be imported without a window or a document", async () => {
+    vi.resetModules();
+    await expect(import("../src/index.ts")).resolves.toHaveProperty("createChart");
+  });
+});

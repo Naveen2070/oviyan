@@ -12,6 +12,7 @@ oviyan/
 │   ├── oviyan-ffi/            # C ABI + wasm-bindgen entrypoints
 │   └── oviyan-export/         # SVG / PNG / PDF exporter
 ├── packages/
+│   ├── chart/                 # Web layer: createChart over WASM and Canvas 2D
 │   └── bench-v0/              # v0.0 TypeScript + Canvas 2D benchmark spike
 ├── scripts/
 │   └── record-baseline.mjs    # Automated Playwright baseline recorder
@@ -19,6 +20,34 @@ oviyan/
 │   └── BASELINE.md            # v0.0 exit deliverable
 └── pnpm-workspace.yaml
 ```
+
+## Web chart (experimental)
+
+`@oviyan/chart` draws line and bar charts on a canvas from the Rust core compiled to WebAssembly. It is private to this workspace and not published. API: [`docs/web-api.md`](docs/web-api.md).
+
+```ts
+import { createChart, initOviyan } from "@oviyan/chart";
+
+// the container needs its own size, and should hold only the chart
+const chart = createChart(document.getElementById("chart")!, {
+  series: [{ type: "line", y: [3, 7, 5, 9, 1] }],
+  onError: (code, message) => console.error(code, message),
+});
+chart.update({ series: [{ type: "bar", y: [3, 7] }], xAxis: { categories: ["a", "b"] } });
+chart.destroy();
+```
+
+Three creation modes (`mode` option):
+
+| Mode | Behaviour |
+|---|---|
+| `'deferred'` (default) | Returns a handle at once; it draws when the engine has loaded (`chart.ready`) |
+| `'async'` | `await createChart(...)` |
+| `'sync'` | `await initOviyan()` once, then `createChart` is synchronous |
+
+The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari).
+
+Build and test it: `pnpm build:wasm`, `pnpm test`, `pnpm test:e2e`, `pnpm size`.
 
 ## Quickstart (`v0.0` Benchmark)
 

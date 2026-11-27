@@ -1,6 +1,7 @@
 import "./style.css";
 import { generateSeries, type SeriesData } from "./data";
-import { downsample, initEngine } from "./engine";
+import { runChartBench } from "./chart-bench";
+import { downsample, engineName, initEngine } from "./engine";
 
 const canvas = document.getElementById("chart") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d", { alpha: false })!;
@@ -366,6 +367,7 @@ btnSparklines.addEventListener("click", () => {
 });
 
 initEngine().then(() => {
+  if (engineName === "chart") return void runChartBench(document.getElementById("stage")!);
   new ResizeObserver(resize).observe(canvas);
   resize();
 });

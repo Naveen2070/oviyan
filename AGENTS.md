@@ -26,10 +26,14 @@ oviyan/
 │   │   │   └── layout/{mod,labels,line,bar}.rs     chart layout into the builder
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs                   5M-point layout perf guard (release)
-│   ├── oviyan-ffi/               wasm-bindgen WasmSeries (cfg wasm32) today; C ABI later
+│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (series, options, measure, host); C ABI later
 │   └── oviyan-export/            SVG/PNG/PDF exporter (empty scaffold)
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
-│   └── src/  main.ts  engine.ts  downsample.ts  data.ts  (src/wasm/ is generated, gitignored)
+│   └── src/  main.ts  engine.ts  downsample.ts  data.ts
+├── packages/chart/               @oviyan/chart: the web layer (stage 1a)
+│   ├── src/  index.ts  chart.ts  bridge.ts  reader.ts  dump.ts  player.ts  options.ts  errors.ts  measure.ts  host.ts
+│   │         (src/wasm/ is generated, gitignored; only bridge.ts imports it)
+│   └── test/ (vitest, Node)  e2e/ (Playwright: pixel probes and createChart)
 ├── scripts/
 │   ├── record-baseline.mjs       records a machine's results into docs/baseline-data.json and renders docs/BASELINE.md
 │   ├── bench-engines.mjs         headless TS-vs-Rust engine comparison
@@ -38,8 +42,9 @@ oviyan/
 │   ├── BASELINE.md               generated benchmark report (per machine, per engine)
 │   ├── baseline-data.json        source data for BASELINE.md
 │   ├── display-list-format.md    byte-level format spec (v0, experimental)
-│   ├── web-api.md                web layer API, error codes, options blob (not implemented yet)
+│   ├── web-api.md                web layer API, error codes, options blob
 │   ├── web-toolchain.md          version pins for the web layer
+│   ├── web-draw-semantics.md     how the web player draws a display list
 │   └── adr/  0001-display-list-v0.md   decisions for the display list
 │             0002 to 0015              decisions for the web layer
 └── .internal/                    LOCAL ONLY, gitignored (see below)
@@ -92,14 +97,18 @@ cargo run --release -p oviyan-core --example perf_line       # target: prevalida
 UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden      # regenerate goldens, then read the diff
 pnpm install && pnpm exec playwright install chromium
 pnpm dev                               # bench page at http://localhost:5173
-pnpm build:wasm                        # wasm-pack build of oviyan-ffi into packages/bench-v0/src/wasm
+pnpm build:wasm                        # wasm-pack build of oviyan-ffi into packages/chart/src/wasm
+pnpm typecheck                         # tsc in every package (build:wasm first)
+pnpm test                              # build:wasm, then every package test
+pnpm test:e2e                          # build:wasm, then Playwright at device pixel ratios 1 and 2
+pnpm size                              # gzipped WASM and JS against scripts/size-thresholds.json
 pnpm bench:desktop                     # headed Chromium, all engines, updates docs/BASELINE.md
 pnpm bench:android                     # USB or wireless adb phone, opens Chrome via adb + CDP
 node scripts/record-baseline.mjs --render    # rebuild BASELINE.md from baseline-data.json
 node scripts/bench-engines.mjs         # headless engine comparison (noisy; compare within one run)
 ```
 
-Bench page URL options: `?engine=ts|wasm|pyr|tspyr`, `&m4=0`.
+Bench page URL options: `?engine=ts|wasm|pyr|tspyr|chart`, `&m4=0`.
 
 ## Conventions and gotchas
 

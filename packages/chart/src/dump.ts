@@ -1,0 +1,63 @@
+// Text dump of a decoded list, matching crates/oviyan-core/src/dl/disasm.rs.
+import type { DisplayList, Op } from "./reader.ts";
+
+/** Rust's `{:.2}`: an exact tie rounds to even (`toFixed` rounds it up), and never "-0.00". */
+export function fmt2(v: number): string {
+  const abs = Math.abs(v);
+  const scaled = abs * 100; // exact for any f32
+  const low = Math.floor(scaled);
+  const text = scaled - low === 0.5 ? ((low + (low % 2)) / 100).toFixed(2) : abs.toFixed(2);
+  return v < 0 && text !== "0.00" ? `-${text}` : text;
+}
+
+const rgbaText = (v: number) => `#${v.toString(16).toUpperCase().padStart(8, "0")}`;
+
+// the characters `str::escape_debug` escapes in plain text; anything else is printed unchanged
+const ESCAPES: Record<string, string> = {
+  "\\": "\\\\",
+  '"': '\\"',
+  "'": "\\'",
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+  "\0": "\\0",
+};
+const escapeText = (s: string) => s.replace(/[\\"'\n\r\t\0]/g, (c) => ESCAPES[c]);
+
+const named = (names: string[], v: number) => names[v] ?? String(v);
+
+function line(op: Op): string {
+  switch (op.k) {
+    case "clip":
+      return `ClipRect x=${fmt2(op.x)} y=${fmt2(op.y)} w=${fmt2(op.w)} h=${fmt2(op.h)}`;
+    case "restore":
+      return "Restore";
+    case "fillRect":
+      return `FillRect x=${fmt2(op.x)} y=${fmt2(op.y)} w=${fmt2(op.w)} h=${fmt2(op.h)} r=${fmt2(op.radius)} rgba=${rgbaText(op.rgba)}`;
+    case "line":
+      return `Line x0=${fmt2(op.x0)} y0=${fmt2(op.y0)} x1=${fmt2(op.x1)} y1=${fmt2(op.y1)} w=${fmt2(op.width)} rgba=${rgbaText(op.rgba)} dash=${op.dash}`;
+    case "polyline": {
+      const pts: string[] = [];
+      for (let i = 0; i + 1 < op.points.length; i += 2) pts.push(`(${fmt2(op.points[i])},${fmt2(op.points[i + 1])})`);
+      const caps = op.flags & 1 ? "round" : "butt";
+      return `Polyline w=${fmt2(op.width)} rgba=${rgbaText(op.rgba)} dash=${op.dash} caps=${caps} n=${pts.length} pts=${pts.join(" ")}`;
+    }
+    case "text": {
+      const h = named(["left", "center", "right"], op.flags & 3);
+      const v = named(["top", "middle", "baseline", "bottom"], (op.flags >> 2) & 3);
+      const dir = named(["auto", "ltr", "rtl"], (op.flags >> 4) & 3);
+      return `Text x=${fmt2(op.x)} y=${fmt2(op.y)} size=${fmt2(op.size)} rgba=${rgbaText(op.rgba)} font=${op.font} align=${h}/${v} dir=${dir} "${escapeText(op.text)}"`;
+    }
+  }
+}
+
+export function dump({ header: h, ops }: DisplayList): string {
+  return [
+    `version ${h.version}`,
+    `size ${fmt2(h.width)}x${fmt2(h.height)} dpr ${fmt2(h.dpr)}`,
+    `flags 0x${h.flags.toString(16).toUpperCase().padStart(8, "0")}`,
+    `counts ops=${h.nOps} floats=${h.nFloats} ints=${h.nInts} text=${h.textBytes}`,
+    ...ops.map(line),
+    "",
+  ].join("\n");
+}

@@ -1,0 +1,17 @@
+// errors.ts is hand-written; the table in docs/web-api.md is the reference.
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { errorMessage, ERRORS } from "../src/errors.ts";
+
+const doc = readFileSync(new URL("../../../docs/web-api.md", import.meta.url), "utf8");
+const rows = [...doc.matchAll(/^\| (\d+) \| `(\w+)` \|/gm)].map((m) => [m[2], Number(m[1])] as const);
+
+it("matches the documented table", () => {
+  expect(rows.length).toBe(16);
+  expect(ERRORS).toEqual(Object.fromEntries(rows));
+});
+
+it("names the error in its message", () => {
+  for (const [name, code] of rows) expect(errorMessage(code)).toMatch(new RegExp(`^${name}: \\S`));
+  expect(errorMessage(999)).toContain("999");
+});

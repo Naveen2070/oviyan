@@ -23,6 +23,6 @@ The core never panics, but hosts can still send bad options, and a trapped WASM 
 
 A chart can show old data after a failed update; the host must watch `onError`.
 
-## Open
+## Details
 
-- The error code reported for a trapped module. Owner, needed before 1a-6.
+Accepted 2026-11-27: a module that fails to load or traps reports 1001 `ChartEngineCrashed`; an option rejected in TypeScript reports 1002 `InvalidOption`; with no `onError`, errors go to `console.warn`.

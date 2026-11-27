@@ -1,6 +1,6 @@
 # Web API (step 1)
 
-> Experimental, `0.x`. Nothing here is implemented yet. Later steps add only optional fields and methods.
+> Experimental, `0.x`. Implemented in `packages/chart` (stage 1a), not published. Later steps add only optional fields and methods.
 
 Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0015.
 
@@ -61,8 +61,15 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 ```
 
-- In step 1, `xAxis.type` is `category` for bars and `value` for lines.
-- `update` replaces data and shallow-merges options ([ADR 0008](adr/0008-update-semantics.md)).
+- In step 1, a bar chart needs `xAxis.categories` (`xAxis.type` omitted or `category`) and ignores `x`. A line chart takes `xAxis.type` omitted or `value`, and no `categories`.
+- A series without `x` uses 0, 1, 2 and so on.
+- `width` and `height` win over the container size; a missing one comes from the container. A zero size draws nothing and is not an error.
+- An `update` that fails these checks is rejected as a whole; the previous options stay.
+- With no `onError`, errors go to `console.warn`.
+- The chart fills the container's content box (padding excluded). Give the container its own size and keep only the chart in it: an empty auto-height box draws nothing. Following later size changes needs `ResizeObserver`.
+- `update` replaces data and shallow-merges options ([ADR 0008](adr/0008-update-semantics.md)). Because the merge is shallow, changing a bar chart into a line chart also needs `xAxis: undefined` (the old `categories` would remain), and a line chart into a bar chart needs a new `xAxis`.
+- If the engine fails to load, `ready` rejects and `onError` reports 1001. A later successful `initOviyan` draws the charts that were waiting.
+- After `destroy`, `onError` is not called.
 - `ready` is already resolved for handles created in `'async'` and `'sync'` modes.
 - `destroy` may be called more than once.
 - `legend` and `getLegendItems()` are added in step 2c; `xAxis.tz` in step 2e.
@@ -85,8 +92,10 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 | 10 | `TooManyItems` | More points or labels than the cap. |
 | 11 | `InvalidFontSize` | The font size is not finite or not positive. |
 | 12 | `OptionsTruncated` | The options blob ends inside a record. New in step 1a. |
-| 13 | `OptionsBadValue` | A known option record has the wrong length. New in step 1a. |
+| 13 | `OptionsBadValue` | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
 | 1000 | `HostCallbackFailed` | A host callback threw. Raised by TypeScript, at most once per build. |
+| 1001 | `ChartEngineCrashed` | The WASM module failed to load or trapped. Raised by TypeScript. |
+| 1002 | `InvalidOption` | An option has an invalid value; the message names it. Raised by TypeScript. |
 
 Codes are only added. Codes for step 2 start at 14.
 
@@ -129,12 +138,3 @@ What does not cross in the blob:
 - Every other core setting keeps its default and is not public in step 1.
 
 TypeScript accepts a colour only as `#RRGGBB` (alpha `FF`) or `#RRGGBBAA`. Anything else is reported through `onError` and the last good frame stays.
-
-## Not yet decided
-
-| Point | Needed before |
-| --- | --- |
-| Behaviour when a series omits `x` | 1a-2 |
-| Whether `width`/`height` or the container size wins | 1a-6 |
-| Error code for a trapped WASM module | 1a-6 |
-| Error code and message for a rejected colour or a wrong option value found in TypeScript | 1a-6 |

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { sizes } from "./check-size.mjs";
 
 const IS_ANDROID = process.argv.includes("--android");
 const PORT = 5173;
@@ -15,11 +16,14 @@ const ENGINE_NAMES = {
   wasm: "Rust min/max scan (WASM)",
   pyr: "Rust M4 pyramid (WASM)",
   tspyr: "TS M4 pyramid",
+  chart: "createChart (layout + replay)",
 };
 const ENGINES = (process.argv.find((a) => a.startsWith("--engines="))?.slice(10) ?? Object.keys(ENGINE_NAMES).join(",")).split(",");
 for (const e of ENGINES) if (!ENGINE_NAMES[e]) throw new Error(`Unknown engine "${e}". Use: ${Object.keys(ENGINE_NAMES).join(", ")}`);
-if (ENGINES.some((e) => e === "wasm" || e === "pyr") && !fs.existsSync("packages/bench-v0/src/wasm/oviyan_ffi.js"))
+if (ENGINES.some((e) => e === "wasm" || e === "pyr" || e === "chart") && !fs.existsSync("packages/chart/src/wasm/oviyan_ffi.js"))
   throw new Error("WASM engines selected but not built. Run: pnpm build:wasm");
+// "chart" measures the public API path with its own page flow, not the scripted suites.
+const SUITE_ENGINES = ENGINES.filter((e) => e !== "chart");
 // "ts" keeps the old unprefixed keys so existing data still renders.
 const suiteKey = (engine, suite) => (engine === "ts" ? suite : `${engine}:${suite}`);
 
@@ -119,6 +123,14 @@ async function runSuite(page, { label, domStress = false, engine = "ts" }) {
   return { singleResults, sparkline };
 }
 
+async function runChart(page) {
+  if (!ENGINES.includes("chart")) return undefined;
+  console.log("\n=== Chart path ===");
+  await page.goto(`${URL}/?engine=chart`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForFunction(() => window.__chartResults, null, { timeout: 600_000 });
+  return { results: await page.evaluate(() => window.__chartResults), sizes: sizes() };
+}
+
 const DATA_PATH = path.resolve("docs/baseline-data.json");
 const SUITES = [
   ["isolated", "Isolated (300-frame scripted pan/zoom)"],
@@ -127,10 +139,10 @@ const SUITES = [
 ];
 
 // One entry per machine, keyed by a spec slug. Re-running on the same machine replaces its entry.
-function saveMachine(id, spec, suites) {
+function saveMachine(id, spec, suites, chart) {
   const data = fs.existsSync(DATA_PATH) ? JSON.parse(fs.readFileSync(DATA_PATH, "utf8")) : {};
   // Keep suites for engines not re-run this time (e.g. a ts-only desktop rerun keeps old pyramid data).
-  data[id] = { spec, date: new Date().toISOString().slice(0, 10), suites: { ...data[id]?.suites, ...suites } };
+  data[id] = { spec, date: new Date().toISOString().slice(0, 10), suites: { ...data[id]?.suites, ...suites }, chart: chart ?? data[id]?.chart };
   fs.writeFileSync(DATA_PATH, JSON.stringify(data, null, 2) + "\n", "utf8");
   fs.writeFileSync(BASELINE_PATH, renderMarkdown(data), "utf8");
   console.log(`Updated ${BASELINE_PATH} for ${id}.`);
@@ -153,6 +165,13 @@ function renderMarkdown(data) {
         const p = s.sparkline;
         out.push("", `20x sparklines (50k each): total p50/p95 ${p.totalP50P95} ms, rAF p95 ${p.rafP95} ms, dropped ${p.dropped}, 60fps: ${p.pass}`, "");
       }
+    }
+    if (m.chart) {
+      const kb = (b) => (b / 1024).toFixed(1);
+      out.push("### Chart path (layout + replay)", "", "`createChart` with unchanged data redrawn for 300 frames. The first frame includes the data copy and the pyramid build.", "", "| Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |", "| --- | --- | --- | --- |");
+      for (const c of m.chart.results)
+        out.push(`| ${c.points.toLocaleString("en-US")} | ${c.firstMs} | ${c.layoutP50} / ${c.layoutP95} | ${c.replayP50} / ${c.replayP95} |`);
+      out.push("", `Gzipped: WASM ${kb(m.chart.sizes.wasmGzip)} KB, JavaScript ${kb(m.chart.sizes.jsGzip)} KB.`, "");
     }
   }
   out.push("## Decisions Locked for v0.1", "", "- **GPU backend needed for line charts?** No, stay deferred to Phase 6. Draw p95 is <= 0.5 ms (4.6 ms for 20 sparklines on the i3 at 4x CPU); the cost is downsampling. Android I2221 confirms it: draw p95 <= 0.4 ms at every size.", "- **Confirmed Web WASM gzipped budget:** `<= 250 KB`", "- **Bottlenecks observed:** JS downsampling dominates frame time (e.g. 5M, i3 4x CPU: 21 ms ds vs 0.3 ms draw). DOM stress adds nothing measurable. A straight Rust/WASM port of the same O(n) scan was NOT faster than V8 (1M: ~equal, 5M: ~1.5x slower, i3, opt-level 3). A min/max pyramid (built once per DATA change, query O(width_px)) in Rust/WASM cut 5M downsampling from 3.9 to 1.1 ms p50 (1x) and 23.5 to 6.7 ms (4x CPU) on the i3, about 3.5x faster than the TS scan. Android I2221: Rust scan fails 60fps at 5M (20.8 ms p95) while the TS scan and both pyramids pass; pyramid build costs 111-143 ms at 5M. RESOLVED: on the i3 desktop the 20-sparkline dashboard dropped 22-33% of frames with M4 pyramids (rAF p95 33 ms) but 0-3% with min/max-only output (m4=0), at lower JS cost either way; M4's extra vertices cost canvas raster time. Decision: min/max pyramid is the default; M4 is opt-in for single large charts. The pyr/tspyr tables here were recorded with M4.", "");
@@ -210,13 +229,13 @@ async function main() {
       const page = context.pages()[0] ?? (await context.newPage());
 
       const suites = {};
-      for (const engine of ENGINES) {
+      for (const engine of SUITE_ENGINES) {
         suites[suiteKey(engine, "isolated")] = await runSuite(page, { label: "Android (Isolated)", domStress: false, engine });
         suites[suiteKey(engine, "domStress")] = await runSuite(page, { label: "Android (DOM Stress)", domStress: true, engine });
       }
       const ua = await page.evaluate(() => navigator.userAgent);
       const model = device.model();
-      saveMachine(slug(`android ${model}`), { label: `Android ${model}`, details: { Device: model, "User agent": ua } }, suites);
+      saveMachine(slug(`android ${model}`), { label: `Android ${model}`, details: { Device: model, "User agent": ua } }, suites, await runChart(page));
 
       await cdpBrowser.close();
     } else {
@@ -228,18 +247,18 @@ async function main() {
       const suites = {};
 
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-      for (const engine of ENGINES) {
+      for (const engine of SUITE_ENGINES) {
         suites[suiteKey(engine, "isolated")] = await runSuite(page, { label: "Isolated", domStress: false, engine });
         suites[suiteKey(engine, "domStress")] = await runSuite(page, { label: "DOM Stress", domStress: true, engine });
       }
 
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-      for (const engine of ENGINES) {
+      for (const engine of SUITE_ENGINES) {
         suites[suiteKey(engine, "cpu4x")] = await runSuite(page, { label: "4x CPU + DOM", domStress: true, engine });
       }
 
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-      saveMachine(id, spec, suites);
+      saveMachine(id, spec, suites, await runChart(page));
       await browser.close();
     }
   } finally {

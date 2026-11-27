@@ -1021,5 +1021,54 @@
         }
       }
     }
+  },
+  "12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64": {
+    "spec": {
+      "label": "12th Gen Intel(R) Core(TM) i7-1255U / 16 GB / win32",
+      "details": {
+        "CPU": "12th Gen Intel(R) Core(TM) i7-1255U (12 threads)",
+        "RAM": "16 GB",
+        "GPU": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "OS": "win32 10.0.22631 x64",
+        "Browser": "Chromium 159.0.8154.6"
+      }
+    },
+    "date": "2026-11-27",
+    "suites": {},
+    "chart": {
+      "results": [
+        {
+          "points": 100000,
+          "frames": 300,
+          "firstMs": 21.3,
+          "layoutP50": 1.1,
+          "layoutP95": 1.8,
+          "replayP50": 0.4,
+          "replayP95": 0.7
+        },
+        {
+          "points": 1000000,
+          "frames": 300,
+          "firstMs": 33.6,
+          "layoutP50": 1.2,
+          "layoutP95": 2.1,
+          "replayP50": 0.2,
+          "replayP95": 0.4
+        },
+        {
+          "points": 5000000,
+          "frames": 300,
+          "firstMs": 157.8,
+          "layoutP50": 1.4,
+          "layoutP95": 2.5,
+          "replayP50": 0.2,
+          "replayP95": 0.3
+        }
+      ],
+      "sizes": {
+        "wasmGzip": 45891,
+        "jsGzip": 7046
+      }
+    }
   }
 }

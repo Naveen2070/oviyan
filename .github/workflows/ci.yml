@@ -27,6 +27,32 @@ jobs:
       - run: cargo test --workspace
       - run: cargo test --release -p oviyan-core
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wasm
+      - run: pnpm size
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm -r --if-present test
+      - run: pnpm --filter @oviyan/chart exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+
   # Same golden files must pass under WASI: proves the display list is byte-identical on WASM.
   wasm:
     runs-on: ubuntu-latest

@@ -258,6 +258,28 @@ _id: `android-i2221` · recorded 2026-11-22_
 
 20x sparklines (50k each): total p50/p95 3.50 / 4.40 ms, rAF p95 16.60 ms, dropped 1 / 300 (0.3%), 60fps: Yes
 
+## 12th Gen Intel(R) Core(TM) i7-1255U / 16 GB / win32
+
+_id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-11-27_
+
+- **CPU:** 12th Gen Intel(R) Core(TM) i7-1255U (12 threads)
+- **RAM:** 16 GB
+- **GPU:** ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A8) Direct3D11 vs_5_0 ps_5_0, D3D11)
+- **OS:** win32 10.0.22631 x64
+- **Browser:** Chromium 159.0.8154.6
+
+### Chart path (layout + replay)
+
+`createChart` with unchanged data redrawn for 300 frames. The first frame includes the data copy and the pyramid build.
+
+| Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |
+| --- | --- | --- | --- |
+| 100,000 | 21.3 | 1.1 / 1.8 | 0.4 / 0.7 |
+| 1,000,000 | 33.6 | 1.2 / 2.1 | 0.2 / 0.4 |
+| 5,000,000 | 157.8 | 1.4 / 2.5 | 0.2 / 0.3 |
+
+Gzipped: WASM 44.8 KB, JavaScript 6.9 KB.
+
 ## Decisions Locked for v0.1
 
 - **GPU backend needed for line charts?** No, stay deferred to Phase 6. Draw p95 is <= 0.5 ms (4.6 ms for 20 sparklines on the i3 at 4x CPU); the cost is downsampling. Android I2221 confirms it: draw p95 <= 0.4 ms at every size.

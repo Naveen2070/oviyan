@@ -24,6 +24,6 @@ The web API hardens once users depend on it. A one-series shape in step 1 would 
 
 Step 1 validates a list that may hold only one item.
 
-## Open
+## Details
 
-- Behaviour when a series omits `x`. Owner, needed before 1a-2.
+A series without `x` uses 0, 1, 2 and so on (accepted 2026-11-27).

@@ -1,7 +1,7 @@
 // What a framework harness provides, and the object the scenarios drive (`window.contract`).
 import { memoryBytes } from "@oviyan/chart/internal";
 
-export type Props = { series: unknown[]; xAxis?: unknown; width?: number; height?: number };
+export type Props = { series: unknown[]; xAxis?: unknown; width?: number; height?: number; maxPoints?: number };
 export type OnError = (code: number, message: string) => void;
 
 export interface Framework {

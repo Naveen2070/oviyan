@@ -12,3 +12,32 @@ pub const MAX_SERIES_LEN: usize = (u32::MAX - 1) as usize;
 pub const MAX_DPR: f32 = 16.0;
 /// Elements per display-list section (floats, ints) before the builder drops ops.
 pub const MAX_SECTION_LEN: usize = 1 << 22;
+/// Series in one chart.
+pub const MAX_SERIES: usize = 32;
+/// A series name, in UTF-8 bytes.
+pub const MAX_NAME_BYTES: usize = 256;
+/// Points summed over a chart's series unless the host sets its own budget.
+pub const DEFAULT_TOTAL_POINTS: usize = 10_000_000;
+/// The largest budget a host may set: about 480 MB at 24 bytes per point.
+pub const MAX_TOTAL_POINTS: usize = 20_000_000;
+
+/// Whether series of these lengths fit in `budget` points together. The sum cannot overflow.
+pub fn within_point_budget(lengths: impl IntoIterator<Item = usize>, budget: usize) -> bool {
+    lengths.into_iter().fold(0usize, usize::saturating_add) <= budget
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn within_point_budget_edges() {
+        assert!(within_point_budget([4, 6], 10));
+        assert!(!within_point_budget([4, 7], 10));
+        assert!(!within_point_budget(
+            [usize::MAX, usize::MAX],
+            MAX_TOTAL_POINTS
+        ));
+        assert!(within_point_budget([], 0));
+    }
+}

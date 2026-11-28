@@ -11,6 +11,13 @@ const charts = [
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
   createChart(box("auto"), { series: [{ type: "line", y }], onError }),
   createChart(box("titled"), { series: [{ type: "line", y }], onError }),
+  createChart(box("two"), {
+    series: [
+      { type: "line", y: [1, 2, 1, 2] },
+      { type: "line", y: [8, 9, 8, 9] },
+    ],
+    onError,
+  }),
 ];
 await Promise.all(charts.map((c) => c.ready));
 // let several frames and resize observations run

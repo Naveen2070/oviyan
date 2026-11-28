@@ -2,7 +2,7 @@
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/chart.rs. */
-export const WASM_API_VERSION = 1;
+export const WASM_API_VERSION = 2;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -48,8 +48,8 @@ export const isReady = (): boolean => memory !== null;
 export const memoryBytes = (): number => memory?.buffer.byteLength ?? 0;
 
 export interface BuildData {
-  x: Float64Array;
-  y: Float32Array;
+  /** In the order of the blob's series records. */
+  series: { x: Float64Array; y: Float32Array }[];
   labels?: { joined: string; offsets: Uint32Array };
   blob: Uint8Array;
 }
@@ -64,11 +64,11 @@ export class Bridge {
   }
 
   /** Copies options and data into the engine. 0, or an error code. */
-  setData({ x, y, labels, blob }: BuildData): number {
+  setData({ series, labels, blob }: BuildData): number {
     const code = this.#chart.set_options(blob);
     if (code) return code;
-    this.#chart.set_x(x);
-    this.#chart.set_y(y);
+    this.#chart.clear_series();
+    for (const { x, y } of series) this.#chart.add_series(x, y);
     return labels ? this.#chart.set_labels(labels.joined, labels.offsets) : 0;
   }
 

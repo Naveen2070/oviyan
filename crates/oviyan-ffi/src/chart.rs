@@ -1,18 +1,20 @@
 //! `WasmChart`: marshalling only. State and rules live in the native modules.
 
 use crate::measure::CachingMeasurer;
-use crate::options;
+use crate::options::{self, Options, SeriesMeta};
 use crate::series::{split_labels, Series};
 use oviyan_core::dl::Builder;
 use oviyan_core::layout::bar::{build_bar, Bars};
-use oviyan_core::layout::line::{build_line, build_line_prevalidated, LineScratch};
-use oviyan_core::layout::ChartConfig;
+use oviyan_core::layout::line::{
+    build_lines, build_lines_prevalidated, validate_lines, LineScratch,
+};
+use oviyan_core::layout::{ChartConfig, Series as LineSeries, SeriesKind, PALETTE};
 use oviyan_core::text::{FixedWidth, TextMeasurer};
 use oviyan_core::ConfigError;
 use wasm_bindgen::prelude::*;
 
 /// Bumped when this JavaScript-facing surface changes; the web package compares it at init.
-const WASM_API_VERSION: u32 = 1;
+const WASM_API_VERSION: u32 = 2;
 const KIND_LINE: u32 = 0;
 const KIND_BAR: u32 = 1;
 
@@ -23,12 +25,34 @@ pub fn version() -> u32 {
     WASM_API_VERSION
 }
 
+/// The core's view of the series: their data, the pyramids built so far and their records.
+fn line_series<'a>(series: &'a [Series], meta: &'a [SeriesMeta]) -> Vec<LineSeries<'a>> {
+    series
+        .iter()
+        .zip(meta)
+        .map(|(s, m)| LineSeries {
+            x: s.x(),
+            y: s.y(),
+            pyr: s.pyramid(),
+            rgba: m.rgba,
+            name: &m.name,
+            visible: true,
+            kind: if m.bar {
+                SeriesKind::Bar
+            } else {
+                SeriesKind::Line
+            },
+        })
+        .collect()
+}
+
 /// One chart. Setters may be called in any order; `build` reads what is set at that moment.
 #[wasm_bindgen]
 pub struct WasmChart {
     kind: u32,
-    cfg: ChartConfig,
-    series: Series,
+    options: Options,
+    /// One per series, in the order of `options.series`.
+    series: Vec<Series>,
     labels: Vec<String>,
     measurer: Option<JsMeasurer>,
     scratch: LineScratch,
@@ -44,8 +68,8 @@ impl WasmChart {
     pub fn new(kind: u32) -> WasmChart {
         WasmChart {
             kind,
-            cfg: ChartConfig::default(),
-            series: Series::default(),
+            options: Options::default(),
+            series: Vec::new(),
             labels: Vec::new(),
             measurer: None,
             scratch: LineScratch::default(),
@@ -56,22 +80,26 @@ impl WasmChart {
 
     /// Replaces all options (an absent one returns to its default). 0, or a `ConfigError` code.
     pub fn set_options(&mut self, blob: &[u8]) -> u32 {
-        let mut cfg = ChartConfig::default();
-        match options::decode(blob, &mut cfg) {
+        let mut options = Options::default();
+        match options::decode(blob, &mut options) {
             Ok(()) => {
-                self.cfg = cfg;
+                self.options = options;
                 0
             }
             Err(e) => e.code(),
         }
     }
 
-    pub fn set_x(&mut self, x: &[f64]) {
-        self.series.set_x(x);
+    pub fn clear_series(&mut self) {
+        self.series.clear();
     }
 
-    pub fn set_y(&mut self, y: &[f32]) {
-        self.series.set_y(y);
+    /// Adds one series' data; call once per series record of the options, in the same order.
+    pub fn add_series(&mut self, x: &[f64], y: &[f32]) {
+        let mut series = Series::default();
+        series.set_x(x);
+        series.set_y(y);
+        self.series.push(series);
     }
 
     /// Bar categories as one string plus n+1 UTF-8 byte offsets. 0, or 13 for bad offsets.
@@ -127,34 +155,49 @@ impl WasmChart {
             width,
             height,
             dpr,
-            ..self.cfg.clone()
+            ..self.options.cfg.clone()
         };
         let fallback = FixedWidth::default();
         let measurer: &dyn TextMeasurer = match &self.measurer {
             Some(m) => m,
             None => &fallback,
         };
-        let built = match self.kind {
-            KIND_LINE => {
-                self.series.ensure_pyramid();
-                let (x, y, pyr) = (self.series.x(), self.series.y(), self.series.pyramid());
-                let (s, b) = (&mut self.scratch, &mut self.builder);
-                if self.series.x_valid() {
-                    build_line_prevalidated(&cfg, x, y, pyr, measurer, s, b).map(drop)
-                } else {
-                    // the checking path reports the right error
-                    build_line(&cfg, x, y, pyr, measurer, s, b).map(drop)
+        let meta = &self.options.series;
+        let built = if meta.len() != self.series.len() {
+            Err(ConfigError::OptionsBadValue)
+        } else {
+            match self.kind {
+                // refused before any pyramid is built: they are most of the memory
+                KIND_LINE => {
+                    validate_lines(&cfg, &line_series(&self.series, meta)).and_then(|()| {
+                        self.series.iter_mut().for_each(Series::ensure_pyramid);
+                        let lines = line_series(&self.series, meta);
+                        let (s, b) = (&mut self.scratch, &mut self.builder);
+                        if self.series.iter().all(Series::x_valid) {
+                            build_lines_prevalidated(&cfg, &lines, measurer, s, b).map(drop)
+                        } else {
+                            // the checking path reports the right error
+                            build_lines(&cfg, &lines, measurer, s, b).map(drop)
+                        }
+                    })
                 }
+                KIND_BAR => match (self.series.as_slice(), meta.as_slice()) {
+                    ([series], [meta]) => {
+                        let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
+                        let bars = Bars {
+                            labels: &labels,
+                            values: series.y(),
+                        };
+                        let cfg = ChartConfig {
+                            line_rgba: meta.rgba.unwrap_or(PALETTE[0]),
+                            ..cfg
+                        };
+                        build_bar(&cfg, &bars, measurer, &mut self.builder).map(drop)
+                    }
+                    _ => Err(ConfigError::BarSeriesUnsupported),
+                },
+                _ => Err(ConfigError::OptionsBadValue),
             }
-            KIND_BAR => {
-                let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
-                let bars = Bars {
-                    labels: &labels,
-                    values: self.series.y(),
-                };
-                build_bar(&cfg, &bars, measurer, &mut self.builder).map(drop)
-            }
-            _ => Err(ConfigError::OptionsBadValue),
         };
         match built {
             Ok(()) => {

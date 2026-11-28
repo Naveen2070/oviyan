@@ -23,6 +23,7 @@ const KEYS = Object.keys({
   width: true,
   height: true,
   fontFamily: true,
+  maxPoints: true,
 } satisfies Record<Key, true>) as Key[];
 
 const pick = (o: ComponentOptions) =>

@@ -1,4 +1,4 @@
-# Web API (step 1)
+# Web API
 
 > Experimental, `0.x`. Implemented in `packages/chart` (stage 1a), not published. Later steps add only optional fields and methods.
 
@@ -37,11 +37,12 @@ export interface XAxis {
 }
 
 export interface ChartOptions {
-  series: Series[]; // step 1: exactly one
+  series: Series[]; // up to 32 line series, or one bar series
   xAxis?: XAxis;
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
+  maxPoints?: number; // points over all series; default 10,000,000, at most 20,000,000
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
 }
@@ -61,8 +62,12 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 ```
 
-- In step 1, a bar chart needs `xAxis.categories` (`xAxis.type` omitted or `category`) and ignores `x`. A line chart takes `xAxis.type` omitted or `value`, and no `categories`.
+- A bar chart needs `xAxis.categories` (`xAxis.type` omitted or `category`) and ignores `x`. A line chart takes `xAxis.type` omitted or `value`, and no `categories`.
 - A series without `x` uses 0, 1, 2 and so on.
+- A line chart holds up to 32 series on shared axes, each with its own `x` and length. A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. There is no legend yet.
+- A series `name` is at most 256 bytes of UTF-8.
+- A bar chart holds one series, and bars cannot be mixed with lines (error 16).
+- The points of all series together may not exceed `maxPoints`, 10,000,000 unless set. Above it the chart reports error 10 and keeps its last picture. Raising `maxPoints` (at most 20,000,000, about 480 MB of memory) allows more. Earlier versions accepted larger single series without this setting.
 - `width` and `height` win over the container size; a missing one comes from the container. A zero size draws nothing and is not an error.
 - An `update` that fails these checks is rejected as a whole; the previous options stay.
 - With no `onError`, errors go to `console.warn`.
@@ -120,7 +125,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `width`, `height`, `fontFamily`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `width`, `height`, `fontFamily`, `maxPoints`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 ## Angular
 
@@ -143,7 +148,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `width`, `height`, `fontFamily`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `width`, `height`, `fontFamily`, `maxPoints`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
 
 ### Setting up the engine file
 
@@ -181,26 +186,30 @@ Without the entry the build still succeeds, but the chart stays blank and report
 
 `onError` receives a numeric code. `errors.ts` in the web package repeats this table, and a test checks that the two match.
 
-| Code | Name                 | Meaning                                                                                                           |
-| ---- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1    | `InvalidDpr`         | The device pixel ratio is not finite, not positive or above the cap.                                              |
-| 2    | `InvalidTickCount`   | Too many ticks requested.                                                                                         |
-| 3    | `InvalidDomain`      | An axis domain is not finite or is reversed.                                                                      |
-| 4    | `InvalidBandPadding` | Bar padding is out of range.                                                                                      |
-| 5    | `InvalidLogDomain`   | A log scale domain is not positive.                                                                               |
-| 6    | `ViewportTooLarge`   | Width or height is above the cap.                                                                                 |
-| 7    | `InvalidViewport`    | Width or height is negative or not finite.                                                                        |
-| 8    | `UnsortedX`          | x values go backwards or are not finite.                                                                          |
-| 9    | `LengthMismatch`     | Two arrays that must match in length do not.                                                                      |
-| 10   | `TooManyItems`       | More points or labels than the cap.                                                                               |
-| 11   | `InvalidFontSize`    | The font size is not finite or not positive.                                                                      |
-| 12   | `OptionsTruncated`   | The options blob ends inside a record. New in step 1a.                                                            |
-| 13   | `OptionsBadValue`    | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
-| 1000 | `HostCallbackFailed` | A host callback threw. Raised by TypeScript, at most once per build.                                              |
-| 1001 | `ChartEngineCrashed` | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
-| 1002 | `InvalidOption`      | An option has an invalid value; the message names it. Raised by TypeScript.                                       |
+| Code | Name                   | Meaning                                                                                                           |
+| ---- | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1    | `InvalidDpr`           | The device pixel ratio is not finite, not positive or above the cap.                                              |
+| 2    | `InvalidTickCount`     | Too many ticks requested.                                                                                         |
+| 3    | `InvalidDomain`        | An axis domain is not finite or is reversed.                                                                      |
+| 4    | `InvalidBandPadding`   | Bar padding is out of range.                                                                                      |
+| 5    | `InvalidLogDomain`     | A log scale domain is not positive.                                                                               |
+| 6    | `ViewportTooLarge`     | Width or height is above the cap.                                                                                 |
+| 7    | `InvalidViewport`      | Width or height is negative or not finite.                                                                        |
+| 8    | `UnsortedX`            | x values go backwards or are not finite.                                                                          |
+| 9    | `LengthMismatch`       | Two arrays that must match in length do not.                                                                      |
+| 10   | `TooManyItems`         | More points or labels than the cap.                                                                               |
+| 11   | `InvalidFontSize`      | The font size is not finite or not positive.                                                                      |
+| 12   | `OptionsTruncated`     | The options blob ends inside a record. New in step 1a.                                                            |
+| 13   | `OptionsBadValue`      | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
+| 14   | `TooManySeries`        | More than 32 series.                                                                                              |
+| 15   | `NameTooLong`          | A series name is above 256 bytes.                                                                                 |
+| 16   | `BarSeriesUnsupported` | A bar chart holds one series, and bars cannot be mixed with lines.                                                |
+| 17   | `InvalidPointBudget`   | The point limit is above 20,000,000.                                                                              |
+| 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                              |
+| 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
+| 1002 | `InvalidOption`        | An option has an invalid value; the message names it. Raised by TypeScript.                                       |
 
-Codes are only added. Codes for step 2 start at 14.
+Codes are only added.
 
 ## Options blob
 
@@ -214,23 +223,27 @@ TypeScript writes it and `oviyan-ffi` decodes it. Each record is:
 
 Little-endian, no padding. An empty blob is valid.
 
-| Tag | Option        | Value                           | When absent                                 |
-| --- | ------------- | ------------------------------- | ------------------------------------------- |
-| 1   | Series colour | `u32` as `0xRRGGBBAA`, length 4 | the core default `line_rgba` (`0x2C5282FF`) |
+| Tag | Option                                | Value                                                                                         | When absent                                                                                                     |
+| --- | ------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                               | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour |
+| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar), `u32` colour (0 when absent), then the name in UTF-8 | no series                                                                                                       |
+| 3   | Point limit                           | `u32`, length 4                                                                               | 10,000,000                                                                                                      |
 
-Example, colour `#2C5282`:
+Example, one unnamed line series coloured `#2C5282`:
 
 ```text
-01 00 | 04 00 00 00 | FF 82 52 2C
+02 00 | 05 00 00 00 | 01 | FF 82 52 2C
 ```
 
 Rules:
 
 - Decoding is all or nothing: on any error no record is applied.
 - A header shorter than 6 bytes, or a length past the end, returns `OptionsTruncated`.
-- A known tag with the wrong length returns `OptionsBadValue`.
-- Unknown tags are skipped. A repeated tag keeps the last record.
+- A known tag with the wrong length, unknown series flags or a name that is not UTF-8 returns `OptionsBadValue`.
+- Unknown tags are skipped. A repeated tag keeps the last record, except tag 2, where each record adds a series.
 - Tags are never reused or renumbered. A new tag is added to this table before the decoder changes.
+
+Series data does not cross in the blob: the engine is given one `x` and `y` pair per series record, in the same order, and a count that differs returns `OptionsBadValue`.
 
 What does not cross in the blob:
 
@@ -238,6 +251,6 @@ What does not cross in the blob:
 - The chart kind is the constructor argument: `0` line, `1` bar. A kind change builds a new chart.
 - Bar labels use their own setter.
 - `fontFamily` and `xAxis.type` stay in TypeScript.
-- Every other core setting keeps its default and is not public in step 1.
+- Every other core setting keeps its default and is not public.
 
 TypeScript accepts a colour only as `#RRGGBB` (alpha `FF`) or `#RRGGBBAA`. Anything else is reported through `onError` and the last good frame stays.

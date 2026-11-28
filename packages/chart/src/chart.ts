@@ -2,7 +2,14 @@
 import { Bridge, initOviyan, isReady, whenLoaded, type BuildData } from "./bridge.ts";
 import { ERRORS, errorMessage } from "./errors.ts";
 import { createMeasure } from "./measure.ts";
-import { checkOptions, encodeLabels, encodeOptions, mergeOptions, parseColor, type ChartOptions } from "./options.ts";
+import {
+  checkOptions,
+  DEFAULT_MAX_POINTS,
+  encodeLabels,
+  encodeOptions,
+  mergeOptions,
+  type ChartOptions,
+} from "./options.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
 
@@ -32,19 +39,38 @@ function crash(error: unknown): void {
 }
 
 /** The engine's view of the options, which `checkOptions` has accepted. */
-function toData({ series: [s], xAxis }: ChartOptions): BuildData {
-  const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
-  const blob = encodeOptions(s.color === undefined ? undefined : (parseColor(s.color) ?? undefined));
-  if (s.type === "bar") {
-    return { x: new Float64Array(0), y, blob, labels: encodeLabels(xAxis?.categories ?? []) };
+function toData({ series, xAxis, maxPoints }: ChartOptions): BuildData {
+  const bar = series[0].type === "bar";
+  const data = series.map((s) => {
+    const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
+    const x = bar
+      ? new Float64Array(0)
+      : s.x === undefined
+        ? Float64Array.from({ length: y.length }, (_, i) => i)
+        : s.x instanceof Float64Array
+          ? s.x
+          : Float64Array.from(s.x);
+    return { x, y };
+  });
+  const blob = encodeOptions(series, maxPoints);
+  return { series: data, blob, labels: bar ? encodeLabels(xAxis?.categories ?? []) : undefined };
+}
+
+/**
+ * The error code of data too large to copy into the engine, whose memory every chart shares; 0 if
+ * it may be copied. A line's x counts too, so a long x beside a short y is refused here.
+ */
+function overBudget({ series, maxPoints }: ChartOptions): number {
+  const bar = series[0].type === "bar"; // a bar chart's x is not copied
+  let points = 0;
+  let mismatch = false;
+  for (const { x, y } of series) {
+    const xs = bar ? undefined : x?.length;
+    mismatch ||= xs !== undefined && xs !== y.length;
+    points += Math.max(xs ?? 0, y.length);
   }
-  const x =
-    s.x === undefined
-      ? Float64Array.from({ length: y.length }, (_, i) => i)
-      : s.x instanceof Float64Array
-        ? s.x
-        : Float64Array.from(s.x);
-  return { x, y, blob };
+  if (points <= (maxPoints ?? DEFAULT_MAX_POINTS)) return 0;
+  return mismatch ? ERRORS.LengthMismatch : ERRORS.TooManyItems;
 }
 
 /**
@@ -127,7 +153,7 @@ class Chart implements ChartHandle {
     const font = this.#options?.fontFamily;
     const changes = next ?? {};
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
-    if (changes.series !== undefined || changes.xAxis !== undefined) this.#stale = true;
+    if (changes.series !== undefined || changes.xAxis !== undefined || "maxPoints" in changes) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
     this.schedule();
   }
@@ -179,8 +205,14 @@ class Chart implements ChartHandle {
       return false;
     }
     this.#options = options;
-    this.#canvas.setAttribute("aria-label", `${options.series[0].type} chart`);
+    // until something is drawn, the canvas is named after what was asked for
+    if (!this.#own) this.#label(options);
     return true;
+  }
+
+  #label({ series }: ChartOptions): void {
+    const count = series.length > 1 ? `, ${series.length} series` : "";
+    this.#canvas.setAttribute("aria-label", `${series[0].type} chart${count}`);
   }
 
   #render(): void {
@@ -225,6 +257,8 @@ class Chart implements ChartHandle {
         this.#stale = true;
       }
       if (this.#stale) {
+        const refused = overBudget(options);
+        if (refused) return this.report(refused);
         const code = this.#bridge.setData(toData(options));
         if (code) return this.report(code);
         this.#stale = false;
@@ -251,6 +285,7 @@ class Chart implements ChartHandle {
         box: contentBox(this.#container),
       };
       draw(context, list, dpr, options.fontFamily || DEFAULT_FONT);
+      this.#label(options);
       measureSince("oviyan:replay", replayStart);
     } catch (error) {
       if (error instanceof WebAssembly.RuntimeError) crash(error);

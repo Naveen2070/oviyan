@@ -1,0 +1,32 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000002
+counts ops=28 floats=178 ints=91 text=20
+Line x0=33.60 y0=146.50 x1=311.60 y1=146.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=122.50 x1=311.60 y1=122.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=97.50 x1=311.60 y1=97.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=72.50 x1=311.60 y1=72.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=48.50 x1=311.60 y1=48.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=23.50 x1=311.60 y1=23.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=91.50 y0=8.00 x1=91.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=149.50 y0=8.00 x1=149.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=207.50 y0=8.00 x1=207.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=265.50 y0=8.00 x1=265.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.50 y0=8.00 x1=33.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=33.60 y0=153.50 x1=311.60 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=29.60 y=146.98 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=29.60 y=122.24 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "20"
+Text x=29.60 y=97.50 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "40"
+Text x=29.60 y=72.76 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "60"
+Text x=29.60 y=48.02 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "80"
+Text x=29.60 y=23.28 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "100"
+Text x=33.60 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "0"
+Text x=91.52 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "5"
+Text x=149.43 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "10"
+Text x=207.35 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "15"
+Text x=265.27 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "20"
+ClipRect x=33.60 y=8.00 w=278.00 h=145.60
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=10 pts=(33.60,146.98) (45.18,101.21) (56.77,55.44) (68.35,134.61) (79.93,88.84) (91.52,43.07) (103.10,122.24) (114.68,76.47) (126.27,30.70) (137.85,109.87)
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=9 pts=(161.02,143.27) (172.60,97.50) (184.18,51.73) (195.77,130.90) (207.35,85.13) (218.93,39.36) (230.52,118.53) (242.10,72.76) (253.68,26.99)
+Polyline w=1.50 rgba=#D9621EFF dash=0 caps=butt n=20 pts=(91.52,72.76) (103.10,56.68) (114.68,40.60) (126.27,24.51) (137.85,70.29) (149.43,54.20) (161.02,38.12) (172.60,22.04) (184.18,67.81) (195.77,51.73) (207.35,35.65) (218.93,19.57) (230.52,65.34) (242.10,49.26) (253.68,33.17) (265.27,17.09) (276.85,62.86) (288.43,46.78) (300.02,30.70) (311.60,14.62)
+Restore

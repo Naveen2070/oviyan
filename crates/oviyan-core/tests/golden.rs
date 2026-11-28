@@ -5,8 +5,8 @@ use oviyan_core::dl::ops::{HAlign, VAlign, FLAG_CLAMPED};
 use oviyan_core::dl::Builder;
 use oviyan_core::downsample::{LineMode, Pyramid};
 use oviyan_core::layout::bar::{build_bar, Bars};
-use oviyan_core::layout::line::{build_line, LineScratch};
-use oviyan_core::layout::ChartConfig;
+use oviyan_core::layout::line::{build_line, build_lines, LineScratch};
+use oviyan_core::layout::{ChartConfig, Series, SeriesKind};
 use oviyan_core::text::FixedWidth;
 
 /// One of each op plus a gap split, a single-point run, a set flag, negative zero and non-ASCII
@@ -122,6 +122,50 @@ fn line_m4() {
         ..Default::default()
     };
     assert_golden!("line_m4", line_chart(&cfg, &x, &y));
+}
+
+/// A series without its own colour, so it takes the palette colour of its index.
+fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+    Series {
+        x,
+        y,
+        pyr: None,
+        rgba: None,
+        name: "",
+        visible: true,
+        kind: SeriesKind::Line,
+    }
+}
+
+fn lines_chart(series: &[Series]) -> Vec<u8> {
+    let (mut b, mut s) = (Builder::new(), LineScratch::default());
+    build_lines(&small(1.0), series, &FixedWidth::default(), &mut s, &mut b).unwrap();
+    b.finish().to_owned()
+}
+
+#[test]
+fn line_two_series() {
+    let (ax, ay) = (vec![0.0, 500.0, 999.0], vec![10.0, 90.0, 20.0]);
+    let (bx, by) = series(1000);
+    let out = lines_chart(&[plain(&ax, &ay), plain(&bx, &by)]);
+    assert_golden!("line_two_series", out);
+}
+
+/// A gap in the first series, a second one over a later x range, and a hidden third whose values
+/// must not reach the axes.
+#[test]
+fn line_two_series_gap() {
+    let (ax, mut ay) = series(20);
+    ay[10] = f32::NAN;
+    let bx: Vec<f64> = (5..25).map(f64::from).collect();
+    let by: Vec<f32> = (0..20u16).map(|i| f32::from((i * 13) % 50 + 60)).collect();
+    let (cx, cy) = (vec![0.0, 40.0], vec![1000.0, 1000.0]);
+    let hidden = Series {
+        visible: false,
+        ..plain(&cx, &cy)
+    };
+    let out = lines_chart(&[plain(&ax, &ay), plain(&bx, &by), hidden]);
+    assert_golden!("line_two_series_gap", out);
 }
 
 fn bar_chart(labels: &[&str], values: &[f32]) -> Vec<u8> {

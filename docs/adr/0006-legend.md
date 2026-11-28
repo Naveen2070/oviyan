@@ -1,6 +1,6 @@
 # ADR 0006: Legend
 
-Status: accepted for behaviour, 2026-11-25. Values open (see below).
+Status: accepted for behaviour, 2026-11-25. Values for several series accepted 2026-11-28; legend values open (see below).
 
 ## Context
 
@@ -28,16 +28,16 @@ Two renderers, space reserved in layout, and more measurer calls.
 
 Owner decides.
 
-| Value                                                                   | Needed before | State                                                          |
-| ----------------------------------------------------------------------- | ------------- | -------------------------------------------------------------- |
-| Default palette (first colour equals today's `line_rgba`, `0x2C5282FF`) | 2a            | open                                                           |
-| `MAX_SERIES`                                                            | 2a            | open                                                           |
-| Series name length limit                                                | 2a            | open                                                           |
-| `MAX_TOTAL_POINTS`, cap on the summed length of all series              | 2a            | starting value 20,000,000 (about 480 MB at 24 bytes per point) |
-| New `ConfigError` codes and numbers (from 14)                           | 2a, 2c        | open                                                           |
-| Legend row cap                                                          | 2c            | open                                                           |
-| Legend height cap, as a fraction of the viewport                        | 2c            | open                                                           |
-| Swatch size, gaps, padding, font size                                   | 2c            | open                                                           |
-| Wrap and truncation rule                                                | 2c            | open                                                           |
-| `legend` option shape and its blob tag                                  | 2c            | open                                                           |
-| `getLegendItems()` item struct                                          | 2c            | open                                                           |
+| Value                                                                   | Needed before | State                                                                                                               |
+| ----------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Default palette (first colour equals today's `line_rgba`, `0x2C5282FF`) | 2a            | `2C5282` `D9621E` `0A9E86` `8C6D00` `E0609A` `1D7A1D` `8A63F2` `C4262E` (alpha `FF`); series `i` uses entry `i % 8` |
+| `MAX_SERIES`                                                            | 2a            | 32                                                                                                                  |
+| Series name length limit                                                | 2a            | 256 bytes of UTF-8                                                                                                  |
+| `MAX_TOTAL_POINTS`, cap on the summed length of all series              | 2a            | 20,000,000, the hard cap; a chart allows 10,000,000 unless the host raises `maxPoints`                              |
+| New `ConfigError` codes and numbers (from 14)                           | 2a, 2c        | 2a: 14 `TooManySeries`, 15 `NameTooLong`, 16 `BarSeriesUnsupported`, 17 `InvalidPointBudget`; 2c open               |
+| Legend row cap                                                          | 2c            | open                                                                                                                |
+| Legend height cap, as a fraction of the viewport                        | 2c            | open                                                                                                                |
+| Swatch size, gaps, padding, font size                                   | 2c            | open                                                                                                                |
+| Wrap and truncation rule                                                | 2c            | open                                                                                                                |
+| `legend` option shape and its blob tag                                  | 2c            | open                                                                                                                |
+| `getLegendItems()` item struct                                          | 2c            | open                                                                                                                |

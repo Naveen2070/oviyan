@@ -13,8 +13,8 @@ export interface ChartProps
  * no height from either, it is drawn 300px tall and warns on the console.
  * Keep `series` and `xAxis` stable (state or `useMemo`): a new object copies the data again.
  */
-export function Chart({ series, xAxis, width, height, fontFamily, onError, style, ...attributes }: ChartProps) {
-  const options: ComponentOptions = { series, xAxis, width, height, fontFamily, onError };
+export function Chart({ series, xAxis, width, height, fontFamily, maxPoints, onError, style, ...attributes }: ChartProps) {
+  const options: ComponentOptions = { series, xAxis, width, height, fontFamily, maxPoints, onError };
   const element = useRef<HTMLDivElement>(null);
   const chart = useRef<Mounted | null>(null);
 

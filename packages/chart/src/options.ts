@@ -16,14 +16,19 @@ export interface XAxis {
 }
 
 export interface ChartOptions {
-  series: Series[]; // step 1: exactly one
+  series: Series[]; // up to 32 line series, or one bar series
   xAxis?: XAxis;
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
+  maxPoints?: number; // points over all series; default 10,000,000, at most 20,000,000
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
 }
+
+/** The engine's limits (crates/oviyan-core/src/limits.rs). */
+export const DEFAULT_MAX_POINTS = 10_000_000;
+const MAX_MAX_POINTS = 20_000_000;
 
 const COLOR = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/;
 
@@ -41,22 +46,33 @@ const isNumbers = (v: unknown) =>
       !(v instanceof DataView || v instanceof BigInt64Array || v instanceof BigUint64Array);
 const isSize = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
 
+/** What is wrong with one series, as the rest of a message that starts with its name. */
+function checkSeries(s: Series): string | null {
+  if (!s || typeof s !== "object") return " must be an object";
+  if (s.type !== "line" && s.type !== "bar") return ".type must be 'line' or 'bar'";
+  if (!isNumbers(s.y)) return ".y must be an array of numbers";
+  if (s.type === "line" && s.x !== undefined && !isNumbers(s.x)) return ".x must be an array of numbers";
+  if (s.name !== undefined && typeof s.name !== "string") return ".name must be a string";
+  if (s.color !== undefined && (typeof s.color !== "string" || parseColor(s.color) === null)) {
+    return ".color must be '#RRGGBB' or '#RRGGBBAA'";
+  }
+  return null;
+}
+
 /** `null`, or a message naming the first invalid option. Never throws. */
 export function checkOptions(o: ChartOptions): string | null {
   if (!o || typeof o !== "object") return "options must be an object";
   const { series, xAxis } = o;
-  if (!Array.isArray(series) || series.length !== 1) return "series must hold exactly one entry";
-  const s = series[0];
-  if (!s || typeof s !== "object") return "series[0] must be an object";
-  if (s.type !== "line" && s.type !== "bar") return "series[0].type must be 'line' or 'bar'";
-  if (!isNumbers(s.y)) return "series[0].y must be an array of numbers";
-  if (s.type === "line" && s.x !== undefined && !isNumbers(s.x)) return "series[0].x must be an array of numbers";
-  if (s.color !== undefined && (typeof s.color !== "string" || parseColor(s.color) === null)) {
-    return "series[0].color must be '#RRGGBB' or '#RRGGBBAA'";
+  if (!Array.isArray(series) || series.length === 0) return "series must be a non-empty array";
+  // the series count, name length and mixed types are the engine's rules: it answers with a code
+  for (const [i, s] of series.entries()) {
+    const problem = checkSeries(s);
+    if (problem) return `series[${i}]${problem}`;
   }
+  const bar = series[0].type === "bar";
   const axis = xAxis?.type;
   const categories = xAxis?.categories;
-  if (s.type === "line") {
+  if (!bar) {
     if (axis !== undefined && axis !== "value") return "xAxis.type must be 'value' for a line";
     if (categories !== undefined) return "xAxis.categories applies to bars only";
   } else {
@@ -67,6 +83,10 @@ export function checkOptions(o: ChartOptions): string | null {
   }
   if (!isSize(o.width)) return "width must be a finite number, 0 or more";
   if (!isSize(o.height)) return "height must be a finite number, 0 or more";
+  const max = o.maxPoints;
+  if (max !== undefined && !(Number.isInteger(max) && max >= 1 && max <= MAX_MAX_POINTS)) {
+    return `maxPoints must be a whole number from 1 to ${MAX_MAX_POINTS}`;
+  }
   if (o.mode !== undefined && !["deferred", "async", "sync"].includes(o.mode)) {
     return "mode must be 'deferred', 'async' or 'sync'";
   }
@@ -78,14 +98,33 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
   return { ...prev, ...next, mode: prev.mode };
 }
 
-/** The options blob: `(tag u16, length u32, value)`, little-endian. Step 1 has tag 1, the colour. */
-export function encodeOptions(rgba: number | undefined): Uint8Array {
-  if (rgba === undefined) return new Uint8Array(0);
-  const bytes = new Uint8Array(10);
+/**
+ * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
+ * in series order: flags (1 has a colour, 2 is a bar), the colour, the name. Tag 3 is the point limit.
+ */
+export function encodeOptions(series: Series[], maxPoints?: number): Uint8Array {
+  const encoder = new TextEncoder();
+  const names = series.map((s) => encoder.encode(s.name ?? ""));
+  const size = names.reduce((n, name) => n + 11 + name.length, maxPoints === undefined ? 0 : 10);
+  const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
-  view.setUint16(0, 1, true);
-  view.setUint32(2, 4, true);
-  view.setUint32(6, rgba, true);
+  let at = 0;
+  /** Writes a record header and returns where its value starts. */
+  const record = (tag: number, length: number) => {
+    view.setUint16(at, tag, true);
+    view.setUint32(at + 2, length, true);
+    const value = at + 6;
+    at = value + length;
+    return value;
+  };
+  series.forEach((s, i) => {
+    const rgba = s.color === undefined ? null : parseColor(s.color);
+    const value = record(2, 5 + names[i].length);
+    view.setUint8(value, (rgba === null ? 0 : 1) | (s.type === "bar" ? 2 : 0));
+    view.setUint32(value + 1, rgba ?? 0, true);
+    bytes.set(names[i], value + 5);
+  });
+  if (maxPoints !== undefined) view.setUint32(record(3, 4), maxPoints, true);
   return bytes;
 }
 

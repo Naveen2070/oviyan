@@ -34,6 +34,25 @@ test("a box holding a title settles at one size", async ({ page }) => {
   expect([got.box, got.height]).toEqual([100, 40]);
 });
 
+test("two series are drawn in the first two palette colours", async ({ page }) => {
+  const found = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#two canvas")!;
+    const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const near = (rgb: number[]) => {
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 200 && rgb.every((v, c) => Math.abs(data[i + c] - v) <= 40)) n++;
+      }
+      return n;
+    };
+    // the palette's first two entries (docs/adr/0006-legend.md)
+    return { first: near([0x2c, 0x52, 0x82]), second: near([0xd9, 0x62, 0x1e]), label: canvas.ariaLabel };
+  });
+  expect(found.first).toBeGreaterThan(50);
+  expect(found.second).toBeGreaterThan(50);
+  expect(found.label).toBe("line chart, 2 series");
+});
+
 test("no errors", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __errors: string[] }).__errors)).toEqual([]);
 });

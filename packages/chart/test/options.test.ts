@@ -17,8 +17,17 @@ describe("parseColor", () => {
 });
 
 describe("options blob matches the Rust fixtures", () => {
-  it("empty", () => expect(Array.from(encodeOptions(undefined))).toEqual(fixture("empty")));
-  it("colour", () => expect(Array.from(encodeOptions(0x2c5282ff))).toEqual(fixture("color")));
+  it("empty", () => expect(Array.from(encodeOptions([]))).toEqual(fixture("empty")));
+  it("series records, in order", () => {
+    const blob = encodeOptions([
+      { type: "line", y: [], color: "#2C5282", name: "a" },
+      { type: "line", y: [], name: "ஓ" },
+    ]);
+    expect(Array.from(blob)).toEqual(fixture("series_two"));
+  });
+  it("the point limit", () => expect(Array.from(encodeOptions([], 20_000_000))).toEqual(fixture("max_points")));
+  // byte 6 is the first record's flags
+  it("marks a bar series", () => expect(encodeOptions([{ type: "bar", y: [] }])[6]).toBe(2));
 });
 
 describe("encodeLabels", () => {
@@ -43,6 +52,9 @@ describe("checkOptions", () => {
     expect(checkOptions(bar)).toBeNull();
     expect(checkOptions({ ...bar, xAxis: { type: "category", categories: ["a", "b"] } })).toBeNull();
     expect(checkOptions({ ...line, xAxis: { type: "value" }, width: 0, height: 10, mode: "sync" })).toBeNull();
+    expect(checkOptions({ series: [line.series[0], { ...line.series[0], name: "b" }] })).toBeNull();
+    expect(checkOptions({ ...line, maxPoints: 1 })).toBeNull();
+    expect(checkOptions({ ...line, maxPoints: 20_000_000 })).toBeNull();
   });
 
   const series = (extra: object) => ({ series: [{ ...line.series[0], ...extra }] });
@@ -50,7 +62,12 @@ describe("checkOptions", () => {
     ["no options", undefined, "options"],
     ["no series", {}, "series"],
     ["empty series", { series: [] }, "series"],
-    ["two series", { series: [line.series[0], line.series[0]] }, "series"],
+    ["a second series without y", { series: [line.series[0], { type: "line" }] }, "series[1].y"],
+    ["a name that is not a string", series({ name: 5 }), "series[0].name"],
+    ["maxPoints 0", { ...line, maxPoints: 0 }, "maxPoints"],
+    ["a fractional maxPoints", { ...line, maxPoints: 1.5 }, "maxPoints"],
+    ["maxPoints above the cap", { ...line, maxPoints: 20_000_001 }, "maxPoints"],
+    ["maxPoints as text", { ...line, maxPoints: "5" }, "maxPoints"],
     ["null entry", { series: [null] }, "series"],
     ["unknown type", series({ type: "pie" }), "type"],
     ["missing y", series({ y: undefined }), "y"],

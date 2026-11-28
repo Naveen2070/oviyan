@@ -2,14 +2,14 @@
 
 use super::labels;
 use super::{
-    inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect,
-    GRID_STROKE, LABEL_GAP, SERIES_STROKE,
+    inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect, Series,
+    SeriesKind, GRID_STROKE, LABEL_GAP, PALETTE, SERIES_STROKE,
 };
 use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT};
 use crate::dl::Builder;
 use crate::downsample::{query, scan, Pyramid, Window};
 use crate::error::ConfigError;
-use crate::limits::MAX_SERIES_LEN;
+use crate::limits::{within_point_budget, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN};
 use crate::scale::{snap_hairline, Linear};
 use crate::text::{safe_width, TextMeasurer};
 use crate::ticks::{format_tick, nice_ticks};
@@ -30,13 +30,30 @@ pub struct LineLayout {
     pub y_ticks: Vec<f64>,
 }
 
-fn validate(cfg: &ChartConfig, x: &[f64], y: &[f32]) -> Result<(), ConfigError> {
+/// Everything [`build_lines`] checks except the O(n) x scan, in a fixed order: view, series count,
+/// then each series (kind, name, lengths), then the point budget over all of them. O(series), so a
+/// caller can refuse a chart before building anything for it.
+pub fn validate_lines(cfg: &ChartConfig, series: &[Series]) -> Result<(), ConfigError> {
     use ConfigError::*;
     validate_view(cfg)?;
-    if x.len() != y.len() {
-        return Err(LengthMismatch);
+    if series.len() > MAX_SERIES {
+        return Err(TooManySeries);
     }
-    if x.len() > MAX_SERIES_LEN {
+    for s in series {
+        if s.kind == SeriesKind::Bar {
+            return Err(BarSeriesUnsupported);
+        }
+        if s.name.len() > MAX_NAME_BYTES {
+            return Err(NameTooLong);
+        }
+        if s.x.len() != s.y.len() {
+            return Err(LengthMismatch);
+        }
+        if s.x.len() > MAX_SERIES_LEN {
+            return Err(TooManyItems);
+        }
+    }
+    if !within_point_budget(series.iter().map(|s| s.y.len()), cfg.max_points) {
         return Err(TooManyItems);
     }
     Ok(())
@@ -75,11 +92,26 @@ fn empty_layout(b: &mut Builder) -> LineLayout {
     }
 }
 
-/// Lays out a line chart and records it into `b` (reset first). Invalid config is an error; bad
-/// data (non-finite y, empty series) becomes gaps or an axes-only chart. `pyr`, when given and
-/// built over `y`, makes the y extent and the downsampling O(log n) per pixel column.
-/// Checks x with [`validate_x`] (O(n)); per-frame callers that already know x is valid use
-/// [`build_line_prevalidated`].
+/// The one series of [`build_line`], coloured by `cfg.line_rgba`.
+fn single<'a>(
+    cfg: &ChartConfig,
+    x: &'a [f64],
+    y: &'a [f32],
+    pyr: Option<&'a Pyramid>,
+) -> Series<'a> {
+    Series {
+        x,
+        y,
+        pyr,
+        rgba: Some(cfg.line_rgba),
+        name: "",
+        visible: true,
+        kind: SeriesKind::Line,
+    }
+}
+
+/// [`build_lines`] for one series, coloured by `cfg.line_rgba`. `pyr`, when given and built over
+/// `y`, makes the y extent and the downsampling O(log n) per pixel column.
 pub fn build_line(
     cfg: &ChartConfig,
     x: &[f64],
@@ -89,17 +121,10 @@ pub fn build_line(
     scratch: &mut LineScratch,
     b: &mut Builder,
 ) -> Result<LineLayout, ConfigError> {
-    // reset first: an Err leaves an empty valid list, never the previous frame
-    b.reset(cfg.width, cfg.height, cfg.dpr);
-    validate(cfg, x, y)?; // before validate_x, so config errors keep priority over UnsortedX
-    validate_x(x)?;
-    build_line_prevalidated(cfg, x, y, pyr, measurer, scratch, b)
+    build_lines(cfg, &[single(cfg, x, y, pyr)], measurer, scratch, b)
 }
 
-/// [`build_line`] without the O(n) x scan; every other config and length rule is still checked.
-/// The caller guarantees x is finite and non-decreasing (checked once with [`validate_x`], or
-/// maintained incrementally on append). If that guarantee is broken the chart is garbage but
-/// safe: the call is total, never panics, and the list stays finite and decodable.
+/// [`build_line`] without the O(n) x scan; see [`build_lines_prevalidated`].
 pub fn build_line_prevalidated(
     cfg: &ChartConfig,
     x: &[f64],
@@ -109,31 +134,65 @@ pub fn build_line_prevalidated(
     scratch: &mut LineScratch,
     b: &mut Builder,
 ) -> Result<LineLayout, ConfigError> {
+    build_lines_prevalidated(cfg, &[single(cfg, x, y, pyr)], measurer, scratch, b)
+}
+
+/// Lays out line series on shared axes and records them into `b` (reset first). Invalid config is
+/// an error; bad data (non-finite y, empty series) becomes gaps or an axes-only chart. Checks
+/// every x with [`validate_x`] (O(n)); per-frame callers that already know x is valid use
+/// [`build_lines_prevalidated`].
+pub fn build_lines(
+    cfg: &ChartConfig,
+    series: &[Series],
+    measurer: &dyn TextMeasurer,
+    scratch: &mut LineScratch,
+    b: &mut Builder,
+) -> Result<LineLayout, ConfigError> {
+    // reset first: an Err leaves an empty valid list, never the previous frame
+    b.reset(cfg.width, cfg.height, cfg.dpr);
+    validate_lines(cfg, series)?; // before validate_x, so config errors keep priority over UnsortedX
+    series.iter().try_for_each(|s| validate_x(s.x))?;
+    build_lines_prevalidated(cfg, series, measurer, scratch, b)
+}
+
+/// [`build_lines`] without the O(n) x scan; every other config and length rule is still checked.
+/// The caller guarantees each x is finite and non-decreasing (checked once with [`validate_x`], or
+/// maintained incrementally on append). If that guarantee is broken the chart is garbage but
+/// safe: the call is total, never panics, and the list stays finite and decodable.
+pub fn build_lines_prevalidated(
+    cfg: &ChartConfig,
+    series: &[Series],
+    measurer: &dyn TextMeasurer,
+    scratch: &mut LineScratch,
+    b: &mut Builder,
+) -> Result<LineLayout, ConfigError> {
     b.reset(cfg.width, cfg.height, cfg.dpr); // an Err leaves an empty list, not a stale chart
-    validate(cfg, x, y)?;
+    validate_lines(cfg, series)?;
     if cfg.width == 0.0 || cfg.height == 0.0 {
         return Ok(empty_layout(b));
     }
 
-    // x is finite and sorted, so its ends are its extent (the filter only matters when the
-    // caller of build_line_prevalidated broke that promise)
-    let ends = x.first().copied().zip(x.last().copied());
-    let (x0, x1) = widen(
-        cfg.x_domain
-            .or(ends.filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b))
-            .unwrap_or((0.0, 1.0)),
-        f64::MAX,
-    );
+    let shown = || series.iter().filter(|s| s.visible);
+    // each x is finite and sorted, so its ends are its extent (the filter only matters when the
+    // caller of build_lines_prevalidated broke that promise)
+    let ends = shown()
+        .filter_map(|s| s.x.first().copied().zip(s.x.last().copied()))
+        .filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
+        .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
+    let (x0, x1) = widen(cfg.x_domain.or(ends).unwrap_or((0.0, 1.0)), f64::MAX);
 
     let (y0, y1) = match cfg.y_domain {
         Some((a, b)) => (a.into(), b.into()),
         None => {
-            let (lo, hi) = (
-                x.partition_point(|&v| v < x0),
-                x.partition_point(|&v| v <= x1),
-            );
             let linear = Pyramid::default(); // empty: visible_minmax falls back to a linear pass
-            match pyr.unwrap_or(&linear).visible_minmax(y, lo, hi) {
+            let extent = shown()
+                .filter_map(|s| {
+                    let lo = s.x.partition_point(|&v| v < x0);
+                    let hi = s.x.partition_point(|&v| v <= x1);
+                    s.pyr.unwrap_or(&linear).visible_minmax(s.y, lo, hi)
+                })
+                .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
+            match extent {
                 Some((a, b)) => {
                     let (a, b) = (f64::from(a), f64::from(b));
                     let pad = (b - a) * 0.05;
@@ -206,12 +265,6 @@ pub fn build_line_prevalidated(
         ox: plot.x,
         oy: plot.y,
     };
-    let (out, breaks) = (&mut scratch.out, &mut scratch.breaks);
-    match pyr {
-        Some(p) => query(p, x, y, &window, cfg.mode, out, breaks),
-        None => scan(x, y, &window, cfg.mode, out, breaks),
-    };
-
     let snap = |v: f64| snap_hairline(v as f32, GRID_STROKE, cfg.dpr);
     let (lf, rf, tf, bf) = (l as f32, r as f32, t as f32, bt as f32);
     let (ax, ay) = (snap(l), snap(bt));
@@ -281,7 +334,16 @@ pub fn build_line_prevalidated(
 
     // plot is finite (checked above), so the clip is never dropped and Restore balances it
     b.clip_rect(plot.x, plot.y, plot.w, plot.h);
-    b.polyline_runs(out, breaks, SERIES_STROKE, cfg.line_rgba, 0);
+    let (out, breaks) = (&mut scratch.out, &mut scratch.breaks);
+    // one buffer: each series is downsampled and recorded before the next one
+    for (i, s) in series.iter().enumerate().filter(|(_, s)| s.visible) {
+        match s.pyr {
+            Some(p) => query(p, s.x, s.y, &window, cfg.mode, out, breaks),
+            None => scan(s.x, s.y, &window, cfg.mode, out, breaks),
+        };
+        let rgba = s.rgba.unwrap_or(PALETTE[i % PALETTE.len()]);
+        b.polyline_runs(out, breaks, SERIES_STROKE, rgba, 0);
+    }
     b.restore();
 
     Ok(LineLayout {
@@ -296,9 +358,11 @@ pub fn build_line_prevalidated(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dl::ops::{text_flags, Dir, FLAG_HAD_GAPS, POLY_ROUND_CAPS};
+    use crate::dl::ops::{text_flags, Dir, FLAG_DROPPED_OPS, FLAG_HAD_GAPS, POLY_ROUND_CAPS};
     use crate::dl::{decode, Decoded, Op};
     use crate::downsample::LineMode;
+    use crate::layout::{SeriesKind, PALETTE};
+    use crate::limits::{MAX_NAME_BYTES, MAX_SERIES, MAX_TICKS, MAX_TOTAL_POINTS, MAX_WIDTH_PX};
     use crate::text::{FixedWidth, Scaled};
     use proptest::prelude::*;
 
@@ -808,6 +872,249 @@ mod tests {
         let polys =
             |d: &Decoded| -> Vec<Op> { d.ops.iter().filter(|o| is_poly(o)).cloned().collect() };
         assert_eq!(polys(&a), polys(&b));
+    }
+
+    fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+        Series {
+            x,
+            y,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind: SeriesKind::Line,
+        }
+    }
+
+    fn run_many(cfg: &ChartConfig, s: &[Series]) -> Result<(LineLayout, Decoded), ConfigError> {
+        let (mut b, mut scratch) = (Builder::new(), LineScratch::default());
+        let l = build_lines(cfg, s, &FixedWidth::default(), &mut scratch, &mut b)?;
+        Ok((l, decode(b.finish().bytes).expect("layout output decodes")))
+    }
+
+    fn poly_colours(d: &Decoded) -> Vec<u32> {
+        d.ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Polyline { rgba, .. } => Some(*rgba),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn one_series_matches_build_line() {
+        let (x, y) = series(50);
+        let cfg = ChartConfig {
+            line_rgba: 0x123456FF,
+            ..Default::default()
+        };
+        let (mut b, mut s) = (Builder::new(), LineScratch::default());
+        let m = FixedWidth::default();
+        build_line(&cfg, &x, &y, None, &m, &mut s, &mut b).unwrap();
+        let single = b.finish().to_owned();
+        let one = Series {
+            rgba: Some(0x123456FF),
+            ..plain(&x, &y)
+        };
+        build_lines(&cfg, &[one], &m, &mut s, &mut b).unwrap();
+        assert_eq!(b.finish().bytes, &single[..]);
+    }
+
+    #[test]
+    fn colour_follows_index() {
+        let (x, y) = series(10);
+        let s = [plain(&x, &y), plain(&[], &[]), plain(&x, &y)];
+        let (_, d) = run_many(&ChartConfig::default(), &s).unwrap();
+        assert_eq!(poly_colours(&d), [PALETTE[0], PALETTE[2]]);
+        assert_eq!(PALETTE[0], ChartConfig::default().line_rgba);
+    }
+
+    #[test]
+    fn explicit_colour_wins() {
+        let (x, y) = series(10);
+        let red = Series {
+            rgba: Some(0xFF0000FF),
+            ..plain(&x, &y)
+        };
+        let (_, d) = run_many(&ChartConfig::default(), &[plain(&x, &y), red]).unwrap();
+        assert_eq!(poly_colours(&d), [PALETTE[0], 0xFF0000FF]);
+    }
+
+    #[test]
+    fn palette_repeats_after_eight() {
+        let (x, y) = series(10);
+        let s: Vec<_> = (0..9).map(|_| plain(&x, &y)).collect();
+        let (_, d) = run_many(&ChartConfig::default(), &s).unwrap();
+        assert_eq!(poly_colours(&d)[8], PALETTE[0]);
+    }
+
+    #[test]
+    fn domains_are_the_union() {
+        let ax: Vec<f64> = (0..=10).map(f64::from).collect();
+        let ay: Vec<f32> = (0..=10u8).map(|i| f32::from(i) / 10.0).collect();
+        let bx: Vec<f64> = (5..=20).map(f64::from).collect();
+        let by: Vec<f32> = (0..16u8).map(|i| if i == 0 { -4.0 } else { 2.0 }).collect();
+        let s = [plain(&ax, &ay), plain(&bx, &by)];
+        let (l, _) = run_many(&ChartConfig::default(), &s).unwrap();
+        assert_eq!((l.x.d0, l.x.d1), (0.0, 20.0));
+        assert!((l.y.d0 + 4.3).abs() < 1e-4, "{}", l.y.d0);
+        assert!((l.y.d1 - 2.3).abs() < 1e-4, "{}", l.y.d1);
+    }
+
+    #[test]
+    fn empty_series_leave_the_domain() {
+        let (x, y) = series(10);
+        let (alone, _) = run_many(&ChartConfig::default(), &[plain(&x, &y)]).unwrap();
+        let s = [plain(&[], &[]), plain(&x, &y)];
+        let (both, d) = run_many(&ChartConfig::default(), &s).unwrap();
+        assert_eq!((alone.x.d0, alone.x.d1), (both.x.d0, both.x.d1));
+        assert_eq!((alone.y.d0, alone.y.d1), (both.y.d0, both.y.d1));
+        assert_eq!(count(&d, is_poly), 1);
+    }
+
+    #[test]
+    fn hidden_series_leave_the_domain_and_draw_nothing() {
+        let (x, y) = series(10);
+        let (alone, _) = run_many(&ChartConfig::default(), &[plain(&x, &y)]).unwrap();
+        let hidden = Series {
+            visible: false,
+            ..plain(&[-50.0, 90.0], &[1000.0, 1000.0])
+        };
+        let (both, d) = run_many(&ChartConfig::default(), &[plain(&x, &y), hidden]).unwrap();
+        assert_eq!((alone.x.d0, alone.x.d1), (both.x.d0, both.x.d1));
+        assert_eq!((alone.y.d0, alone.y.d1), (both.y.d0, both.y.d1));
+        assert_eq!(count(&d, is_poly), 1);
+    }
+
+    #[test]
+    fn no_series_draws_axes_only() {
+        let (_, d) = run_many(&ChartConfig::default(), &[]).unwrap();
+        assert_eq!(count(&d, is_poly), 0);
+        assert!(!texts(&d).is_empty());
+    }
+
+    #[test]
+    fn series_cap() {
+        let (x, y) = series(3);
+        let many = |n| (0..n).map(|_| plain(&x, &y)).collect::<Vec<_>>();
+        assert!(run_many(&ChartConfig::default(), &many(MAX_SERIES)).is_ok());
+        let e = run_many(&ChartConfig::default(), &many(MAX_SERIES + 1)).unwrap_err();
+        assert_eq!(e, ConfigError::TooManySeries);
+    }
+
+    #[test]
+    fn name_cap() {
+        let (x, y) = series(3);
+        let long = "n".repeat(MAX_NAME_BYTES + 1);
+        let fits = Series {
+            name: &long[..MAX_NAME_BYTES],
+            ..plain(&x, &y)
+        };
+        assert!(run_many(&ChartConfig::default(), &[fits]).is_ok());
+        let over = Series {
+            name: &long,
+            ..plain(&x, &y)
+        };
+        let e = run_many(&ChartConfig::default(), &[over]).unwrap_err();
+        assert_eq!(e, ConfigError::NameTooLong);
+    }
+
+    #[test]
+    fn bar_kind_is_refused() {
+        let (x, y) = series(3);
+        let bar = Series {
+            kind: SeriesKind::Bar,
+            ..plain(&x, &y)
+        };
+        let e = run_many(&ChartConfig::default(), &[plain(&x, &y), bar]).unwrap_err();
+        assert_eq!(e, ConfigError::BarSeriesUnsupported);
+    }
+
+    #[test]
+    fn second_series_is_validated() {
+        let (x, y) = series(3);
+        let short = [plain(&x, &y), plain(&x, &y[1..])];
+        let e = run_many(&ChartConfig::default(), &short).unwrap_err();
+        assert_eq!(e, ConfigError::LengthMismatch);
+        let unsorted = [plain(&x, &y), plain(&[1.0, 0.0], &[0.0, 0.0])];
+        let e = run_many(&ChartConfig::default(), &unsorted).unwrap_err();
+        assert_eq!(e, ConfigError::UnsortedX);
+    }
+
+    #[test]
+    fn point_budget() {
+        let (x, y) = series(3);
+        let cfg = |max_points| ChartConfig {
+            max_points,
+            ..Default::default()
+        };
+        let two = [plain(&x, &y), plain(&x, &y)];
+        assert!(run_many(&cfg(6), &two).is_ok());
+        let e = run_many(&cfg(5), &two).unwrap_err();
+        assert_eq!(e, ConfigError::TooManyItems);
+        // a hidden series is still held in memory
+        let hidden = Series {
+            visible: false,
+            ..plain(&x, &y)
+        };
+        let e = run_many(&cfg(5), &[plain(&x, &y), hidden]).unwrap_err();
+        assert_eq!(e, ConfigError::TooManyItems);
+    }
+
+    #[test]
+    fn budget_above_the_hard_cap() {
+        let cfg = ChartConfig {
+            max_points: MAX_TOTAL_POINTS + 1,
+            ..Default::default()
+        };
+        let e = run_many(&cfg, &[]).unwrap_err();
+        assert_eq!(e, ConfigError::InvalidPointBudget);
+    }
+
+    #[test]
+    fn all_series_fit_at_the_widest_view() {
+        let (x, y) = series(40_000);
+        let cfg = ChartConfig {
+            width: MAX_WIDTH_PX as f32,
+            ..Default::default()
+        };
+        let s: Vec<_> = (0..MAX_SERIES).map(|_| plain(&x, &y)).collect();
+        let (_, d) = run_many(&cfg, &s).unwrap();
+        assert_eq!(count(&d, is_poly), MAX_SERIES);
+    }
+
+    /// The fullest list a chart can make: M4 emits four points in every column of every series.
+    /// It comes close to `MAX_SECTION_LEN`, so anything that grows the list must keep this passing.
+    #[test]
+    fn m4_with_every_column_full_still_fits() {
+        // eight samples a column, with the extremes strictly between the first and the last
+        let wave = [0.5, 1.0, 0.7, 0.0, 0.3, 0.6, 0.4, 0.5];
+        let n = 8 * MAX_WIDTH_PX;
+        let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
+        let y: Vec<f32> = wave.iter().copied().cycle().take(n).collect();
+        let cfg = ChartConfig {
+            width: MAX_WIDTH_PX as f32,
+            mode: LineMode::M4,
+            x_ticks: MAX_TICKS,
+            y_ticks: MAX_TICKS,
+            ..Default::default()
+        };
+        let s: Vec<_> = (0..MAX_SERIES).map(|_| plain(&x, &y)).collect();
+        let (l, d) = run_many(&cfg, &s).unwrap();
+        assert_eq!(d.header.flags & FLAG_DROPPED_OPS, 0);
+        assert_eq!(count(&d, is_poly), MAX_SERIES);
+        let floats: usize = d
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Polyline { points, .. } => Some(points.len()),
+                _ => None,
+            })
+            .sum();
+        // the worst case really is exercised: over 3.5 points in every column of every series
+        let full = l.plot.w as usize * MAX_SERIES * 7;
+        assert!(floats > full, "{floats} floats, wanted over {full}");
     }
 
     fn odd_f32() -> impl Strategy<Value = f32> {

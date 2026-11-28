@@ -216,6 +216,88 @@ describe("drawing", () => {
   });
 });
 
+describe("several series", () => {
+  const ys = (y: number[]) => ({ type: "line" as const, y });
+
+  it("draws each series in its own palette colour", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    createChart(box, { series: [ys([1, 2, 3]), ys([3, 2, 1])], onError });
+    dom.tick();
+    expect(strokeStyles(box)).toEqual(expect.arrayContaining(["#2c5282ff", "#d9621eff"]));
+    expect(box.children[0].attributes["aria-label"]).toBe("line chart, 2 series");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("refuses data above maxPoints and keeps the last frame", async () => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [ys([1, 2]), ys([3, 4])], maxPoints: 4, onError });
+    dom.tick();
+    const sent = vi.spyOn(bridge.Bridge.prototype, "setData");
+    chart.update({ series: [ys([1, 2]), ys([3, 4, 5])] });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([10]);
+    expect(draws(box)).toBe(1);
+    expect(sent).not.toHaveBeenCalled(); // nothing was copied into the engine
+  });
+
+  it("applies a raised maxPoints", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [ys([1, 2, 3, 4, 5])], maxPoints: 4, onError });
+    dom.tick();
+    expect(draws(box)).toBe(0);
+    chart.update({ maxPoints: 5 });
+    dom.tick();
+    expect(draws(box)).toBe(1);
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([10]);
+  });
+
+  it("reports the engine's first problem when several things are wrong", async () => {
+    const { dom, createChart, onError } = await setup();
+    dom.ratioChanged(17); // above the cap, and the view is checked before the series
+    createChart(dom.container(), { series: Array.from({ length: 33 }, () => ys([1, 2])), onError });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([1]);
+  });
+
+  it.each([5, 1000])("copies nothing when x has %i values for two y", async (n) => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const sent = vi.spyOn(bridge.Bridge.prototype, "setData");
+    const x = Array.from({ length: n }, (_, i) => i);
+    createChart(dom.container(), { series: [{ ...ys([1, 2]), x }], maxPoints: 4, onError });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([9]);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("names only what is drawn after a refused update", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [ys([1, 2]), ys([2, 1])], onError });
+    dom.tick();
+    chart.update({ series: Array.from({ length: 33 }, () => ys([1, 2])) });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([14]);
+    expect(box.children[0].attributes["aria-label"]).toBe("line chart, 2 series");
+  });
+
+  const y = [1, 2];
+  const categories = { categories: ["a", "b"] };
+  it.each<[string, ChartOptions, number]>([
+    ["33 series", { series: Array.from({ length: 33 }, () => ys(y)) }, 14],
+    ["a name of 257 bytes", { series: [{ ...ys(y), name: "n".repeat(257) }] }, 15],
+    ["a bar after a line", { series: [ys(y), { type: "bar", y }] }, 16],
+    ["two bars", { series: [{ type: "bar", y }, { type: "bar", y }], xAxis: categories }, 16],
+  ])("reports the engine's code for %s", async (_name, options, code) => {
+    const { dom, createChart, onError } = await setup();
+    createChart(dom.container(), { ...options, onError });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([code]);
+  });
+});
+
 describe("errors", () => {
   it("keeps the last picture on a length mismatch", async () => {
     const { dom, createChart, onError } = await setup();

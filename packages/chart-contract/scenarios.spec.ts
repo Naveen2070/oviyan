@@ -53,6 +53,20 @@ test("draws a line chart that fills its box", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
+test("draws two series", async ({ page }) => {
+  await drawn(page, { series: [{ type: "line", y: [1, 2, 1] }, { type: "line", y: [8, 9, 8] }] });
+  expect((await look(page)).label).toBe("line chart, 2 series");
+  expect(await errors(page)).toEqual([]);
+});
+
+test("forwards maxPoints", async ({ page }) => {
+  await mount(page, { ...line, maxPoints: 3 }); // the line has five points
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toContain(10);
+  expect((await look(page)).painted).toBe(0);
+  await set(page, { ...line, maxPoints: 5 });
+  await expect.poll(async () => (await look(page)).painted).toBeGreaterThan(500);
+});
+
 test("draws a bar chart", async ({ page }) => {
   await drawn(page, bar);
   expect((await look(page)).label).toBe("bar chart");

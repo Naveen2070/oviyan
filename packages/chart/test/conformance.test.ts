@@ -6,7 +6,10 @@ import { decode } from "../src/reader.ts";
 import { golden, goldenBytes } from "./goldens.ts";
 
 describe("display list conformance", () => {
-  const names = ["line_basic", "line_gap", "line_dpr2", "line_empty", "line_m4", "bar_basic", "bar_negative"];
+  const names = [
+    "line_basic", "line_gap", "line_dpr2", "line_empty", "line_m4", "bar_basic", "bar_negative",
+    "line_two_series", "line_two_series_gap",
+  ];
 
   it.each(names)("%s: decode and dump equals the Rust golden", (name) => {
     const want = readFileSync(golden(`${name}.txt`), "utf8").replaceAll("\r\n", "\n");

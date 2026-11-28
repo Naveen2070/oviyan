@@ -41,6 +41,8 @@ export class OviyanChartComponent {
   readonly width = input<number>();
   readonly height = input<number>();
   readonly fontFamily = input<string>();
+  /** Points allowed over all series: 10,000,000 unless set, at most 20,000,000. */
+  readonly maxPoints = input<number>();
   readonly chartError = output<ChartError>();
 
   private chart: Mounted | undefined;
@@ -71,6 +73,7 @@ export class OviyanChartComponent {
       width: this.width(),
       height: this.height(),
       fontFamily: this.fontFamily(),
+      maxPoints: this.maxPoints(),
       onError: this.report,
     };
   }

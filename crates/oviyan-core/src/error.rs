@@ -20,6 +20,14 @@ pub enum ConfigError {
     OptionsTruncated = 12,
     /// A known options record has the wrong length, or another bridge input is malformed.
     OptionsBadValue = 13,
+    /// More series than `MAX_SERIES`.
+    TooManySeries = 14,
+    /// A series name longer than `MAX_NAME_BYTES`.
+    NameTooLong = 15,
+    /// A bar series where only line series are drawn, or more than one bar series.
+    BarSeriesUnsupported = 16,
+    /// `max_points` above `MAX_TOTAL_POINTS`.
+    InvalidPointBudget = 17,
 }
 
 impl ConfigError {
@@ -43,6 +51,10 @@ impl ConfigError {
             11 => InvalidFontSize,
             12 => OptionsTruncated,
             13 => OptionsBadValue,
+            14 => TooManySeries,
+            15 => NameTooLong,
+            16 => BarSeriesUnsupported,
+            17 => InvalidPointBudget,
             _ => return None,
         })
     }
@@ -54,11 +66,15 @@ mod tests {
 
     #[test]
     fn config_error_codes_are_stable() {
-        const LAST_CODE: u32 = 13;
+        const LAST_CODE: u32 = 17;
         assert_eq!(ConfigError::InvalidDpr.code(), 1);
         assert_eq!(ConfigError::InvalidFontSize.code(), 11);
         assert_eq!(ConfigError::OptionsTruncated.code(), 12);
         assert_eq!(ConfigError::OptionsBadValue.code(), 13);
+        assert_eq!(ConfigError::TooManySeries.code(), 14);
+        assert_eq!(ConfigError::NameTooLong.code(), 15);
+        assert_eq!(ConfigError::BarSeriesUnsupported.code(), 16);
+        assert_eq!(ConfigError::InvalidPointBudget.code(), 17);
         for c in 1..=LAST_CODE {
             assert_eq!(ConfigError::from_code(c).map(ConfigError::code), Some(c));
         }

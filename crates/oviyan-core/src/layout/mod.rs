@@ -4,9 +4,11 @@ pub mod bar;
 pub mod labels;
 pub mod line;
 
-use crate::downsample::LineMode;
+use crate::downsample::{LineMode, Pyramid};
 use crate::error::ConfigError;
-use crate::limits::{MAX_DPR, MAX_HEIGHT_PX, MAX_TICKS, MAX_WIDTH_PX};
+use crate::limits::{
+    DEFAULT_TOTAL_POINTS, MAX_DPR, MAX_HEIGHT_PX, MAX_TICKS, MAX_TOTAL_POINTS, MAX_WIDTH_PX,
+};
 
 /// A rectangle in logical CSS pixels, y down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +26,34 @@ pub const LABEL_GAP: f32 = 4.0;
 pub const GRID_STROKE: f32 = 1.0;
 pub const SERIES_STROKE: f32 = 1.5;
 
+/// Series colours as 0xRRGGBBAA: series `i` without its own colour takes `PALETTE[i % 8]`.
+pub const PALETTE: [u32; 8] = [
+    0x2C5282FF, 0xD9621EFF, 0x0A9E86FF, 0x8C6D00FF, 0xE0609AFF, 0x1D7A1DFF, 0x8A63F2FF, 0xC4262EFF,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeriesKind {
+    Line,
+    /// Refused by line layout; bars are laid out by `bar::build_bar`, one series at a time.
+    Bar,
+}
+
+/// One series of a chart, borrowed from the caller.
+#[derive(Clone, Copy)]
+pub struct Series<'a> {
+    /// Finite and non-decreasing.
+    pub x: &'a [f64],
+    pub y: &'a [f32],
+    /// Built over `y`, if the caller keeps one.
+    pub pyr: Option<&'a Pyramid>,
+    /// 0xRRGGBBAA; `None` takes the palette colour of the series index.
+    pub rgba: Option<u32>,
+    pub name: &'a str,
+    /// A hidden series is not drawn and does not affect the axes.
+    pub visible: bool,
+    pub kind: SeriesKind,
+}
+
 #[derive(Clone, Debug)]
 pub struct ChartConfig {
     pub width: f32,
@@ -39,6 +69,8 @@ pub struct ChartConfig {
     pub text_rgba: u32,
     pub x_domain: Option<(f64, f64)>,
     pub y_domain: Option<(f32, f32)>,
+    /// Points allowed over all series together, at most `MAX_TOTAL_POINTS`.
+    pub max_points: usize,
 }
 
 impl Default for ChartConfig {
@@ -57,12 +89,14 @@ impl Default for ChartConfig {
             text_rgba: 0x1A202CFF,
             x_domain: None,
             y_domain: None,
+            max_points: DEFAULT_TOTAL_POINTS,
         }
     }
 }
 
 /// Config checks shared by every chart, in the fixed order: dpr, viewport (both dimensions finite
-/// and non-negative, then both within the caps), tick counts, font size, explicit domains.
+/// and non-negative, then both within the caps), tick counts, font size, explicit domains, point
+/// budget.
 pub(crate) fn validate_view(cfg: &ChartConfig) -> Result<(), ConfigError> {
     use ConfigError::*;
     if !(cfg.dpr.is_finite() && cfg.dpr > 0.0 && cfg.dpr <= MAX_DPR) {
@@ -86,6 +120,9 @@ pub(crate) fn validate_view(cfg: &ChartConfig) -> Result<(), ConfigError> {
         || cfg.y_domain.is_some_and(|(a, b)| bad(a.into(), b.into()))
     {
         return Err(InvalidDomain);
+    }
+    if cfg.max_points > MAX_TOTAL_POINTS {
+        return Err(InvalidPointBudget);
     }
     Ok(())
 }

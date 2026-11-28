@@ -33,6 +33,12 @@ The Rust toolchain is already pinned in CI (rustc 1.100.0).
 | tslib                                                                      | 2.9.1                                                                        |
 | zone.js (contract tests only)                                              | 0.16.3                                                                       |
 
+## Angular `ng-add` schematic
+
+| Tool                                                                | Pin     |
+| ------------------------------------------------------------------- | ------- |
+| `@angular-devkit/schematics` and `@schematics/angular` (tests only) | 21.2.30 |
+
 ## Markdown
 
 | Tool              | Pin    |
@@ -42,8 +48,21 @@ The Rust toolchain is already pinned in CI (rustc 1.100.0).
 
 ## Stage 1c
 
-| Tool    | Pin |
-| ------- | --- |
-| Vite    |     |
-| webpack |     |
-| Next.js |     |
+Pins of the example apps in `examples/`.
+
+| Tool                                                                       | Pin                |
+| -------------------------------------------------------------------------- | ------------------ |
+| webpack                                                                    | 5.112.2            |
+| webpack-cli                                                                | 7.3.1              |
+| Vite (example app)                                                         | 8.3.8              |
+| `@vitejs/plugin-react`                                                     | 6.3.0              |
+| React and React DOM (Vite example)                                         | 18.3.1             |
+| `@types/react` and `@types/react-dom` (Vite example)                       | 18.3.31 and 18.3.7 |
+| TypeScript (Vite example)                                                  | 7.0.2              |
+| Next.js                                                                    | 16.4.6             |
+| React and React DOM (Next.js example)                                      | 19.3.1             |
+| Angular (`common`, `compiler`, `compiler-cli`, `core`, `platform-browser`) | 22.2.6             |
+| `@angular/build` and `@angular/cli`                                        | 22.2.7             |
+| TypeScript (Angular example)                                               | 6.0.3              |
+
+The Angular example also uses the rxjs and tslib pins of stage 1b. Only direct dependencies are pinned: the examples have no lockfile.

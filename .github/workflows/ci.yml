@@ -29,6 +29,8 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    # a stalled install or server must not run until GitHub's six hour limit
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -54,6 +56,8 @@ jobs:
       - run: pnpm --filter @oviyan/chart exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - run: pnpm test:contract
+      # packs the packages and builds each app in examples/ from the tarballs
+      - run: pnpm pack:all
 
   # Same golden files must pass under WASI: proves the display list is byte-identical on WASM.
   wasm:

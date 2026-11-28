@@ -17,6 +17,7 @@
     "build:wasm": "wasm-pack build crates/oviyan-ffi --release --target web --out-dir ../../packages/chart/src/wasm && pnpm --filter @oviyan/chart build",
     "bench:engines": "node scripts/bench-engines.mjs",
     "size": "node scripts/check-size.mjs",
+    "pack:all": "pnpm build:wasm && pnpm --filter @oviyan/react --filter @oviyan/angular build && node scripts/pack-and-smoke.mjs",
     "format:md": "prettier --write \"*.md\" \"docs/**/*.md\"",
     "lint:md": "prettier --check \"*.md\" \"docs/**/*.md\" && markdownlint-cli2"
   },

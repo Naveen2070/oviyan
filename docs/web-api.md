@@ -145,6 +145,31 @@ export class SalesComponent {
 
 Inputs: `series` (required), `xAxis`, `width`, `height`, `fontFamily`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
 
+### Setting up the engine file
+
+The Angular CLI does not copy the engine's `.wasm` file by itself. After installing `@oviyan/chart` and `@oviyan/angular`, run this once in the folder that holds `angular.json`:
+
+```sh
+ng generate @oviyan/angular:ng-add
+```
+
+- It adds the file to the application's assets, which `ng serve` uses too. A build configuration with its own `assets` list gets it as well.
+- With several applications, add `--project <name>`. `--dry-run` shows what would change without writing.
+- Running it again changes nothing, and an existing entry for the same folder is left as it is. Comments in `angular.json` are kept.
+- It relies on the schematics that the Angular CLI installs. With pnpm's default layout that works; it is untested with pnpm's `hoist=false`.
+- If `node_modules` is in a parent folder of `angular.json`, as in some monorepos, neither the command nor a hand-written entry works: the Angular CLI refuses an asset outside the workspace. Load the engine from inside the script instead, by calling `initInline()` from `@oviyan/chart/inline` in `main.ts` before `bootstrapApplication` ([loading the engine](#loading-the-engine)).
+- Once the packages are on npm, `ng add @oviyan/angular` will run the same command.
+
+To set it up by hand instead, add this to the build target's `options` in `angular.json`:
+
+```json
+"assets": [
+  { "glob": "oviyan_ffi_bg.wasm", "input": "node_modules/@oviyan/chart/dist/wasm", "output": "wasm" }
+]
+```
+
+Without the entry the build still succeeds, but the chart stays blank and reports error 1001. A complete app is in `examples/angular`; its build runs the command. The examples install from tarballs that only the check script makes, so `npm install` inside an example folder fails; build one with `node scripts/pack-and-smoke.mjs --keep angular` after `pnpm pack:all` has run once, and the script prints the folder it kept.
+
 ## Rules for both components
 
 - `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.

@@ -17,7 +17,9 @@ oviyan/
 │   ├── angular/               # Angular component
 │   ├── chart-contract/        # One browser test list for both components
 │   └── bench-v0/              # v0.0 TypeScript + Canvas 2D benchmark spike
+├── examples/                  # Vite + React, Next.js, webpack and Angular apps built from packed tarballs
 ├── scripts/
+│   ├── pack-and-smoke.mjs     # Builds and checks every app in examples/
 │   └── record-baseline.mjs    # Automated Playwright baseline recorder
 ├── docs/
 │   └── BASELINE.md            # v0.0 exit deliverable
@@ -65,6 +67,12 @@ See it: `pnpm demo` (the demo page is `/e2e/chart.html`; the server root has no 
 ```
 
 See them: `pnpm demo:react` or `pnpm demo:angular`. Usage, and how to use the chart without any build tool, is in [`docs/web-api.md`](docs/web-api.md). Test both: `pnpm test:contract`.
+
+## Packaging check
+
+`pnpm pack:all` packs the three web packages, copies each app in `examples/` to a temporary folder, installs and builds it with npm, and checks in headless Chromium that a line and a bar chart draw. It needs network access for the install. The apps cannot be installed inside `examples/` itself, because their tarballs only exist in that temporary folder; to keep a built app and look at it, run `node scripts/pack-and-smoke.mjs --keep <name>` once the packages are built.
+
+Most bundlers ship the engine's `.wasm` file by themselves; for the Angular CLI, `ng generate @oviyan/angular:ng-add` adds the one `assets` entry it needs. Where a file cannot be shipped, `initInline()` from `@oviyan/chart/inline` loads the engine from inside the script. See [loading the engine](docs/web-api.md#loading-the-engine).
 
 ## Quickstart (`v0.0` Benchmark)
 

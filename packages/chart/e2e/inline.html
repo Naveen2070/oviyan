@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Oviyan inline entry</title>
+<link rel="icon" href="data:," />
+<div id="line" style="width: 320px; height: 180px"></div>
+<div id="bar" style="width: 320px; height: 180px"></div>
+<script type="module">
+  import { createChart } from "/dist/index.js";
+
+  const errors = [];
+  const onError = (code) => errors.push(code);
+  const y = [1, 5, 3, 8, 2];
+
+  // inline.spec.ts drives these, so it decides what happens first
+  Object.assign(window, {
+    __errors: errors,
+    initInline: async () => (await import("/dist/inline.js")).initInline(),
+    draw: () => {
+      createChart(document.getElementById("line"), { series: [{ type: "line", y, color: "#ff0000" }], onError });
+      createChart(document.getElementById("bar"), {
+        series: [{ type: "bar", y, color: "#0000ff" }],
+        xAxis: { categories: ["a", "b", "c", "d", "e"] },
+        onError,
+      });
+    },
+  });
+</script>

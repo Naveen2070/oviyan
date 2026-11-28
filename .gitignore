@@ -20,6 +20,7 @@ test-results/
 # WASM build outputs
 pkg/
 packages/chart/src/wasm/
+packages/chart/src/inline.ts
 packages/chart/test-results/
 *.wasm
 

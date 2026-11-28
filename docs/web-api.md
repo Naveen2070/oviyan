@@ -74,6 +74,26 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 - `destroy` may be called more than once.
 - `legend` and `getLegendItems()` are added in step 2c; `xAxis.tz` in step 2e.
 
+## Loading the engine
+
+The engine is a `.wasm` file that loads once and is shared by every chart. There are three ways to supply it:
+
+| Way          | When to use it                                                     | What to do                                              |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| Default      | The bundler or server ships the file next to the package's script. | Nothing: the first chart loads it.                      |
+| Your own URL | The file lives somewhere else.                                     | `await initOviyan({ wasmUrl })` before the first chart. |
+| Inline       | The file cannot be shipped as a file.                              | Call `initInline()` before the first chart.             |
+
+```ts
+import { initInline } from "@oviyan/chart/inline";
+
+await initInline();
+```
+
+- Call `initInline` before the first chart. A chart created earlier starts the default load, and `initInline` then waits for that load. If it fails, call `initInline` again; the waiting charts draw.
+- The inline entry is about 61 KB gzipped (`dist/inline.js`), against 46 KB for the `.wasm` file, and only pages that import it pay for it.
+- Under a content security policy it needs `connect-src data:`.
+
 ## Without a build tool
 
 The built package is plain ES modules. Copy the whole `packages/chart/dist` folder (it holds the `.wasm` file) into your site as `/dist/` and serve it with any static file server, which should send `application/wasm` for `.wasm`. For another folder name, change the import path to match.

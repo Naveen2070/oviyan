@@ -6,10 +6,15 @@
   "files": [
     "dist"
   ],
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./inline": {
+      "types": "./dist/inline.d.ts",
+      "default": "./dist/inline.js"
     },
     "./internal": {
       "types": "./dist/internal.d.ts",
@@ -17,7 +22,7 @@
     }
   },
   "scripts": {
-    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"fs.cpSync('src/wasm','dist/wasm',{recursive:true,filter:(f)=>!f.endsWith('.gitignore')})\"",
+    "build": "node ../../scripts/inline-wasm.mjs && node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"fs.cpSync('src/wasm','dist/wasm',{recursive:true,filter:(f)=>!f.endsWith('.gitignore')})\"",
     "demo": "vite --open /e2e/chart.html",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "playwright test",

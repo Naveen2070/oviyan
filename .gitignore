@@ -17,6 +17,12 @@ dist-ssr/
 playwright-report/
 test-results/
 
+# Example apps (installed and built in a temporary folder)
+examples/*/package-lock.json
+examples/*/.angular/
+examples/*/.next/
+examples/*/out/
+
 # WASM build outputs
 pkg/
 packages/chart/src/wasm/

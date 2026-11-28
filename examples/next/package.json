@@ -1,0 +1,19 @@
+{
+  "name": "oviyan-example-next",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build"
+  },
+  "dependencies": {
+    "@oviyan/chart": "file:../tarballs/oviyan-chart.tgz",
+    "@oviyan/react": "file:../tarballs/oviyan-react.tgz",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "smoke": {
+    "dir": "out",
+    "pages": ["index.html"]
+  }
+}

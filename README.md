@@ -42,6 +42,17 @@ chart.update({ series: [{ type: "bar", y: [3, 7] }], xAxis: { categories: ["a", 
 chart.destroy();
 ```
 
+A line chart holds up to 32 series on shared axes, coloured from a default palette. There is no legend yet.
+
+```ts
+createChart(element, {
+  series: [
+    { type: "line", name: "input", y: [3, 7, 5, 9, 1] },
+    { type: "line", name: "output", y: [2, 6, 6, 7, 3] },
+  ],
+});
+```
+
 Three creation modes (`mode` option):
 
 | Mode                   | Behaviour                                                                     |
@@ -80,14 +91,18 @@ Most bundlers ship the engine's `.wasm` file by themselves; for the Angular CLI,
 
 - Node.js 20+ and `pnpm`
 - Rust toolchain (`rustup target add wasm32-unknown-unknown` for `v0.1`)
+- `wasm-pack` (version in [`docs/web-toolchain.md`](docs/web-toolchain.md)) for the web packages
 - `adb` (only if running the automated Android benchmark over USB)
 
 ### Install Dependencies
 
 ```bash
-pnpm install
-pnpm exec playwright install chromium
+pnpm setup:all    # install dependencies and test browsers, then build the engine and every package
 ```
+
+To start again from nothing, `pnpm clean:all` removes every `node_modules` folder and Rust's `target` folder, and `pnpm setup:all` brings them back. The first run needs network access.
+
+For the benchmark alone, `pnpm install` and `pnpm exec playwright install chromium` are enough.
 
 ### Run Interactive Benchmark
 

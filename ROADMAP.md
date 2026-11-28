@@ -42,7 +42,8 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 1a          | Engine path: bridge, reader, player, measurer, `createChart` | **Done**                  |
 | 1b          | React and Angular wrappers                                   | **Done**                  |
 | 1c          | Packaging proof: Vite, webpack, Next.js, Angular CLI         | **Done** (CI not yet run) |
-| 2a          | Several line series                                          | Not started               |
+| 2a          | Several line series                                          | **Done** (CI not yet run) |
+| 2b          | Two Y axes (for example volts and amperes)                   | Not started               |
 | 2c          | Core-drawn legend                                            | Not started               |
 | 2d          | Time axis (may slip behind steps 3 to 5)                     | Not started               |
 | 2e          | Time zones (may slip behind steps 3 to 5)                    | Not started               |

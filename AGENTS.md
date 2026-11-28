@@ -41,6 +41,7 @@ oviyan/
 ├── packages/chart-contract/      one Playwright scenario list run against both components
 ├── examples/                     vite-react/, next/, webpack/, angular/: apps built from packed tarballs, not workspace members
 ├── scripts/
+│   ├── clean.mjs                 removes every node_modules folder and target/ (pnpm clean:all)
 │   ├── pack-and-smoke.mjs        packs the packages, builds each example with npm, checks the pixels
 │   ├── inline-wasm.mjs           writes the chart package's inline entry
 │   ├── record-baseline.mjs       records a machine's results into docs/baseline-data.json and renders docs/BASELINE.md
@@ -80,6 +81,8 @@ oviyan/
 ## Commands
 
 ```bash
+pnpm setup:all                         # install everything and build (after a clone or pnpm clean:all)
+pnpm clean:all                         # remove every node_modules folder and target/
 cargo test --workspace                 # all Rust tests
 cargo test --release -p oviyan-core    # also run in release (overflow checks off, like production)
 cargo clippy --workspace --all-targets -- -D warnings

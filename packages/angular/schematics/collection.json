@@ -1,0 +1,9 @@
+{
+  "schematics": {
+    "ng-add": {
+      "description": "Adds the Oviyan engine's .wasm file to the application's assets.",
+      "factory": "./ng-add.cjs#ngAdd",
+      "schema": "./schema.json"
+    }
+  }
+}

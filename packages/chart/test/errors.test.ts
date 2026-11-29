@@ -8,7 +8,7 @@ const doc = readFileSync(new URL("../../../docs/web-api.md", import.meta.url), "
 const rows = [...doc.matchAll(/^\| +(\d+) +\| +`(\w+)` +\|/gm)].map((m) => [m[2], Number(m[1])] as const);
 
 it("matches the documented table", () => {
-  expect(rows.length).toBe(20);
+  expect(rows.length).toBe(23);
   expect(ERRORS).toEqual(Object.fromEntries(rows));
 });
 

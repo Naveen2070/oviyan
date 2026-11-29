@@ -20,6 +20,8 @@ type Key = Exclude<keyof ComponentOptions, "onError">;
 const KEYS = Object.keys({
   series: true,
   xAxis: true,
+  yAxis: true,
+  colorAxisUnits: true,
   width: true,
   height: true,
   fontFamily: true,

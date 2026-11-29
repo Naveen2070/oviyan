@@ -8,6 +8,14 @@ export interface Series {
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
   x?: Float64Array | number[];
   y: Float32Array | number[];
+  yAxis?: number; // index into ChartOptions.yAxis, default 0
+}
+
+export interface YAxis {
+  unit?: string; // written above the axis, at most 32 bytes of UTF-8
+  side?: "left" | "right"; // default by position: left, right, left, right
+  min?: number; // a fixed end; otherwise taken from the data
+  max?: number;
 }
 
 export interface XAxis {
@@ -18,6 +26,8 @@ export interface XAxis {
 export interface ChartOptions {
   series: Series[]; // up to 32 line series, or one bar series
   xAxis?: XAxis;
+  yAxis?: YAxis[]; // line charts only: 1 to 4 axes, one left axis when absent
+  colorAxisUnits?: boolean; // writes each unit in its axis's first series colour
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -56,6 +66,34 @@ function checkSeries(s: Series): string | null {
   if (s.color !== undefined && (typeof s.color !== "string" || parseColor(s.color) === null)) {
     return ".color must be '#RRGGBB' or '#RRGGBBAA'";
   }
+  const axis = s.yAxis;
+  // one byte in the blob; whether the axis exists is the engine's rule
+  if (axis !== undefined && !(Number.isInteger(axis) && axis >= 0 && axis <= 255)) {
+    return ".yAxis must be a whole number from 0 to 255";
+  }
+  return null;
+}
+
+/** What is wrong with one y axis, as the rest of a message that starts with its name. */
+function checkAxis(a: YAxis): string | null {
+  if (!a || typeof a !== "object") return " must be an object";
+  if (a.unit !== undefined && typeof a.unit !== "string") return ".unit must be a string";
+  if (a.side !== undefined && a.side !== "left" && a.side !== "right") return ".side must be 'left' or 'right'";
+  if (a.min !== undefined && typeof a.min !== "number") return ".min must be a number";
+  if (a.max !== undefined && typeof a.max !== "number") return ".max must be a number";
+  return null;
+}
+
+/** What is wrong with the y axis options of a line chart. */
+function checkAxes({ yAxis, colorAxisUnits }: ChartOptions): string | null {
+  if (yAxis !== undefined) {
+    if (!Array.isArray(yAxis) || yAxis.length === 0) return "yAxis must be a non-empty array";
+    for (const [i, a] of yAxis.entries()) {
+      const problem = checkAxis(a);
+      if (problem) return `yAxis[${i}]${problem}`;
+    }
+  }
+  if (colorAxisUnits !== undefined && typeof colorAxisUnits !== "boolean") return "colorAxisUnits must be a boolean";
   return null;
 }
 
@@ -75,7 +113,13 @@ export function checkOptions(o: ChartOptions): string | null {
   if (!bar) {
     if (axis !== undefined && axis !== "value") return "xAxis.type must be 'value' for a line";
     if (categories !== undefined) return "xAxis.categories applies to bars only";
+    const problem = checkAxes(o);
+    if (problem) return problem;
   } else {
+    if (o.yAxis !== undefined) return "yAxis applies to lines only";
+    if (o.colorAxisUnits !== undefined) return "colorAxisUnits applies to lines only";
+    const onAxis = series.findIndex((s) => s.yAxis !== undefined);
+    if (onAxis >= 0) return `series[${onAxis}].yAxis applies to lines only`;
     if (axis !== undefined && axis !== "category") return "xAxis.type must be 'category' for bars";
     if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) {
       return "xAxis.categories must be an array of strings for bars";
@@ -100,12 +144,24 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
 
 /**
  * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
- * in series order: flags (1 has a colour, 2 is a bar), the colour, the name. Tag 3 is the point limit.
+ * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis), the colour, the axis index
+ * when flagged, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
+ * flags (1 has min, 2 has max, 4 right side), min, max, the unit. Tag 5 colours the units.
  */
-export function encodeOptions(series: Series[], maxPoints?: number): Uint8Array {
+export function encodeOptions(
+  series: Series[],
+  maxPoints?: number,
+  yAxis: YAxis[] = [],
+  colorAxisUnits?: boolean,
+): Uint8Array {
   const encoder = new TextEncoder();
   const names = series.map((s) => encoder.encode(s.name ?? ""));
-  const size = names.reduce((n, name) => n + 11 + name.length, maxPoints === undefined ? 0 : 10);
+  const units = yAxis.map((a) => encoder.encode(a.unit ?? ""));
+  const size =
+    names.reduce((n, name, i) => n + 11 + (series[i].yAxis ? 1 : 0) + name.length, 0) +
+    units.reduce((n, unit) => n + 15 + unit.length, 0) +
+    (maxPoints === undefined ? 0 : 10) +
+    (colorAxisUnits ? 7 : 0);
   const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
   let at = 0;
@@ -119,12 +175,25 @@ export function encodeOptions(series: Series[], maxPoints?: number): Uint8Array 
   };
   series.forEach((s, i) => {
     const rgba = s.color === undefined ? null : parseColor(s.color);
-    const value = record(2, 5 + names[i].length);
-    view.setUint8(value, (rgba === null ? 0 : 1) | (s.type === "bar" ? 2 : 0));
+    const axis = s.yAxis ?? 0;
+    // axis 0 is not written, so a chart without axes encodes as it always has
+    const head = axis ? 6 : 5;
+    const value = record(2, head + names[i].length);
+    view.setUint8(value, (rgba === null ? 0 : 1) | (s.type === "bar" ? 2 : 0) | (axis ? 4 : 0));
     view.setUint32(value + 1, rgba ?? 0, true);
-    bytes.set(names[i], value + 5);
+    if (axis) view.setUint8(value + 5, axis);
+    bytes.set(names[i], value + head);
   });
   if (maxPoints !== undefined) view.setUint32(record(3, 4), maxPoints, true);
+  yAxis.forEach((a, i) => {
+    const right = (a.side ?? (i % 2 ? "right" : "left")) === "right";
+    const value = record(4, 9 + units[i].length);
+    view.setUint8(value, (a.min === undefined ? 0 : 1) | (a.max === undefined ? 0 : 2) | (right ? 4 : 0));
+    view.setFloat32(value + 1, a.min ?? 0, true);
+    view.setFloat32(value + 5, a.max ?? 0, true);
+    bytes.set(units[i], value + 9);
+  });
+  if (colorAxisUnits) view.setUint8(record(5, 1), 1);
   return bytes;
 }
 

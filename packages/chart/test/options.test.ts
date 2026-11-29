@@ -26,6 +26,20 @@ describe("options blob matches the Rust fixtures", () => {
     expect(Array.from(blob)).toEqual(fixture("series_two"));
   });
   it("the point limit", () => expect(Array.from(encodeOptions([], 20_000_000))).toEqual(fixture("max_points")));
+  it("axis records, with alternating default sides", () => {
+    const blob = encodeOptions(
+      [{ type: "line", y: [], color: "#2C5282", name: "a", yAxis: 1 }],
+      undefined,
+      [{ unit: "V" }, { unit: "°C", min: -1.5, max: 10 }],
+      true,
+    );
+    expect(Array.from(blob)).toEqual(fixture("y_axes"));
+  });
+  // 11 bytes of series record, then the axis record's header, then its flags
+  it("lets an axis choose its side", () =>
+    expect(encodeOptions([{ type: "line", y: [] }], undefined, [{ side: "right" }])[17]).toBe(4));
+  it("writes nothing new for axis 0 and uncoloured units", () =>
+    expect(encodeOptions([{ type: "line", y: [], yAxis: 0 }], undefined, undefined, false)).toHaveLength(11));
   // byte 6 is the first record's flags
   it("marks a bar series", () => expect(encodeOptions([{ type: "bar", y: [] }])[6]).toBe(2));
 });
@@ -55,6 +69,9 @@ describe("checkOptions", () => {
     expect(checkOptions({ series: [line.series[0], { ...line.series[0], name: "b" }] })).toBeNull();
     expect(checkOptions({ ...line, maxPoints: 1 })).toBeNull();
     expect(checkOptions({ ...line, maxPoints: 20_000_000 })).toBeNull();
+    // the axis count, the ends and the index range are the engine's rules
+    expect(checkOptions({ ...line, yAxis: [{ min: NaN }, {}, {}, {}, {}], colorAxisUnits: false })).toBeNull();
+    expect(checkOptions({ series: [{ ...line.series[0], yAxis: 255 }] })).toBeNull();
   });
 
   const series = (extra: object) => ({ series: [{ ...line.series[0], ...extra }] });
@@ -68,6 +85,20 @@ describe("checkOptions", () => {
     ["a fractional maxPoints", { ...line, maxPoints: 1.5 }, "maxPoints"],
     ["maxPoints above the cap", { ...line, maxPoints: 20_000_001 }, "maxPoints"],
     ["maxPoints as text", { ...line, maxPoints: "5" }, "maxPoints"],
+    ["an empty yAxis", { ...line, yAxis: [] }, "yAxis"],
+    ["yAxis not an array", { ...line, yAxis: {} }, "yAxis"],
+    ["a null axis", { ...line, yAxis: [null] }, "yAxis[0]"],
+    ["an unknown side", { ...line, yAxis: [{ side: "top" }] }, "yAxis[0].side"],
+    ["min as text", { ...line, yAxis: [{ min: "1" }] }, "yAxis[0].min"],
+    ["max as text", { ...line, yAxis: [{}, { max: "1" }] }, "yAxis[1].max"],
+    ["a unit that is not a string", { ...line, yAxis: [{ unit: 2 }] }, "yAxis[0].unit"],
+    ["a negative axis index", series({ yAxis: -1 }), "series[0].yAxis"],
+    ["a fractional axis index", series({ yAxis: 1.5 }), "series[0].yAxis"],
+    ["an axis index above a byte", series({ yAxis: 256 }), "series[0].yAxis"],
+    ["colorAxisUnits as text", { ...line, colorAxisUnits: "yes" }, "colorAxisUnits"],
+    ["a bar with yAxis", { ...bar, yAxis: [{}] }, "yAxis"],
+    ["a bar with colorAxisUnits", { ...bar, colorAxisUnits: true }, "colorAxisUnits"],
+    ["a bar series on an axis", { ...bar, series: [{ ...bar.series[0], yAxis: 0 }] }, "series[0].yAxis"],
     ["null entry", { series: [null] }, "series"],
     ["unknown type", series({ type: "pie" }), "type"],
     ["missing y", series({ y: undefined }), "y"],

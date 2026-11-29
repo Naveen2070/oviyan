@@ -66,7 +66,8 @@ install({
         current(code, message);
       });
     }
-    for (const name of ["series", "xAxis", "width", "height", "maxPoints"] as const) chart.setInput(name, props[name]);
+    const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "width", "height", "maxPoints"] as const;
+    for (const name of inputs) chart.setInput(name, props[name]);
     if (!recording) {
       recording = true;
       // on top of the adapter's counter, which install() has put in place by now

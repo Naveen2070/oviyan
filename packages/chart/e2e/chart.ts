@@ -18,6 +18,15 @@ const charts = [
     ],
     onError,
   }),
+  createChart(box("axes"), {
+    series: [
+      { type: "line", y: [220, 238, 225, 240, 228] },
+      { type: "line", y: [2, 6, 3, 7, 4], yAxis: 1 },
+    ],
+    yAxis: [{ unit: "V" }, { unit: "A" }],
+    colorAxisUnits: true,
+    onError,
+  }),
 ];
 await Promise.all(charts.map((c) => c.ready));
 // let several frames and resize observations run

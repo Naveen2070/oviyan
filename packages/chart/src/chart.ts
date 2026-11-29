@@ -20,6 +20,8 @@ export interface ChartHandle {
 }
 
 const DEFAULT_FONT = "sans-serif";
+/** Several y axes leaving a plot narrower than this, in CSS pixels, get a warning. */
+const NARROW_PLOT_PX = 120;
 
 let timing = false;
 
@@ -39,7 +41,7 @@ function crash(error: unknown): void {
 }
 
 /** The engine's view of the options, which `checkOptions` has accepted. */
-function toData({ series, xAxis, maxPoints }: ChartOptions): BuildData {
+function toData({ series, xAxis, yAxis, colorAxisUnits, maxPoints }: ChartOptions): BuildData {
   const bar = series[0].type === "bar";
   const data = series.map((s) => {
     const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
@@ -52,7 +54,7 @@ function toData({ series, xAxis, maxPoints }: ChartOptions): BuildData {
           : Float64Array.from(s.x);
     return { x, y };
   });
-  const blob = encodeOptions(series, maxPoints);
+  const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits);
   return { series: data, blob, labels: bar ? encodeLabels(xAxis?.categories ?? []) : undefined };
 }
 
@@ -114,6 +116,7 @@ class Chart implements ChartHandle {
   /** For components: the height of a box that has a width but no height. */
   #defaultHeight: number | undefined;
   #warnedNoHeight = false;
+  #warnedNarrow = false;
 
   constructor(container: HTMLElement, options: ChartOptions) {
     this.#container = container;
@@ -153,7 +156,8 @@ class Chart implements ChartHandle {
     const font = this.#options?.fontFamily;
     const changes = next ?? {};
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
-    if (changes.series !== undefined || changes.xAxis !== undefined || "maxPoints" in changes) this.#stale = true;
+    const data = ["maxPoints", "yAxis", "colorAxisUnits"].some((key) => key in changes);
+    if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
     this.schedule();
   }
@@ -268,6 +272,7 @@ class Chart implements ChartHandle {
       if (this.#measureFailed) this.report(ERRORS.HostCallbackFailed, "text measuring");
       if (this.#destroyed) return; // onError may have destroyed the chart
       if (!built.bytes) return this.report(built.code);
+      this.#checkWidth(options, built.plotWidth);
       const replayStart = performance.now();
       const list = decode(built.bytes);
       // resizing clears the canvas, so only after a successful build
@@ -291,6 +296,16 @@ class Chart implements ChartHandle {
       if (error instanceof WebAssembly.RuntimeError) crash(error);
       else this.report(ERRORS.ChartEngineCrashed, String(error));
     }
+  }
+
+  /** Warns, once, that several y axes leave too little room for the plot. */
+  #checkWidth({ yAxis }: ChartOptions, plotWidth: number): void {
+    const axes = yAxis?.length ?? 0;
+    if (this.#warnedNarrow || axes < 2 || plotWidth >= NARROW_PLOT_PX) return;
+    this.#warnedNarrow = true;
+    console.warn(
+      `oviyan: the plot is only ${Math.floor(plotWidth)}px wide with ${axes} y axes. Show it wider (for example in landscape), or give the chart a larger width inside a horizontal scroll box.`,
+    );
   }
 
   #free(): void {

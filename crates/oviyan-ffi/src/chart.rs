@@ -14,7 +14,7 @@ use oviyan_core::ConfigError;
 use wasm_bindgen::prelude::*;
 
 /// Bumped when this JavaScript-facing surface changes; the web package compares it at init.
-const WASM_API_VERSION: u32 = 2;
+const WASM_API_VERSION: u32 = 3;
 const KIND_LINE: u32 = 0;
 const KIND_BAR: u32 = 1;
 
@@ -42,7 +42,7 @@ fn line_series<'a>(series: &'a [Series], meta: &'a [SeriesMeta]) -> Vec<LineSeri
             } else {
                 SeriesKind::Line
             },
-            axis: 0,
+            axis: m.axis,
         })
         .collect()
 }
@@ -60,6 +60,9 @@ pub struct WasmChart {
     builder: Builder,
     /// Address and length of the last successful display list; zero after a failed build.
     list: (usize, usize),
+    /// Width the last built line plot has, or would have had if only the height left no room; 0
+    /// after a failure or for a bar chart.
+    plot_width: f32,
 }
 
 #[wasm_bindgen]
@@ -76,6 +79,7 @@ impl WasmChart {
             scratch: LineScratch::default(),
             builder: Builder::new(),
             list: (0, 0),
+            plot_width: 0.0,
         }
     }
 
@@ -152,6 +156,7 @@ impl WasmChart {
     /// Lays the chart out. 0, or a `ConfigError` code; never throws.
     pub fn build(&mut self, width: f32, height: f32, dpr: f32) -> u32 {
         self.list = (0, 0);
+        self.plot_width = 0.0;
         let cfg = ChartConfig {
             width,
             height,
@@ -175,11 +180,12 @@ impl WasmChart {
                         let lines = line_series(&self.series, meta);
                         let (s, b) = (&mut self.scratch, &mut self.builder);
                         if self.series.iter().all(Series::x_valid) {
-                            build_lines_prevalidated(&cfg, &lines, measurer, s, b).map(drop)
+                            build_lines_prevalidated(&cfg, &lines, measurer, s, b)
                         } else {
                             // the checking path reports the right error
-                            build_lines(&cfg, &lines, measurer, s, b).map(drop)
+                            build_lines(&cfg, &lines, measurer, s, b)
                         }
+                        .map(|layout| layout.plot.w)
                     })
                 }
                 KIND_BAR => match (self.series.as_slice(), meta.as_slice()) {
@@ -193,7 +199,7 @@ impl WasmChart {
                             line_rgba: meta.rgba.unwrap_or(PALETTE[0]),
                             ..cfg
                         };
-                        build_bar(&cfg, &bars, measurer, &mut self.builder).map(drop)
+                        build_bar(&cfg, &bars, measurer, &mut self.builder).map(|_| 0.0)
                     }
                     _ => Err(ConfigError::BarSeriesUnsupported),
                 },
@@ -201,13 +207,19 @@ impl WasmChart {
             }
         };
         match built {
-            Ok(()) => {
+            Ok(plot_width) => {
+                self.plot_width = plot_width;
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
                 0
             }
             Err(e) => e.code(),
         }
+    }
+
+    /// Width left for the plot by the last built line chart, in CSS pixels; 0 when there is none.
+    pub fn plot_width(&self) -> f32 {
+        self.plot_width
     }
 
     /// Start of the display list; valid only until the next call on any chart.

@@ -29,6 +29,14 @@ export interface Series {
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
   x?: Float64Array | number[];
   y: Float32Array | number[];
+  yAxis?: number; // index into yAxis, default 0
+}
+
+export interface YAxis {
+  unit?: string; // at most 32 bytes of UTF-8
+  side?: 'left' | 'right'; // default by position: left, right, left, right
+  min?: number;
+  max?: number;
 }
 
 export interface XAxis {
@@ -39,6 +47,8 @@ export interface XAxis {
 export interface ChartOptions {
   series: Series[]; // up to 32 line series, or one bar series
   xAxis?: XAxis;
+  yAxis?: YAxis[]; // 1 to 4, line charts only
+  colorAxisUnits?: boolean; // default false
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -78,6 +88,42 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 - `ready` is already resolved for handles created in `'async'` and `'sync'` modes.
 - `destroy` may be called more than once.
 - `legend` and `getLegendItems()` are added in step 2c; `xAxis.tz` in step 2e.
+
+## Y axes
+
+A line chart has one y axis on the left unless `yAxis` lists others. Up to 4 are allowed, and each series picks one with `yAxis` (0, the first, when omitted).
+
+```ts
+createChart(box, {
+  yAxis: [{ unit: "V" }, { unit: "A" }, { unit: "°C", side: "left", min: 0 }],
+  colorAxisUnits: true,
+  series: [
+    { type: "line", y: volts },
+    { type: "line", y: amps, yAxis: 1 },
+    { type: "line", y: degrees, yAxis: 2 },
+  ],
+});
+```
+
+- `side` defaults to left, right, left, right by position. Any mix is allowed. On each side the first axis listed touches the plot and later ones stand further out.
+- `unit` is written upright above its axis. Axes and their numbers are grey; with `colorAxisUnits`, a unit takes the colour of the first visible series on its axis. There is no legend yet.
+- With one axis, the ticks are round values inside the data range plus 5%.
+- With two or more, all axes share the same five grid rows: each starts on the bottom line and ends on the top line, on steps of 1, 2, 2.5 or 5 times a power of ten. Rounding can leave part of an axis empty; `min` and `max` narrow it.
+- `min` and `max` fix an end. With both given on one of several axes, the range is cut into equal parts, so the labels may not be round. Data outside the range is clipped.
+- An axis with no visible data shows 0 to 1, unless `min` or `max` says otherwise.
+- A bar chart takes neither `yAxis` nor `colorAxisUnits` (error 1002).
+
+### Narrow charts
+
+Every axis needs its own column, about as wide as its longest label. When two or more axes leave a plot narrower than 120 CSS pixels, the chart is still drawn and one warning is written to the console; when no room is left at all, it stays blank. Nothing is hidden and the library does not rotate the screen or change the page layout. Show the chart wider, for example in landscape, or give it a larger width inside a scroll box:
+
+```html
+<div style="overflow-x: auto">
+  <div id="chart" style="width: 640px; height: 300px"></div>
+</div>
+```
+
+The axes are part of the chart, so they scroll with it.
 
 ## Loading the engine
 
@@ -125,7 +171,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `width`, `height`, `fontFamily`, `maxPoints`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `width`, `height`, `fontFamily`, `maxPoints`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 ## Angular
 
@@ -148,7 +194,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `width`, `height`, `fontFamily`, `maxPoints`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `width`, `height`, `fontFamily`, `maxPoints`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
 
 ### Setting up the engine file
 
@@ -179,7 +225,7 @@ Without the entry the build still succeeds, but the chart stays blank and report
 
 - `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.
 - **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
-- Changes are detected by reference. A new `series` or `xAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. Changing an array in place is not seen.
+- Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. Changing an array in place is not seen.
 - There is no ready event or access to the chart handle yet.
 
 ## Errors
@@ -205,6 +251,9 @@ Without the entry the build still succeeds, but the chart stays blank and report
 | 15   | `NameTooLong`          | A series name is above 256 bytes.                                                                                 |
 | 16   | `BarSeriesUnsupported` | A bar chart holds one series, and bars cannot be mixed with lines.                                                |
 | 17   | `InvalidPointBudget`   | The point limit is above 20,000,000.                                                                              |
+| 18   | `TooManyAxes`          | More than 4 y axes.                                                                                               |
+| 19   | `InvalidAxisIndex`     | A series names a y axis the chart does not have.                                                                  |
+| 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                                                                  |
 | 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                              |
 | 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
 | 1002 | `InvalidOption`        | An option has an invalid value; the message names it. Raised by TypeScript.                                       |
@@ -223,11 +272,13 @@ TypeScript writes it and `oviyan-ffi` decodes it. Each record is:
 
 Little-endian, no padding. An empty blob is valid.
 
-| Tag | Option                                | Value                                                                                         | When absent                                                                                                     |
-| --- | ------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                               | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour |
-| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar), `u32` colour (0 when absent), then the name in UTF-8 | no series                                                                                                       |
-| 3   | Point limit                           | `u32`, length 4                                                                               | 10,000,000                                                                                                      |
+| Tag | Option                                | Value                                                                                                                                                                                                | When absent                                                                                                     |
+| --- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                                                                                                                                      | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour |
+| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar, 4 names an axis), `u32` colour (0 when absent), with flag 4 a `u8` axis index, then the name in UTF-8. The web package sets flag 4 only for an index above 0 | no series, axis 0                                                                                               |
+| 3   | Point limit                           | `u32`, length 4                                                                                                                                                                                      | 10,000,000                                                                                                      |
+| 4   | One y axis; repeated, in axis order   | `u8` flags (1 has a min, 2 has a max, 4 right side), `f32` min, `f32` max (0 when absent), then the unit in UTF-8                                                                                    | one left axis                                                                                                   |
+| 5   | Coloured units                        | `u8`, 0 or 1, length 1                                                                                                                                                                               | 0                                                                                                               |
 
 Example, one unnamed line series coloured `#2C5282`:
 
@@ -239,8 +290,8 @@ Rules:
 
 - Decoding is all or nothing: on any error no record is applied.
 - A header shorter than 6 bytes, or a length past the end, returns `OptionsTruncated`.
-- A known tag with the wrong length, unknown series flags or a name that is not UTF-8 returns `OptionsBadValue`.
-- Unknown tags are skipped. A repeated tag keeps the last record, except tag 2, where each record adds a series.
+- A known tag with the wrong length, unknown series or axis flags, a name or unit that is not UTF-8, or a tag 5 value above 1 returns `OptionsBadValue`.
+- Unknown tags are skipped. A repeated tag keeps the last record, except tags 2 and 4, where each record adds a series or an axis.
 - Tags are never reused or renumbered. A new tag is added to this table before the decoder changes.
 
 Series data does not cross in the blob: the engine is given one `x` and `y` pair per series record, in the same order, and a count that differs returns `OptionsBadValue`.

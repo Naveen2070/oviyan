@@ -2,7 +2,7 @@
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/chart.rs. */
-export const WASM_API_VERSION = 2;
+export const WASM_API_VERSION = 3;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -76,12 +76,16 @@ export class Bridge {
     this.#chart.clear_measure_cache();
   }
 
-  /** Lays the chart out and returns a copy of its display list, or an error code. */
-  build(width: number, height: number, dpr: number): { code: number; bytes: Uint8Array | null } {
+  /**
+   * Lays the chart out and returns a copy of its display list, or an error code. `plotWidth` is
+   * the width a line chart leaves for its plot (also when only the height leaves no room), else 0.
+   */
+  build(width: number, height: number, dpr: number): { code: number; bytes: Uint8Array | null; plotWidth: number } {
     const code = this.#chart.build(width, height, dpr);
-    if (code || !memory) return { code, bytes: null };
+    if (code || !memory) return { code, bytes: null, plotWidth: 0 };
+    const plotWidth = this.#chart.plot_width();
     const bytes = new Uint8Array(memory.buffer, this.#chart.dl_ptr(), this.#chart.dl_len()).slice();
-    return { code, bytes };
+    return { code, bytes, plotWidth };
   }
 
   free(): void {

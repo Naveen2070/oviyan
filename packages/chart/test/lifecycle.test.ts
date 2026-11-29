@@ -298,6 +298,93 @@ describe("several series", () => {
   });
 });
 
+describe("several y axes", () => {
+  const two: ChartOptions = {
+    series: [
+      { type: "line", y: [220, 230] },
+      { type: "line", y: [1, 2], yAxis: 1 },
+    ],
+    yAxis: [{ unit: "V" }, { unit: "A" }],
+  };
+  const one = (extra: object): ChartOptions => ({ series: [{ type: "line", y: [1, 2] }], ...extra });
+
+  it("draws two axes with units", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    createChart(box, { ...two, onError });
+    dom.tick();
+    expect(texts(box)).toEqual(expect.arrayContaining(["V", "A"]));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, ChartOptions, number]>([
+    ["five axes", one({ yAxis: [{}, {}, {}, {}, {}] }), 18],
+    ["an axis index without a list", { series: [{ type: "line", y: [1, 2], yAxis: 1 }] }, 19],
+    ["a unit of 33 bytes", one({ yAxis: [{ unit: "u".repeat(33) }] }), 20],
+    ["min above max", one({ yAxis: [{ min: 2, max: 1 }] }), 3],
+  ])("reports the engine's code for %s", async (_name, options, code) => {
+    const { dom, createChart, onError } = await setup();
+    createChart(dom.container(), { ...options, onError });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([code]);
+  });
+
+  it("keeps the last picture when yAxis is removed while a series uses it", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { ...two, onError });
+    dom.tick();
+    chart.update({ yAxis: undefined });
+    dom.tick();
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([19]);
+    expect(draws(box)).toBe(1);
+    chart.update({ series: [{ type: "line", y: [1, 2] }] });
+    dom.tick();
+    expect(draws(box)).toBe(2);
+  });
+
+  it("warns once when the plot is narrow", async () => {
+    const { dom, createChart, onError } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const box = dom.container(150, 180);
+    createChart(box, { ...two, onError });
+    dom.tick();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/\d+px wide with 2 y axes/));
+    for (const width of [500, 150]) {
+      dom.resize(box, width, 180);
+      dom.tick();
+    }
+    expect(draws(box)).toBe(3);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("does not call a short chart narrow, and still warns when it becomes narrow", async () => {
+    const { dom, createChart } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const box = dom.container(800, 30); // too short for any plot
+    createChart(box, two);
+    dom.tick();
+    expect(warn).not.toHaveBeenCalled();
+    dom.resize(box, 150, 180);
+    dom.tick();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns when there is no room at all, and never for one axis", async () => {
+    const { dom, createChart } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    createChart(dom.container(150, 180), one({ yAxis: [{ unit: "V" }] }));
+    createChart(dom.container(500, 180), two);
+    dom.tick();
+    expect(warn).not.toHaveBeenCalled();
+    createChart(dom.container(40, 180), two);
+    dom.tick();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("0px wide"));
+  });
+});
+
 describe("errors", () => {
   it("keeps the last picture on a length mismatch", async () => {
     const { dom, createChart, onError } = await setup();

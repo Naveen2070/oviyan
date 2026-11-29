@@ -1,26 +1,37 @@
 //! Decoder for the options blob (`docs/web-api.md`): little-endian `(tag u16, length u32, value)`
-//! records. Unknown tags are skipped, a repeated tag keeps the last record (series records add up
-//! instead), and any error applies nothing.
+//! records. Unknown tags are skipped, a repeated tag keeps the last record (series and axis records
+//! add up instead), and any error applies nothing.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
-use oviyan_core::layout::ChartConfig;
+use oviyan_core::layout::{ChartConfig, Side, YAxis};
 use oviyan_core::ConfigError;
 
 /// Series colour, `u32` as `0xRRGGBBAA`. Tags are never reused or renumbered.
 const TAG_SERIES_COLOR: u16 = 1;
-/// One series, in series order: `u8` flags, `u32` colour, then the name in UTF-8.
+/// One series, in series order: `u8` flags, `u32` colour, the y axis index (`u8`, only with
+/// `FLAG_HAS_AXIS`), then the name in UTF-8.
 const TAG_SERIES: u16 = 2;
 /// Points allowed over all series, `u32`.
 const TAG_MAX_POINTS: u16 = 3;
+/// One y axis, in axis order: `u8` flags, `f32` min, `f32` max, then the unit in UTF-8.
+const TAG_Y_AXIS: u16 = 4;
+/// `u8`: 1 writes each unit in its axis's first series colour, 0 does not.
+const TAG_COLOR_UNITS: u16 = 5;
 
 const FLAG_HAS_COLOR: u8 = 1;
 const FLAG_BAR: u8 = 2;
+const FLAG_HAS_AXIS: u8 = 4;
+
+const AXIS_HAS_MIN: u8 = 1;
+const AXIS_HAS_MAX: u8 = 2;
+const AXIS_RIGHT: u8 = 4;
 
 /// What the blob says about one series; its data crosses separately.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SeriesMeta {
     pub rgba: Option<u32>,
     pub bar: bool,
+    pub axis: u8,
     pub name: String,
 }
 
@@ -33,13 +44,39 @@ pub(crate) struct Options {
 fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     let (&flags, rest) = value.split_first()?;
     let (rgba, name) = rest.split_first_chunk::<4>()?;
-    if flags & !(FLAG_HAS_COLOR | FLAG_BAR) != 0 {
+    if flags & !(FLAG_HAS_COLOR | FLAG_BAR | FLAG_HAS_AXIS) != 0 {
         return None;
     }
+    let (axis, name) = if flags & FLAG_HAS_AXIS != 0 {
+        let (&axis, name) = name.split_first()?;
+        (axis, name)
+    } else {
+        (0, name)
+    };
     Some(SeriesMeta {
         rgba: (flags & FLAG_HAS_COLOR != 0).then(|| u32::from_le_bytes(*rgba)),
         bar: flags & FLAG_BAR != 0,
+        axis,
         name: std::str::from_utf8(name).ok()?.to_owned(),
+    })
+}
+
+fn axis_record(value: &[u8]) -> Option<YAxis> {
+    let (&flags, rest) = value.split_first()?;
+    let (min, rest) = rest.split_first_chunk::<4>()?;
+    let (max, unit) = rest.split_first_chunk::<4>()?;
+    if flags & !(AXIS_HAS_MIN | AXIS_HAS_MAX | AXIS_RIGHT) != 0 {
+        return None;
+    }
+    Some(YAxis {
+        side: if flags & AXIS_RIGHT != 0 {
+            Side::Right
+        } else {
+            Side::Left
+        },
+        min: (flags & AXIS_HAS_MIN != 0).then(|| f32::from_le_bytes(*min)),
+        max: (flags & AXIS_HAS_MAX != 0).then(|| f32::from_le_bytes(*max)),
+        unit: std::str::from_utf8(unit).ok()?.to_owned(),
     })
 }
 
@@ -64,6 +101,17 @@ pub(crate) fn decode(blob: &[u8], options: &mut Options) -> Result<(), ConfigErr
                 .series
                 .push(series_record(value).ok_or(OptionsBadValue)?),
             TAG_MAX_POINTS => out.cfg.max_points = word(value)? as usize,
+            TAG_Y_AXIS => out
+                .cfg
+                .y_axes
+                .push(axis_record(value).ok_or(OptionsBadValue)?),
+            TAG_COLOR_UNITS => {
+                out.cfg.color_units = match value {
+                    [0] => false,
+                    [1] => true,
+                    _ => return Err(OptionsBadValue),
+                }
+            }
             _ => {}
         }
     }
@@ -74,6 +122,7 @@ pub(crate) fn decode(blob: &[u8], options: &mut Options) -> Result<(), ConfigErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oviyan_core::layout::{Side, YAxis};
     use proptest::prelude::*;
 
     const DEFAULT_RGBA: u32 = 0x2C5282FF;
@@ -121,11 +170,13 @@ mod tests {
             SeriesMeta {
                 rgba: Some(0x2C5282FF),
                 bar: false,
+                axis: 0,
                 name: "a".into(),
             },
             SeriesMeta {
                 rgba: None,
                 bar: true,
+                axis: 0,
                 name: "ஓ".into(),
             },
         ];
@@ -135,7 +186,7 @@ mod tests {
     #[test]
     fn bad_series_record_is_refused() {
         let short = record(2, &[0; 4]);
-        let flags = series(0b100, 0, b"");
+        let flags = series(0b1000, 0, b"");
         let text = series(0, 0, &[0xFF, 0xFE]);
         for bad in [short, flags, text] {
             let b = [color(0x11223344), series(0, 0, b"ok"), bad].concat();
@@ -143,6 +194,76 @@ mod tests {
             assert_eq!(r, Err(ConfigError::OptionsBadValue), "{b:?}");
             assert!(out.series.is_empty());
             assert_eq!(out.cfg.line_rgba, DEFAULT_RGBA);
+        }
+    }
+
+    /// A tag 2 record that names a y axis.
+    fn series_on(flags: u8, rgba: u32, axis: u8, name: &[u8]) -> Vec<u8> {
+        let mut v = vec![flags];
+        v.extend(rgba.to_le_bytes());
+        v.push(axis);
+        v.extend_from_slice(name);
+        record(2, &v)
+    }
+
+    /// A tag 4 record: flags, min, max, unit.
+    fn axis(flags: u8, min: f32, max: f32, unit: &[u8]) -> Vec<u8> {
+        let mut v = vec![flags];
+        v.extend(min.to_le_bytes());
+        v.extend(max.to_le_bytes());
+        v.extend_from_slice(unit);
+        record(4, &v)
+    }
+
+    #[test]
+    fn series_axis_index() {
+        let (r, out) = decoded(&series_on(4, 0, 2, b"n"));
+        assert_eq!(r, Ok(()));
+        assert_eq!((out.series[0].axis, out.series[0].name.as_str()), (2, "n"));
+        let (r, _) = decoded(&series(4, 0, b""));
+        assert_eq!(r, Err(ConfigError::OptionsBadValue));
+    }
+
+    #[test]
+    fn axis_records_are_applied_in_order() {
+        let b = [
+            axis(0, 9.0, 9.0, b"V"),
+            axis(7, -1.5, 10.0, "°C".as_bytes()),
+            record(5, &[1]),
+        ]
+        .concat();
+        let (r, out) = decoded(&b);
+        assert_eq!(r, Ok(()));
+        let want = [
+            YAxis {
+                unit: "V".into(),
+                ..Default::default()
+            },
+            YAxis {
+                side: Side::Right,
+                min: Some(-1.5),
+                max: Some(10.0),
+                unit: "°C".into(),
+            },
+        ];
+        assert_eq!(out.cfg.y_axes, want);
+        assert!(out.cfg.color_units);
+    }
+
+    #[test]
+    fn bad_axis_record_is_refused() {
+        let bad = [
+            record(4, &[0; 8]),
+            axis(0b1000, 0.0, 0.0, b""),
+            axis(0, 0.0, 0.0, &[0xFF, 0xFE]),
+            record(5, &[2]),
+            record(5, &[]),
+        ];
+        for bad in bad {
+            let b = [axis(0, 0.0, 0.0, b"ok"), bad].concat();
+            let (r, out) = decoded(&b);
+            assert_eq!(r, Err(ConfigError::OptionsBadValue), "{b:?}");
+            assert!(out.cfg.y_axes.is_empty());
         }
     }
 
@@ -218,7 +339,15 @@ mod tests {
     fn fixtures_match() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/options");
         let two = [series(1, DEFAULT_RGBA, b"a"), series(0, 0, "ஓ".as_bytes())].concat();
+        let axes = [
+            series_on(5, DEFAULT_RGBA, 1, b"a"),
+            axis(0, 0.0, 0.0, b"V"),
+            axis(7, -1.5, 10.0, "°C".as_bytes()),
+            record(5, &[1]),
+        ]
+        .concat();
         for (name, bytes) in [
+            ("y_axes", axes),
             ("empty", Vec::new()),
             ("color", color(DEFAULT_RGBA)),
             ("series_two", two),

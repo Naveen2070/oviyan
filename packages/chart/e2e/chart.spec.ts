@@ -53,6 +53,35 @@ test("two series are drawn in the first two palette colours", async ({ page }) =
   expect(found.label).toBe("line chart, 2 series");
 });
 
+test("two axes label both sides and colour their units", async ({ page }) => {
+  const found = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#axes canvas")!;
+    const ratio = devicePixelRatio;
+    /** Pixels of a CSS pixel rectangle that pass `test`. */
+    const count = (x: number, y: number, w: number, h: number, test: (rgba: Uint8ClampedArray) => boolean) => {
+      const data = canvas.getContext("2d")!.getImageData(x * ratio, y * ratio, w * ratio, h * ratio).data;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if (test(data.subarray(i, i + 4))) n++;
+      return n;
+    };
+    const dark = (p: Uint8ClampedArray) => p[3] > 100 && p[0] < 90 && p[1] < 90 && p[2] < 90;
+    const near = (rgb: number[]) => (p: Uint8ClampedArray) => p[3] > 150 && rgb.every((v, c) => Math.abs(p[c] - v) <= 40);
+    const width = canvas.getBoundingClientRect().width;
+    return {
+      // the number labels, below the unit row
+      left: count(0, 30, 30, 120, dark),
+      right: count(width - 30, 30, 30, 120, dark),
+      // the units, in the palette colour of each axis's series
+      volts: count(0, 0, 40, 24, near([0x2c, 0x52, 0x82])),
+      amps: count(width - 40, 0, 40, 24, near([0xd9, 0x62, 0x1e])),
+    };
+  });
+  expect(found.left).toBeGreaterThan(20);
+  expect(found.right).toBeGreaterThan(20);
+  expect(found.volts).toBeGreaterThan(5);
+  expect(found.amps).toBeGreaterThan(5);
+});
+
 test("no errors", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __errors: string[] }).__errors)).toEqual([]);
 });

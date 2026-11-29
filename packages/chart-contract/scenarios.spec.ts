@@ -67,6 +67,34 @@ test("forwards maxPoints", async ({ page }) => {
   await expect.poll(async () => (await look(page)).painted).toBeGreaterThan(500);
 });
 
+/** The second series needs a second y axis. */
+const onTwoAxes: Props = {
+  series: [
+    { type: "line", y: [1, 5, 3, 8, 2] },
+    { type: "line", y: [20, 50, 30, 80, 20], yAxis: 1 },
+  ],
+};
+const units = [{ unit: "V" }, { unit: "A" }];
+
+test("forwards yAxis", async ({ page }) => {
+  await mount(page, onTwoAxes);
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toContain(19);
+  await set(page, { ...onTwoAxes, yAxis: units });
+  await expect.poll(async () => (await look(page)).painted).toBeGreaterThan(500);
+  expect(await errors(page)).toHaveLength(1);
+  const before = await page.evaluate(() => window.contract.draws());
+  await set(page, "same");
+  expect(await page.evaluate(() => window.contract.draws())).toBe(before);
+});
+
+test("forwards colorAxisUnits", async ({ page }) => {
+  await drawn(page, { ...onTwoAxes, yAxis: units });
+  const before = (await look(page)).ink;
+  await set(page, { ...onTwoAxes, yAxis: units, colorAxisUnits: true });
+  await expect.poll(async () => (await look(page)).ink).not.toBe(before);
+  expect(await errors(page)).toEqual([]);
+});
+
 test("draws a bar chart", async ({ page }) => {
   await drawn(page, bar);
   expect((await look(page)).label).toBe("bar chart");

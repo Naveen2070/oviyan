@@ -12,7 +12,7 @@ import {
   output,
   PLATFORM_ID,
 } from "@angular/core";
-import type { Series, XAxis } from "@oviyan/chart";
+import type { Series, XAxis, YAxis } from "@oviyan/chart";
 import { mountChart, type ComponentOptions, type Mounted } from "@oviyan/chart/internal";
 
 export interface ChartError {
@@ -23,7 +23,8 @@ export interface ChartError {
 /**
  * An Oviyan chart. It fills its element: give it `[width]` and `[height]`, or size it with CSS.
  * With no height from either, it is drawn 300px tall and warns on the console.
- * Keep `series` and `xAxis` stable (a signal or a field): a new object copies the data again.
+ * Keep `series`, `xAxis` and `yAxis` stable (a signal or a field): a new object copies the data
+ * again.
  */
 @Component({
   selector: "oviyan-chart",
@@ -38,6 +39,10 @@ export interface ChartError {
 export class OviyanChartComponent {
   readonly series = input.required<Series[]>();
   readonly xAxis = input<XAxis>();
+  /** Line charts only: 1 to 4 y axes, one left axis when unset. */
+  readonly yAxis = input<YAxis[]>();
+  /** Writes each y axis unit in its axis's first series colour. */
+  readonly colorAxisUnits = input<boolean>();
   readonly width = input<number>();
   readonly height = input<number>();
   readonly fontFamily = input<string>();
@@ -70,6 +75,8 @@ export class OviyanChartComponent {
     return {
       series: this.series(),
       xAxis: this.xAxis(),
+      yAxis: this.yAxis(),
+      colorAxisUnits: this.colorAxisUnits(),
       width: this.width(),
       height: this.height(),
       fontFamily: this.fontFamily(),

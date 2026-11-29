@@ -1,6 +1,6 @@
 # Web API
 
-> Experimental, `0.x`. Implemented in `packages/chart` (stage 1a), not published. Later steps add only optional fields and methods.
+> Experimental, `0.x`. Implemented in `packages/chart`, not published. Later steps add only optional fields and methods.
 
 Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0015.
 

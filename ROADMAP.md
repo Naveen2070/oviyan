@@ -14,7 +14,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | v1.0    | Animation, accessibility, semver lock | 4-5 weeks     | Stable API, accessibility audit, display-list v1 frozen                       | Not started                       |
 | v1.x+   | Optional GPU backend (`wgpu`)         | 6+ weeks      | Only if real workloads fail the 2D player benchmarks                          | Deferred                          |
 
-## Now: v0.1 display-list v0 builder (13 of 13 steps done, final review done)
+## Display list v0 builder (v0.1, done: 13 of 13 steps, final review done)
 
 | #   | Step                                                                                    | State |
 | --- | --------------------------------------------------------------------------------------- | ----- |
@@ -34,7 +34,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 
 ## Web layer (v0.1)
 
-`createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0016 in [`docs/adr/`](docs/adr/). Listed in build order.
+`createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0016 in [`docs/adr/`](docs/adr/). Listed in build order; next is 2c.
 
 | Step        | Scope                                                        | State                     |
 | ----------- | ------------------------------------------------------------ | ------------------------- |

@@ -1,0 +1,16 @@
+version 0
+size 492.80x22.00 dpr 1.00
+flags 0x00000000
+counts ops=12 floats=48 ints=36 text=44
+FillRect x=4.00 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#2C5282FF
+Text x=22.00 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Phase L1"
+FillRect x=91.60 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#D9621EFF
+Text x=109.60 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Phase L2"
+FillRect x=179.20 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#0A9E86FF
+Text x=197.20 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Phase L3"
+FillRect x=266.80 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#8C6D00FF
+Text x=284.80 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Neutral"
+FillRect x=347.20 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#E0609AFF
+Text x=365.20 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Series 5"
+FillRect x=434.80 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#1D7A1DFF
+Text x=452.80 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Earth"

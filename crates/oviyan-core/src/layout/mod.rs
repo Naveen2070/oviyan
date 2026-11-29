@@ -3,6 +3,7 @@
 pub(crate) mod axes;
 pub mod bar;
 pub mod labels;
+pub mod legend;
 pub mod line;
 
 use crate::downsample::{LineMode, Pyramid};
@@ -59,6 +60,35 @@ pub struct YAxis {
     pub unit: String,
 }
 
+/// Where a legend stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LegendPosition {
+    #[default]
+    Bottom,
+    Left,
+    Right,
+}
+
+/// How a bottom legend places its items; a side legend is always one column.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LegendLayout {
+    /// Equal columns filled row by row, scrolling up and down.
+    #[default]
+    Grid,
+    /// One row, scrolling sideways.
+    Line,
+}
+
+/// The legend of a line chart.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Legend {
+    pub position: LegendPosition,
+    pub layout: LegendLayout,
+    /// The height of a bottom grid or the width of a side legend, arrows included; 0 (or not
+    /// finite or negative) for the default. Out of range values are clamped.
+    pub size: f32,
+}
+
 /// One series of a chart, borrowed from the caller.
 #[derive(Clone, Copy)]
 pub struct Series<'a> {
@@ -99,6 +129,8 @@ pub struct ChartConfig {
     pub y_axes: Vec<YAxis>,
     /// Writes each unit in the colour of the first visible series on its axis.
     pub color_units: bool,
+    /// The legend of a line chart laid out by `legend::build_chart`; other layouts ignore it.
+    pub legend: Option<Legend>,
 }
 
 impl Default for ChartConfig {
@@ -120,6 +152,7 @@ impl Default for ChartConfig {
             max_points: DEFAULT_TOTAL_POINTS,
             y_axes: Vec::new(),
             color_units: false,
+            legend: None,
         }
     }
 }

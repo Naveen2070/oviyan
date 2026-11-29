@@ -5,8 +5,11 @@ use oviyan_core::dl::ops::{HAlign, VAlign, FLAG_CLAMPED};
 use oviyan_core::dl::Builder;
 use oviyan_core::downsample::{LineMode, Pyramid};
 use oviyan_core::layout::bar::{build_bar, Bars};
+use oviyan_core::layout::legend::build_chart;
 use oviyan_core::layout::line::{build_line, build_lines, LineScratch};
-use oviyan_core::layout::{ChartConfig, Series, SeriesKind, Side, YAxis};
+use oviyan_core::layout::{
+    ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, Side, YAxis,
+};
 use oviyan_core::text::FixedWidth;
 
 /// One of each op plus a gap split, a single-point run, a set flag, negative zero and non-ASCII
@@ -246,6 +249,71 @@ fn line_axes_units() {
         ..small(1.0)
     };
     assert_golden!("line_axes_units", axes_chart(&cfg));
+}
+
+/// The legend's own list for series with these names, series `i` on axis `i` where axes are
+/// listed.
+fn legend_list(cfg: ChartConfig, legend: Legend, names: &[&str]) -> Vec<u8> {
+    let cfg = ChartConfig {
+        legend: Some(legend),
+        ..cfg
+    };
+    let (x, y) = series(20);
+    let all: Vec<Series> = names
+        .iter()
+        .zip(0u8..)
+        .map(|(&name, i)| Series {
+            name,
+            axis: if cfg.y_axes.is_empty() { 0 } else { i },
+            ..plain(&x, &y)
+        })
+        .collect();
+    let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
+    build_chart(&cfg, &all, &FixedWidth::default(), &mut s, &mut b, &mut l).unwrap();
+    l.finish().to_owned()
+}
+
+const SIX: [&str; 6] = ["Phase L1", "Phase L2", "Phase L3", "Neutral", "", "Earth"];
+
+#[test]
+fn legend_grid() {
+    assert_golden!(
+        "legend_grid",
+        legend_list(small(1.0), Legend::default(), &SIX)
+    );
+}
+
+#[test]
+fn legend_line() {
+    let line = Legend {
+        layout: LegendLayout::Line,
+        ..Default::default()
+    };
+    assert_golden!("legend_line", legend_list(small(1.0), line, &SIX));
+}
+
+#[test]
+fn legend_side() {
+    let right = Legend {
+        position: LegendPosition::Right,
+        ..Default::default()
+    };
+    let out = legend_list(small(1.0), right, &["Supply", "", "Return"]);
+    assert_golden!("legend_side", out);
+}
+
+#[test]
+fn legend_units() {
+    let cfg = ChartConfig {
+        y_axes: vec![axis(Side::Left, "V"), axis(Side::Right, "\u{b0}C")],
+        ..small(1.0)
+    };
+    let left = Legend {
+        position: LegendPosition::Left,
+        ..Default::default()
+    };
+    let names = ["Supply", "Temperature of the second motor winding"];
+    assert_golden!("legend_units", legend_list(cfg, left, &names));
 }
 
 fn bar_chart(labels: &[&str], values: &[f32]) -> Vec<u8> {

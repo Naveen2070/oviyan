@@ -23,7 +23,7 @@ oviyan/
 │   │   ├── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  text.rs
 │   │   │   ├── downsample/{mod,scan,pyramid}.rs    linear scan, min/max pyramid, shared window mapping
 │   │   │   ├── dl/{mod,ops,builder,decode,disasm}.rs   display list: opcode table, builder, reader, text dump
-│   │   │   └── layout/{mod,labels,line,bar}.rs     chart layout into the builder
+│   │   │   └── layout/{mod,axes,labels,line,bar}.rs     chart layout into the builder
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs                   5M-point layout perf guard (release)
 │   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (series, options, measure, host); C ABI later
@@ -55,7 +55,7 @@ oviyan/
     ├── web-toolchain.md          version pins for the web layer
     ├── web-draw-semantics.md     how the web player draws a display list
     └── adr/  0001-display-list-v0.md   decisions for the display list
-              0002 to 0015              decisions for the web layer
+              0002 to 0016              decisions for the web layer
 ```
 
 ## Where to look
@@ -66,7 +66,7 @@ oviyan/
 | Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`             |
 | Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                  |
 | Web API, error codes, options blob                     | `docs/web-api.md`                              |
-| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0015-*.md`            |
+| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0016-*.md`            |
 | Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                             |
 | Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs` |
 

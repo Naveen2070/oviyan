@@ -53,6 +53,18 @@ createChart(element, {
 });
 ```
 
+It can also have up to 4 y axes, on either side, that share the same grid rows. See [y axes](docs/web-api.md#y-axes).
+
+```ts
+createChart(element, {
+  yAxis: [{ unit: "V" }, { unit: "A" }],
+  series: [
+    { type: "line", y: [229, 231, 228, 233, 230] },
+    { type: "line", y: [2, 6, 3, 7, 4], yAxis: 1 },
+  ],
+});
+```
+
 Three creation modes (`mode` option):
 
 | Mode                   | Behaviour                                                                     |

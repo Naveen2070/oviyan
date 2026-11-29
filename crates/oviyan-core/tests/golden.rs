@@ -6,7 +6,7 @@ use oviyan_core::dl::Builder;
 use oviyan_core::downsample::{LineMode, Pyramid};
 use oviyan_core::layout::bar::{build_bar, Bars};
 use oviyan_core::layout::line::{build_line, build_lines, LineScratch};
-use oviyan_core::layout::{ChartConfig, Series, SeriesKind};
+use oviyan_core::layout::{ChartConfig, Series, SeriesKind, Side, YAxis};
 use oviyan_core::text::FixedWidth;
 
 /// One of each op plus a gap split, a single-point run, a set flag, negative zero and non-ASCII
@@ -134,6 +134,7 @@ fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         name: "",
         visible: true,
         kind: SeriesKind::Line,
+        axis: 0,
     }
 }
 
@@ -166,6 +167,85 @@ fn line_two_series_gap() {
     };
     let out = lines_chart(&[plain(&ax, &ay), plain(&bx, &by), hidden]);
     assert_golden!("line_two_series_gap", out);
+}
+
+/// Four integer series of different ranges, series `i` on axis `i`.
+fn axis_data() -> [(Vec<f64>, Vec<f32>); 4] {
+    let make = |base: u16, scale: u16| -> (Vec<f64>, Vec<f32>) {
+        (0..20u16)
+            .map(|i| (f64::from(i), f32::from(base + (i * 7) % 11 * scale)))
+            .unzip()
+    };
+    [make(220, 2), make(1, 1), make(30, 3), make(200, 90)]
+}
+
+fn axis(side: Side, unit: &str) -> YAxis {
+    YAxis {
+        side,
+        unit: unit.into(),
+        ..Default::default()
+    }
+}
+
+/// One series on each of `cfg.y_axes`.
+fn axes_chart(cfg: &ChartConfig) -> Vec<u8> {
+    let data = axis_data();
+    let all: Vec<Series> = data
+        .iter()
+        .take(cfg.y_axes.len())
+        .zip(0u8..)
+        .map(|((x, y), axis)| Series {
+            axis,
+            ..plain(x, y)
+        })
+        .collect();
+    let (mut b, mut s) = (Builder::new(), LineScratch::default());
+    build_lines(cfg, &all, &FixedWidth::default(), &mut s, &mut b).unwrap();
+    b.finish().to_owned()
+}
+
+#[test]
+fn line_axes_two() {
+    let cfg = ChartConfig {
+        y_axes: vec![axis(Side::Left, "V"), axis(Side::Right, "A")],
+        ..small(1.0)
+    };
+    assert_golden!("line_axes_two", axes_chart(&cfg));
+}
+
+#[test]
+fn line_axes_four() {
+    let sides = [Side::Left, Side::Right, Side::Left, Side::Right];
+    let cfg = ChartConfig {
+        width: 480.0,
+        y_axes: sides.iter().map(|&s| axis(s, "")).collect(),
+        ..small(1.0)
+    };
+    assert_golden!("line_axes_four", axes_chart(&cfg));
+}
+
+#[test]
+fn line_axes_ends() {
+    let fixed = YAxis {
+        min: Some(0.0),
+        max: Some(12.0),
+        ..axis(Side::Right, "")
+    };
+    let cfg = ChartConfig {
+        y_axes: vec![axis(Side::Left, ""), fixed],
+        ..small(1.0)
+    };
+    assert_golden!("line_axes_ends", axes_chart(&cfg));
+}
+
+#[test]
+fn line_axes_units() {
+    let cfg = ChartConfig {
+        y_axes: vec![axis(Side::Left, "V"), axis(Side::Right, "\u{b0}C")],
+        color_units: true,
+        ..small(1.0)
+    };
+    assert_golden!("line_axes_units", axes_chart(&cfg));
 }
 
 fn bar_chart(labels: &[&str], values: &[f32]) -> Vec<u8> {

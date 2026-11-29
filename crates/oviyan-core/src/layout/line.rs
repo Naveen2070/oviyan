@@ -1,18 +1,20 @@
 //! Line chart layout.
 
-use super::labels;
+use super::{axes, labels};
 use super::{
     inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect, Series,
-    SeriesKind, GRID_STROKE, LABEL_GAP, PALETTE, SERIES_STROKE,
+    SeriesKind, Side, YAxis, GRID_STROKE, LABEL_GAP, PAD, PALETTE, SERIES_STROKE,
 };
 use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT};
 use crate::dl::Builder;
 use crate::downsample::{query, scan, Pyramid, Window};
 use crate::error::ConfigError;
-use crate::limits::{within_point_budget, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN};
+use crate::limits::{
+    within_point_budget, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_UNIT_BYTES, MAX_Y_AXES,
+};
 use crate::scale::{snap_hairline, Linear};
 use crate::text::{safe_width, TextMeasurer};
-use crate::ticks::{format_tick, nice_ticks};
+use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals};
 
 /// Reusable downsampling buffers.
 #[derive(Default)]
@@ -21,21 +23,47 @@ pub struct LineScratch {
     pub breaks: Vec<u32>,
 }
 
+/// Where one y axis ended up.
+#[derive(Clone, Debug)]
+pub struct AxisLayout {
+    pub y: Linear,
+    pub ticks: Vec<f64>,
+    /// The x position of the axis line.
+    pub line_x: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct LineLayout {
     pub plot: Rect,
     pub x: Linear,
+    /// The first y axis, as in `axes[0]`.
     pub y: Linear,
     pub x_ticks: Vec<f64>,
     pub y_ticks: Vec<f64>,
+    /// One per y axis; empty in an empty layout.
+    pub axes: Vec<AxisLayout>,
 }
 
-/// Everything [`build_lines`] checks except the O(n) x scan, in a fixed order: view, series count,
-/// then each series (kind, name, lengths), then the point budget over all of them. O(series), so a
-/// caller can refuse a chart before building anything for it.
+/// Everything [`build_lines`] checks except the O(n) x scan, in a fixed order: view, axis count,
+/// each axis (unit, ends), series count, then each series (kind, name, axis, lengths), then the
+/// point budget over all of them. O(series), so a caller can refuse a chart before building
+/// anything for it.
 pub fn validate_lines(cfg: &ChartConfig, series: &[Series]) -> Result<(), ConfigError> {
     use ConfigError::*;
     validate_view(cfg)?;
+    if cfg.y_axes.len() > MAX_Y_AXES {
+        return Err(TooManyAxes);
+    }
+    for a in &cfg.y_axes {
+        if a.unit.len() > MAX_UNIT_BYTES {
+            return Err(UnitTooLong);
+        }
+        let ends = [a.min, a.max];
+        let reversed = a.min.zip(a.max).is_some_and(|(lo, hi)| lo > hi);
+        if reversed || !ends.iter().flatten().all(|v| v.is_finite()) {
+            return Err(InvalidDomain);
+        }
+    }
     if series.len() > MAX_SERIES {
         return Err(TooManySeries);
     }
@@ -45,6 +73,9 @@ pub fn validate_lines(cfg: &ChartConfig, series: &[Series]) -> Result<(), Config
         }
         if s.name.len() > MAX_NAME_BYTES {
             return Err(NameTooLong);
+        }
+        if usize::from(s.axis) >= cfg.y_axes.len().max(1) {
+            return Err(InvalidAxisIndex);
         }
         if s.x.len() != s.y.len() {
             return Err(LengthMismatch);
@@ -89,6 +120,7 @@ fn empty_layout(b: &mut Builder) -> LineLayout {
         y: unit,
         x_ticks: Vec::new(),
         y_ticks: Vec::new(),
+        axes: Vec::new(),
     }
 }
 
@@ -107,7 +139,18 @@ fn single<'a>(
         name: "",
         visible: true,
         kind: SeriesKind::Line,
+        axis: 0,
     }
+}
+
+/// A y axis with its scale chosen and its labels measured, before the plot is placed.
+struct Scaled<'a> {
+    axis: &'a YAxis,
+    domain: (f32, f32),
+    ticks: Vec<f64>,
+    labels: Vec<(String, f64)>,
+    /// The widest of the labels and the unit.
+    width: f64,
 }
 
 /// [`build_lines`] for one series, coloured by `cfg.line_rgba`. `pyr`, when given and built over
@@ -181,59 +224,118 @@ pub fn build_lines_prevalidated(
         .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
     let (x0, x1) = widen(cfg.x_domain.or(ends).unwrap_or((0.0, 1.0)), f64::MAX);
 
-    let (y0, y1) = match cfg.y_domain {
-        Some((a, b)) => (a.into(), b.into()),
-        None => {
-            let linear = Pyramid::default(); // empty: visible_minmax falls back to a linear pass
-            let extent = shown()
-                .filter_map(|s| {
-                    let lo = s.x.partition_point(|&v| v < x0);
-                    let hi = s.x.partition_point(|&v| v <= x1);
-                    s.pyr.unwrap_or(&linear).visible_minmax(s.y, lo, hi)
-                })
-                .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
-            match extent {
-                Some((a, b)) => {
-                    let (a, b) = (f64::from(a), f64::from(b));
-                    let pad = (b - a) * 0.05;
-                    let fits = ((a - pad) as f32).is_finite() && ((b + pad) as f32).is_finite();
-                    if fits {
-                        (a - pad, b + pad)
-                    } else {
-                        (a, b)
-                    }
-                }
-                None => (0.0, 1.0),
-            }
-        }
+    // no axes listed: one left axis, taking the config's y domain
+    let implicit;
+    let list: &[YAxis] = if cfg.y_axes.is_empty() {
+        implicit = [YAxis {
+            min: cfg.y_domain.map(|d| d.0),
+            max: cfg.y_domain.map(|d| d.1),
+            ..Default::default()
+        }];
+        &implicit
+    } else {
+        &cfg.y_axes
     };
-    // the window works in f32; the y scale uses the same narrowed domain so ticks match the data
-    let (y0, y1) = widen((y0, y1), f32::MAX.into());
-    let (y_min, y_max) = (y0 as f32, y1 as f32);
-    let (y0, y1) = (f64::from(y_min), f64::from(y_max));
-
-    let x_ticks = nice_ticks(x0, x1, cfg.x_ticks);
-    let y_ticks = nice_ticks(y0, y1, cfg.y_ticks);
+    // several axes share the grid rows, so each is cut into the same number of equal parts
+    let shared = list.len() > 1;
 
     let font = cfg.font_size;
-    let label = |ticks: &[f64], d0, d1| -> Vec<(String, f64)> {
-        let step = tick_step(ticks, d0, d1);
-        ticks
-            .iter()
-            .map(|&v| {
-                let s = format_tick(v, step);
-                let w = safe_width(measurer, &s, font).into();
-                (s, w)
-            })
-            .collect()
+    let measure = |s: &str| f64::from(safe_width(measurer, s, font));
+    let measured = |s: String| {
+        let w = measure(&s);
+        (s, w)
     };
-    let x_labels = label(&x_ticks, x0, x1);
-    let y_labels = label(&y_ticks, y0, y1);
+    let linear = Pyramid::default(); // empty: visible_minmax falls back to a linear pass
+    let scaled: Vec<Scaled> = list
+        .iter()
+        .enumerate()
+        .map(|(i, axis)| {
+            // with both ends given the data need not be scanned
+            let extent = if axis.min.is_some() && axis.max.is_some() {
+                None
+            } else {
+                shown()
+                    .filter(|s| usize::from(s.axis) == i)
+                    .filter_map(|s| {
+                        let lo = s.x.partition_point(|&v| v < x0);
+                        let hi = s.x.partition_point(|&v| v <= x1);
+                        s.pyr.unwrap_or(&linear).visible_minmax(s.y, lo, hi)
+                    })
+                    .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+            };
+            // the window works in f32; the y scale uses the same narrowed domain so ticks
+            // match the data
+            let domain = if shared {
+                axes::whole_rows(extent, axis.min, axis.max, cfg.y_ticks)
+            } else {
+                axes::single_domain(extent, axis.min, axis.max)
+            };
+            let (d0, d1) = (f64::from(domain.0), f64::from(domain.1));
+            let (ticks, labels): (Vec<f64>, Vec<(String, f64)>) = if shared {
+                let ticks = axes::row_ticks(domain, cfg.y_ticks);
+                let decimals = tick_decimals(d0, tick_step(&ticks, d0, d1));
+                let labels = ticks
+                    .iter()
+                    .map(|&v| measured(format_fixed(v, decimals)))
+                    .collect();
+                (ticks, labels)
+            } else {
+                let ticks = nice_ticks(d0, d1, cfg.y_ticks);
+                let step = tick_step(&ticks, d0, d1);
+                let labels = ticks
+                    .iter()
+                    .map(|&v| measured(format_tick(v, step)))
+                    .collect();
+                (ticks, labels)
+            };
+            let unit = if axis.unit.is_empty() {
+                0.0
+            } else {
+                measure(&axis.unit)
+            };
+            let width = labels.iter().map(|l| l.1).fold(unit, f64::max);
+            Scaled {
+                axis,
+                domain,
+                ticks,
+                labels,
+                width,
+            }
+        })
+        .collect();
 
-    let gap = f64::from(LABEL_GAP);
-    let widest = y_labels.iter().map(|l| l.1).fold(0.0, f64::max);
-    let Some((l, t, plot_w, plot_h)) = plot_box(cfg, widest) else {
-        return Ok(empty_layout(b));
+    let x_ticks = nice_ticks(x0, x1, cfg.x_ticks);
+    let x_step = tick_step(&x_ticks, x0, x1);
+    let x_labels: Vec<(String, f64)> = x_ticks
+        .iter()
+        .map(|&v| measured(format_tick(v, x_step)))
+        .collect();
+
+    // each axis is a column; on each side the first one listed touches the plot
+    let (pad, gap) = (f64::from(PAD), f64::from(LABEL_GAP));
+    let mut used = [0.0f64; 2];
+    // per axis: how far its line is from the plot edge on its side
+    let offsets: Vec<f64> = scaled
+        .iter()
+        .map(|a| {
+            let u = &mut used[usize::from(a.axis.side == Side::Right)];
+            let offset = if *u > 0.0 { *u + gap } else { 0.0 };
+            *u = offset + a.width + gap;
+            offset
+        })
+        .collect();
+    let header = if list.iter().any(|a| !a.unit.is_empty()) {
+        f64::from(font) * 1.7 + gap
+    } else {
+        0.0
+    };
+    let Some((l, t, plot_w, plot_h)) = plot_box(cfg, used[0] + pad, used[1] + pad, pad + header)
+    else {
+        let mut layout = empty_layout(b);
+        // the width is reported even when only the height fails, so a host can tell them apart
+        let width = f64::from(cfg.width) - (used[0] + pad) - (used[1] + pad);
+        layout.plot.w = width.floor().max(0.0) as f32;
+        return Ok(layout);
     };
     let (r, bt) = (l + plot_w, t + plot_h);
     let xs = Linear {
@@ -242,12 +344,29 @@ pub fn build_lines_prevalidated(
         r0: l,
         r1: r,
     };
-    let ys = Linear {
-        d0: y0,
-        d1: y1,
-        r0: bt,
-        r1: t,
-    };
+    // f64 until emitted: narrowing earlier would move the labels by a rounding step
+    let positions: Vec<f64> = scaled
+        .iter()
+        .zip(&offsets)
+        .map(|(a, &offset)| match a.axis.side {
+            Side::Left => l - offset,
+            Side::Right => r + offset,
+        })
+        .collect();
+    let axes_out: Vec<AxisLayout> = scaled
+        .iter()
+        .zip(&positions)
+        .map(|(a, &x)| AxisLayout {
+            y: Linear {
+                d0: a.domain.0.into(),
+                d1: a.domain.1.into(),
+                r0: bt,
+                r1: t,
+            },
+            ticks: a.ticks.clone(),
+            line_x: x as f32,
+        })
+        .collect();
     let plot = Rect {
         x: l as f32,
         y: t as f32,
@@ -255,52 +374,63 @@ pub fn build_lines_prevalidated(
         h: plot_h as f32,
     };
 
-    let window = Window {
-        x0,
-        x1,
-        width_px: plot_w as usize, // <= MAX_WIDTH_PX
-        height_px: plot.h,
-        y_min,
-        y_max,
-        ox: plot.x,
-        oy: plot.y,
-    };
     let snap = |v: f64| snap_hairline(v as f32, GRID_STROKE, cfg.dpr);
     let (lf, rf, tf, bf) = (l as f32, r as f32, t as f32, bt as f32);
-    let (ax, ay) = (snap(l), snap(bt));
+    let ay = snap(bt);
+    // the pixel row of each tick of the first axis; shared rows are the same on every axis
+    let rows: Vec<f64> = axes_out.first().map_or_else(Vec::new, |first| {
+        if shared {
+            let n = first.ticks.len().saturating_sub(1).max(1) as f64;
+            (0..first.ticks.len())
+                .map(|i| bt - plot_h * i as f64 / n)
+                .collect()
+        } else {
+            first.ticks.iter().map(|&v| first.y.map(v)).collect()
+        }
+    });
+    let lines_x: Vec<f32> = positions.iter().map(|&x| snap(x)).collect();
     // a grid line on an axis is skipped: the axis is drawn over it anyway
-    for &v in &y_ticks {
-        let py = snap(ys.map(v));
+    for &row in &rows {
+        let py = snap(row);
         if py != ay {
             b.line(lf, py, rf, py, GRID_STROKE, cfg.grid_rgba, 0);
         }
     }
     for &v in &x_ticks {
         let px = snap(xs.map(v));
-        if px != ax {
+        if !lines_x.contains(&px) {
             b.line(px, tf, px, bf, GRID_STROKE, cfg.grid_rgba, 0);
         }
     }
-    b.line(ax, tf, ax, bf, GRID_STROKE, cfg.axis_rgba, 0);
+    for &px in &lines_x {
+        b.line(px, tf, px, bf, GRID_STROKE, cfg.axis_rgba, 0);
+    }
     b.line(lf, ay, rf, ay, GRID_STROKE, cfg.axis_rgba, 0);
 
-    let tx = (l - gap) as f32;
-    let rows: Vec<f64> = y_ticks.iter().map(|&v| ys.map(v)).collect();
     let vh = f64::from(cfg.height);
-    for (i, py) in y_label_rows(&rows, font.into(), vh) {
-        let Some((s, _)) = y_labels.get(i) else {
-            continue;
+    for (i, (a, &x)) in scaled.iter().zip(&positions).enumerate() {
+        let (tx, h) = match a.axis.side {
+            Side::Left => (x - gap, HAlign::Right),
+            Side::Right => (x + gap, HAlign::Left),
         };
-        b.text(
-            tx,
-            py as f32,
-            font,
-            cfg.text_rgba,
-            0,
-            HAlign::Right,
-            VAlign::Middle,
-            s,
-        );
+        let tx = tx as f32;
+        for (row, py) in y_label_rows(&rows, font.into(), vh) {
+            let Some((s, _)) = a.labels.get(row) else {
+                continue;
+            };
+            b.text(tx, py as f32, font, cfg.text_rgba, 0, h, VAlign::Middle, s);
+        }
+        if !a.axis.unit.is_empty() {
+            let first = series
+                .iter()
+                .enumerate()
+                .find(|(_, s)| s.visible && usize::from(s.axis) == i);
+            let rgba = match first {
+                Some((k, s)) if cfg.color_units => s.rgba.unwrap_or(PALETTE[k % PALETTE.len()]),
+                _ => cfg.text_rgba,
+            };
+            b.text(tx, PAD, font, rgba, 0, h, VAlign::Top, &a.axis.unit);
+        }
     }
     // label centres are pulled inside the viewport (centred when wider than it), then thinned
     let vw = f64::from(cfg.width);
@@ -337,6 +467,20 @@ pub fn build_lines_prevalidated(
     let (out, breaks) = (&mut scratch.out, &mut scratch.breaks);
     // one buffer: each series is downsampled and recorded before the next one
     for (i, s) in series.iter().enumerate().filter(|(_, s)| s.visible) {
+        // validated: every series names an axis that exists
+        let Some(a) = scaled.get(usize::from(s.axis)) else {
+            continue;
+        };
+        let window = Window {
+            x0,
+            x1,
+            width_px: plot_w as usize, // <= MAX_WIDTH_PX
+            height_px: plot.h,
+            y_min: a.domain.0,
+            y_max: a.domain.1,
+            ox: plot.x,
+            oy: plot.y,
+        };
         match s.pyr {
             Some(p) => query(p, s.x, s.y, &window, cfg.mode, out, breaks),
             None => scan(s.x, s.y, &window, cfg.mode, out, breaks),
@@ -346,12 +490,16 @@ pub fn build_lines_prevalidated(
     }
     b.restore();
 
+    let Some(first) = axes_out.first() else {
+        return Ok(empty_layout(b));
+    };
     Ok(LineLayout {
         plot,
         x: xs,
-        y: ys,
+        y: first.y,
         x_ticks,
-        y_ticks,
+        y_ticks: first.ticks.clone(),
+        axes: axes_out,
     })
 }
 
@@ -362,7 +510,11 @@ mod tests {
     use crate::dl::{decode, Decoded, Op};
     use crate::downsample::LineMode;
     use crate::layout::{SeriesKind, PALETTE};
-    use crate::limits::{MAX_NAME_BYTES, MAX_SERIES, MAX_TICKS, MAX_TOTAL_POINTS, MAX_WIDTH_PX};
+    use crate::layout::{Side, YAxis};
+    use crate::limits::{
+        MAX_NAME_BYTES, MAX_SERIES, MAX_TICKS, MAX_TOTAL_POINTS, MAX_UNIT_BYTES, MAX_WIDTH_PX,
+        MAX_Y_AXES,
+    };
     use crate::text::{FixedWidth, Scaled};
     use proptest::prelude::*;
 
@@ -883,6 +1035,7 @@ mod tests {
             name: "",
             visible: true,
             kind: SeriesKind::Line,
+            axis: 0,
         }
     }
 
@@ -1098,9 +1251,18 @@ mod tests {
             mode: LineMode::M4,
             x_ticks: MAX_TICKS,
             y_ticks: MAX_TICKS,
+            y_axes: (0..MAX_Y_AXES)
+                .map(|i| YAxis {
+                    side: if i % 2 == 0 { Side::Left } else { Side::Right },
+                    unit: "u".repeat(MAX_UNIT_BYTES),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         };
-        let s: Vec<_> = (0..MAX_SERIES).map(|_| plain(&x, &y)).collect();
+        let s: Vec<_> = (0..MAX_SERIES)
+            .map(|i| on((i % MAX_Y_AXES) as u8, &x, &y))
+            .collect();
         let (l, d) = run_many(&cfg, &s).unwrap();
         assert_eq!(d.header.flags & FLAG_DROPPED_OPS, 0);
         assert_eq!(count(&d, is_poly), MAX_SERIES);
@@ -1115,6 +1277,338 @@ mod tests {
         // the worst case really is exercised: over 3.5 points in every column of every series
         let full = l.plot.w as usize * MAX_SERIES * 7;
         assert!(floats > full, "{floats} floats, wanted over {full}");
+    }
+
+    fn on<'a>(axis: u8, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+        Series {
+            axis,
+            ..plain(x, y)
+        }
+    }
+
+    fn span(lo: f32, hi: f32) -> (Vec<f64>, Vec<f32>) {
+        (vec![0.0, 1.0, 2.0], vec![lo, hi, lo])
+    }
+
+    fn at(side: Side) -> YAxis {
+        YAxis {
+            side,
+            ..Default::default()
+        }
+    }
+
+    fn with_axes(y_axes: Vec<YAxis>) -> ChartConfig {
+        ChartConfig {
+            y_axes,
+            ..Default::default()
+        }
+    }
+
+    /// Text ops as (text, colour, y).
+    fn coloured(d: &Decoded) -> Vec<(String, u32, f32)> {
+        d.ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Text { text, rgba, y, .. } => Some((text.clone(), *rgba, *y)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn one_listed_axis_matches_none() {
+        let (x, y) = series(50);
+        let bytes = |cfg: ChartConfig| {
+            let (mut b, mut s) = (Builder::new(), LineScratch::default());
+            build_line(&cfg, &x, &y, None, &FixedWidth::default(), &mut s, &mut b).unwrap();
+            b.finish().to_owned()
+        };
+        assert_eq!(
+            bytes(with_axes(vec![YAxis::default()])),
+            bytes(ChartConfig::default())
+        );
+    }
+
+    #[test]
+    fn one_axis_with_min() {
+        let (x, y) = span(3.0, 9.0);
+        let (auto, _) = run(&ChartConfig::default(), &x, &y).unwrap();
+        let cfg = with_axes(vec![YAxis {
+            min: Some(0.0),
+            ..Default::default()
+        }]);
+        let (l, _) = run(&cfg, &x, &y).unwrap();
+        assert_eq!((l.y.d0, l.y.d1), (0.0, auto.y.d1));
+    }
+
+    #[test]
+    fn two_axes_share_rows() {
+        let ((ax, ay), (bx, by)) = (span(219.0, 237.0), span(1.0, 7.0));
+        let cfg = with_axes(vec![at(Side::Left), at(Side::Right)]);
+        let (l, d) = run_many(&cfg, &[on(0, &ax, &ay), on(1, &bx, &by)]).unwrap();
+        assert_eq!((l.axes[0].y.d0, l.axes[0].y.d1), (215.0, 240.0));
+        assert_eq!((l.axes[1].y.d0, l.axes[1].y.d1), (0.0, 10.0));
+        assert_eq!(l.y_ticks, l.axes[0].ticks);
+        let left = labels_with(&d, HAlign::Right, VAlign::Middle);
+        let right = labels_with(&d, HAlign::Left, VAlign::Middle);
+        assert_eq!(left.len(), 6);
+        let rows = |v: &[(f32, f32, String)]| v.iter().map(|l| l.1).collect::<Vec<_>>();
+        assert_eq!(rows(&left), rows(&right));
+        assert!(right.iter().all(|r| r.0 > l.plot.x + l.plot.w), "{right:?}");
+        let across = count(&d, |o| {
+            matches!(o, Op::Line { y0, y1, rgba, .. }
+                if y0 == y1 && *rgba == ChartConfig::default().grid_rgba)
+        });
+        assert_eq!(across, 5);
+    }
+
+    #[test]
+    fn series_use_their_axis() {
+        let ((ax, ay), (bx, by)) = (span(219.0, 237.0), span(7.0, 7.0));
+        let fixed = YAxis {
+            side: Side::Right,
+            min: Some(0.0),
+            max: Some(10.0),
+            ..Default::default()
+        };
+        let cfg = with_axes(vec![at(Side::Left), fixed]);
+        let (l, d) = run_many(&cfg, &[on(0, &ax, &ay), on(1, &bx, &by)]).unwrap();
+        let want = l.plot.y + 0.3 * l.plot.h;
+        let points = d
+            .ops
+            .iter()
+            .find_map(|o| match o {
+                Op::Polyline { points, rgba, .. } if *rgba == PALETTE[1] => Some(points),
+                _ => None,
+            })
+            .expect("second series");
+        for py in points.iter().skip(1).step_by(2) {
+            assert!((py - want).abs() <= 1.0, "{py} wanted {want}");
+        }
+    }
+
+    #[test]
+    fn axes_stack_outward() {
+        let (x, y) = span(1.0, 7.0);
+        let run = |axes| run_many(&with_axes(axes), &[on(0, &x, &y)]).unwrap().0;
+        let one = run(vec![at(Side::Left)]);
+        let two = run(vec![at(Side::Left), at(Side::Left)]);
+        assert!((two.axes[0].line_x - two.plot.x).abs() < 1.0);
+        assert!(two.axes[1].line_x < two.axes[0].line_x);
+        assert!(two.plot.w < one.plot.w);
+    }
+
+    #[test]
+    fn single_right_axis() {
+        let (x, y) = span(1.0, 7.0);
+        let (l, d) = run(&with_axes(vec![at(Side::Right)]), &x, &y).unwrap();
+        let axis = ChartConfig::default().axis_rgba;
+        let at_left = count_where(&d, |o| {
+            matches!(o, Op::Line { x0, x1, rgba, .. }
+                if x0 == x1 && *rgba == axis && (x0 - l.plot.x).abs() <= 1.0)
+        });
+        assert_eq!(at_left, 0);
+        assert!(labels_with(&d, HAlign::Right, VAlign::Middle).is_empty());
+        assert!(!labels_with(&d, HAlign::Left, VAlign::Middle).is_empty());
+    }
+
+    fn count_where(d: &Decoded, f: impl Fn(&Op) -> bool) -> usize {
+        d.ops.iter().filter(|o| f(o)).count()
+    }
+
+    #[test]
+    fn axis_without_data_shows_0_to_1() {
+        let ((ax, ay), (hx, hy)) = (span(219.0, 237.0), span(1000.0, 1000.0));
+        let (nx, ny) = (vec![0.0, 1.0], vec![f32::NAN; 2]);
+        let cfg = with_axes(vec![at(Side::Left), at(Side::Right)]);
+        let hidden = Series {
+            visible: false,
+            ..on(1, &hx, &hy)
+        };
+        let all = [on(0, &ax, &ay), on(1, &[], &[]), hidden, on(1, &nx, &ny)];
+        let (l, d) = run_many(&cfg, &all).unwrap();
+        assert_eq!((l.axes[1].y.d0, l.axes[1].y.d1), (0.0, 1.0));
+        let right: Vec<String> = labels_with(&d, HAlign::Left, VAlign::Middle)
+            .into_iter()
+            .map(|l| l.2)
+            .collect();
+        assert!(
+            right.contains(&"0.0".into()) && right.contains(&"1.0".into()),
+            "{right:?}"
+        );
+    }
+
+    fn unit(side: Side, unit: &str) -> YAxis {
+        YAxis {
+            side,
+            unit: unit.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn unit_row_moves_the_plot() {
+        let (x, y) = span(1.0, 7.0);
+        let (plain_plot, _) =
+            run(&with_axes(vec![at(Side::Left), at(Side::Right)]), &x, &y).unwrap();
+        assert_eq!(plain_plot.plot.y, 8.0);
+        for axes in [
+            vec![unit(Side::Left, "V"), at(Side::Right)],
+            vec![unit(Side::Left, "V")],
+        ] {
+            let (l, d) = run(&with_axes(axes), &x, &y).unwrap();
+            assert!((l.plot.y - 32.4).abs() < 1e-3, "{}", l.plot.y);
+            let v = coloured(&d).into_iter().find(|t| t.0 == "V").expect("unit");
+            assert_eq!(v.2, 8.0);
+        }
+    }
+
+    #[test]
+    fn unit_colour() {
+        let (x, y) = span(1.0, 7.0);
+        let axes = vec![
+            unit(Side::Left, "V"),
+            unit(Side::Right, "A"),
+            unit(Side::Left, "W"),
+        ];
+        let hidden = Series {
+            visible: false,
+            ..on(1, &x, &y)
+        };
+        let all = [hidden, on(1, &x, &y), on(0, &x, &y)];
+        let text = ChartConfig::default().text_rgba;
+        for color_units in [true, false] {
+            let cfg = ChartConfig {
+                color_units,
+                ..with_axes(axes.clone())
+            };
+            let (_, d) = run_many(&cfg, &all).unwrap();
+            let t = coloured(&d);
+            let of = |s: &str| t.iter().find(|t| t.0 == s).expect("unit").1;
+            let want = |c| if color_units { c } else { text };
+            assert_eq!(of("V"), want(PALETTE[2]));
+            assert_eq!(of("A"), want(PALETTE[1]));
+            assert_eq!(of("W"), text);
+            let numbers = t
+                .iter()
+                .filter(|t| !["V", "A", "W"].contains(&t.0.as_str()));
+            assert!(numbers.into_iter().all(|t| t.1 == text));
+        }
+    }
+
+    #[test]
+    fn equal_parts_labels() {
+        let (x, y) = span(1.0, 7.0);
+        let fixed = YAxis {
+            side: Side::Right,
+            min: Some(0.0),
+            max: Some(12.0),
+            ..Default::default()
+        };
+        let (_, d) = run(&with_axes(vec![at(Side::Left), fixed]), &x, &y).unwrap();
+        let t = texts(&d);
+        assert!(
+            t.contains(&"2.4".into()) && t.contains(&"12.0".into()),
+            "{t:?}"
+        );
+    }
+
+    #[test]
+    fn axis_errors() {
+        use ConfigError::*;
+        let (x, y) = span(1.0, 7.0);
+        let err = |axes: Vec<YAxis>, i: u8| run_many(&with_axes(axes), &[on(i, &x, &y)]).map(drop);
+        let many = |n| vec![YAxis::default(); n];
+        assert_eq!(err(many(MAX_Y_AXES), 0), Ok(()));
+        assert_eq!(err(many(MAX_Y_AXES + 1), 0), Err(TooManyAxes));
+        let long = "u".repeat(MAX_UNIT_BYTES + 1);
+        assert_eq!(err(vec![unit(Side::Left, &long[1..])], 0), Ok(()));
+        assert_eq!(err(vec![unit(Side::Left, &long)], 0), Err(UnitTooLong));
+        for (min, max) in [
+            (Some(2.0), Some(1.0)),
+            (Some(f32::NAN), None),
+            (None, Some(f32::INFINITY)),
+        ] {
+            let bad = YAxis {
+                min,
+                max,
+                ..Default::default()
+            };
+            assert_eq!(err(vec![bad], 0), Err(InvalidDomain), "{min:?} {max:?}");
+        }
+        assert_eq!(err(Vec::new(), 1), Err(InvalidAxisIndex));
+        assert_eq!(err(many(2), 1), Ok(()));
+        assert_eq!(err(many(2), 2), Err(InvalidAxisIndex));
+    }
+
+    #[test]
+    fn no_room_with_four_axes() {
+        let cfg = ChartConfig {
+            width: 60.0,
+            ..with_axes(vec![
+                at(Side::Left),
+                at(Side::Right),
+                at(Side::Left),
+                at(Side::Right),
+            ])
+        };
+        let (_, d) = run_many(&cfg, &[]).unwrap();
+        assert_eq!(d.header.flags, FLAG_EMPTY_VIEWPORT);
+        assert!(d.ops.is_empty());
+    }
+
+    /// The width says whether a chart without a plot is too narrow or only too short.
+    #[test]
+    fn a_short_chart_still_reports_its_plot_width() {
+        let cfg = ChartConfig {
+            width: 800.0,
+            height: 30.0,
+            ..with_axes(vec![at(Side::Left), at(Side::Right)])
+        };
+        let (l, d) = run_many(&cfg, &[]).unwrap();
+        assert_eq!(d.header.flags, FLAG_EMPTY_VIEWPORT);
+        assert!(l.plot.w > 600.0, "{}", l.plot.w);
+        let narrow = ChartConfig { width: 40.0, ..cfg };
+        assert_eq!(run_many(&narrow, &[]).unwrap().0.plot.w, 0.0);
+    }
+
+    fn odd_axis() -> impl Strategy<Value = YAxis> {
+        (
+            any::<bool>(),
+            prop::option::of(odd_f32()),
+            prop::option::of(odd_f32()),
+            0usize..40,
+        )
+            .prop_map(|(right, min, max, len)| YAxis {
+                side: if right { Side::Right } else { Side::Left },
+                min,
+                max,
+                unit: "u".repeat(len),
+            })
+    }
+
+    proptest! {
+        #[test]
+        fn build_lines_with_axes_is_total(
+            width in prop_oneof![Just(640.0f32), 0.0f32..400.0, odd_f32()],
+            height in prop_oneof![Just(360.0f32), 0.0f32..200.0],
+            y_ticks in 0usize..70,
+            color_units in any::<bool>(),
+            y_axes in prop::collection::vec(odd_axis(), 0..6),
+            ys in prop::collection::vec(any::<f32>(), 0..200),
+            picks in prop::collection::vec(0u8..6, 0..4),
+        ) {
+            let x: Vec<f64> = (0..ys.len()).map(|i| i as f64).collect();
+            let all: Vec<_> = picks.iter().map(|&i| on(i, &x, &ys)).collect();
+            let cfg = ChartConfig {
+                width, height, y_ticks, color_units, y_axes,
+                ..Default::default()
+            };
+            let (mut b, mut s) = (Builder::new(), LineScratch::default());
+            if build_lines(&cfg, &all, &FixedWidth::default(), &mut s, &mut b).is_ok() {
+                prop_assert!(decode(b.finish().bytes).is_ok());
+            }
+        }
     }
 
     fn odd_f32() -> impl Strategy<Value = f32> {

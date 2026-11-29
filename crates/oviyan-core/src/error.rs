@@ -28,6 +28,12 @@ pub enum ConfigError {
     BarSeriesUnsupported = 16,
     /// `max_points` above `MAX_TOTAL_POINTS`.
     InvalidPointBudget = 17,
+    /// More y axes than `MAX_Y_AXES`.
+    TooManyAxes = 18,
+    /// A series names a y axis the chart does not have.
+    InvalidAxisIndex = 19,
+    /// A y axis unit longer than `MAX_UNIT_BYTES`.
+    UnitTooLong = 20,
 }
 
 impl ConfigError {
@@ -55,6 +61,9 @@ impl ConfigError {
             15 => NameTooLong,
             16 => BarSeriesUnsupported,
             17 => InvalidPointBudget,
+            18 => TooManyAxes,
+            19 => InvalidAxisIndex,
+            20 => UnitTooLong,
             _ => return None,
         })
     }
@@ -66,7 +75,7 @@ mod tests {
 
     #[test]
     fn config_error_codes_are_stable() {
-        const LAST_CODE: u32 = 17;
+        const LAST_CODE: u32 = 20;
         assert_eq!(ConfigError::InvalidDpr.code(), 1);
         assert_eq!(ConfigError::InvalidFontSize.code(), 11);
         assert_eq!(ConfigError::OptionsTruncated.code(), 12);
@@ -75,6 +84,9 @@ mod tests {
         assert_eq!(ConfigError::NameTooLong.code(), 15);
         assert_eq!(ConfigError::BarSeriesUnsupported.code(), 16);
         assert_eq!(ConfigError::InvalidPointBudget.code(), 17);
+        assert_eq!(ConfigError::TooManyAxes.code(), 18);
+        assert_eq!(ConfigError::InvalidAxisIndex.code(), 19);
+        assert_eq!(ConfigError::UnitTooLong.code(), 20);
         for c in 1..=LAST_CODE {
             assert_eq!(ConfigError::from_code(c).map(ConfigError::code), Some(c));
         }

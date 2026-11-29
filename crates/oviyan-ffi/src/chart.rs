@@ -42,6 +42,7 @@ fn line_series<'a>(series: &'a [Series], meta: &'a [SeriesMeta]) -> Vec<LineSeri
             } else {
                 SeriesKind::Line
             },
+            axis: 0,
         })
         .collect()
 }

@@ -1,0 +1,51 @@
+version 0
+size 480.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=47 floats=317 ints=182 text=74
+Line x0=56.00 y0=124.50 x1=402.00 y1=124.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=56.00 y0=95.50 x1=402.00 y1=95.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=56.00 y0=66.50 x1=402.00 y1=66.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=56.00 y0=37.50 x1=402.00 y1=37.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=56.00 y0=8.50 x1=402.00 y1=8.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=147.50 y0=8.00 x1=147.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=238.50 y0=8.00 x1=238.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=329.50 y0=8.00 x1=329.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=56.50 y0=8.00 x1=56.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=402.50 y0=8.00 x1=402.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=26.50 y0=8.00 x1=26.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=438.50 y0=8.00 x1=438.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=56.00 y0=153.50 x1=402.00 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=52.00 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "210"
+Text x=52.00 y=124.48 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "220"
+Text x=52.00 y=95.36 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "230"
+Text x=52.00 y=66.24 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "240"
+Text x=52.00 y=37.12 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "250"
+Text x=52.00 y=8.00 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "260"
+Text x=406.00 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0.0"
+Text x=406.00 y=124.48 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "2.5"
+Text x=406.00 y=95.36 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "5.0"
+Text x=406.00 y=66.24 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "7.5"
+Text x=406.00 y=37.12 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "10.0"
+Text x=406.00 y=8.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "12.5"
+Text x=22.40 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "20"
+Text x=22.40 y=124.48 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "30"
+Text x=22.40 y=95.36 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "40"
+Text x=22.40 y=66.24 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "50"
+Text x=22.40 y=37.12 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "60"
+Text x=22.40 y=8.00 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "70"
+Text x=442.80 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0"
+Text x=442.80 y=124.48 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "250"
+Text x=442.80 y=95.36 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "500"
+Text x=442.80 y=66.24 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "750"
+Text x=442.80 y=37.12 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "1000"
+Text x=442.80 y=8.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "1250"
+Text x=56.00 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "0"
+Text x=147.05 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "5"
+Text x=238.11 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "10"
+Text x=329.16 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "15"
+ClipRect x=56.00 y=8.00 w=346.00 h=145.60
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=20 pts=(56.00,124.48) (74.21,83.71) (92.42,107.01) (110.63,66.24) (128.84,89.54) (147.05,112.83) (165.26,72.06) (183.47,95.36) (201.68,118.66) (219.89,77.89) (238.11,101.18) (256.32,124.48) (274.53,83.71) (292.74,107.01) (310.95,66.24) (329.16,89.54) (347.37,112.83) (365.58,72.06) (383.79,95.36) (402.00,118.66)
+Polyline w=1.50 rgba=#D9621EFF dash=0 caps=butt n=20 pts=(56.00,141.95) (74.21,60.42) (92.42,107.01) (110.63,25.47) (128.84,72.06) (147.05,118.66) (165.26,37.12) (183.47,83.71) (201.68,130.30) (219.89,48.77) (238.11,95.36) (256.32,141.95) (274.53,60.42) (292.74,107.01) (310.95,25.47) (329.16,72.06) (347.37,118.66) (365.58,37.12) (383.79,83.71) (402.00,130.30)
+Polyline w=1.50 rgba=#0A9E86FF dash=0 caps=butt n=20 pts=(56.00,124.48) (74.21,63.33) (92.42,98.27) (110.63,37.12) (128.84,72.06) (147.05,107.01) (165.26,45.86) (183.47,80.80) (201.68,115.74) (219.89,54.59) (238.11,89.54) (256.32,124.48) (274.53,63.33) (292.74,98.27) (310.95,37.12) (329.16,72.06) (347.37,107.01) (365.58,45.86) (383.79,80.80) (402.00,115.74)
+Polyline w=1.50 rgba=#8C6D00FF dash=0 caps=butt n=20 pts=(56.00,130.30) (74.21,56.92) (92.42,98.85) (110.63,25.47) (128.84,67.40) (147.05,109.34) (165.26,35.96) (183.47,77.89) (201.68,119.82) (219.89,46.44) (238.11,88.37) (256.32,130.30) (274.53,56.92) (292.74,98.85) (310.95,25.47) (329.16,67.40) (347.37,109.34) (365.58,35.96) (383.79,77.89) (402.00,119.82)
+Restore

@@ -1,5 +1,6 @@
 //! Chart layout: turns a config and data into display-list ops through `dl::Builder`.
 
+pub(crate) mod axes;
 pub mod bar;
 pub mod labels;
 pub mod line;
@@ -38,6 +39,26 @@ pub enum SeriesKind {
     Bar,
 }
 
+/// The side of the plot a y axis stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Side {
+    #[default]
+    Left,
+    Right,
+}
+
+/// One y axis of a line chart.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct YAxis {
+    pub side: Side,
+    /// A fixed lower end; otherwise taken from the data.
+    pub min: Option<f32>,
+    /// A fixed upper end; otherwise taken from the data.
+    pub max: Option<f32>,
+    /// Written above the axis, at most `MAX_UNIT_BYTES`; empty for none.
+    pub unit: String,
+}
+
 /// One series of a chart, borrowed from the caller.
 #[derive(Clone, Copy)]
 pub struct Series<'a> {
@@ -52,6 +73,8 @@ pub struct Series<'a> {
     /// A hidden series is not drawn and does not affect the axes.
     pub visible: bool,
     pub kind: SeriesKind,
+    /// Index into `ChartConfig::y_axes`; 0 when no axes are listed.
+    pub axis: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +94,11 @@ pub struct ChartConfig {
     pub y_domain: Option<(f32, f32)>,
     /// Points allowed over all series together, at most `MAX_TOTAL_POINTS`.
     pub max_points: usize,
+    /// The y axes of a line chart, at most `MAX_Y_AXES`. Empty means one left axis taking
+    /// `y_domain`; a non-empty list ignores `y_domain`. Bar charts ignore it.
+    pub y_axes: Vec<YAxis>,
+    /// Writes each unit in the colour of the first visible series on its axis.
+    pub color_units: bool,
 }
 
 impl Default for ChartConfig {
@@ -90,6 +118,8 @@ impl Default for ChartConfig {
             x_domain: None,
             y_domain: None,
             max_points: DEFAULT_TOTAL_POINTS,
+            y_axes: Vec::new(),
+            color_units: false,
         }
     }
 }
@@ -150,16 +180,20 @@ pub(crate) fn tick_step(ticks: &[f64], d0: f64, d1: f64) -> f64 {
     }
 }
 
-/// Plot box `(left, top, width, height)` for a viewport whose widest y label is `widest` px.
-/// The width is whole pixels so the plot, its clip and the downsampler's columns share one span.
-/// `None` when no plot fits.
-pub(crate) fn plot_box(cfg: &ChartConfig, widest: f64) -> Option<(f64, f64, f64, f64)> {
+/// Plot box `(left, top, width, height)` inside the given left, right and top margins; the
+/// bottom margin holds the x labels. The width is whole pixels so the plot, its clip and the
+/// downsampler's columns share one span. `None` when no plot fits.
+pub(crate) fn plot_box(
+    cfg: &ChartConfig,
+    left: f64,
+    right: f64,
+    top: f64,
+) -> Option<(f64, f64, f64, f64)> {
     let (pad, gap) = (f64::from(PAD), f64::from(LABEL_GAP));
-    let left = widest + pad + gap;
     let bottom = f64::from(cfg.font_size) * 1.2 + pad + gap;
-    let w = (f64::from(cfg.width) - left - pad).floor();
-    let h = f64::from(cfg.height) - pad - bottom;
-    (w > 0.0 && h > 0.0).then_some((left, pad, w, h))
+    let w = (f64::from(cfg.width) - left - right).floor();
+    let h = f64::from(cfg.height) - top - bottom;
+    (w > 0.0 && h > 0.0).then_some((left, top, w, h))
 }
 
 /// Placement of y tick labels at pixel rows `rows` (any order): each centre is pulled inside the

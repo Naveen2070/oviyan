@@ -76,12 +76,32 @@ fn nice_step(raw: f64) -> f64 {
 
 /// Label text for a tick: fixed decimals derived from the step (never an exponent), no `-0`.
 pub fn format_tick(value: f64, step: f64) -> String {
-    let decimals = (-decade_exponent(step)).max(0) as usize;
+    format_fixed(value, (-decade_exponent(step)).max(0) as usize)
+}
+
+/// `value` with `decimals` decimals (never an exponent), no `-0`.
+pub fn format_fixed(value: f64, decimals: usize) -> String {
     let s = format!("{value:.decimals$}");
     match s.strip_prefix('-') {
         Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
         _ => s,
     }
+}
+
+/// Decimals that show both `start` and `step` exactly: the step's decade, up to 3 more, and the
+/// upper bound when none is exact. A value counts as exact within 1e-6 of the step, or within
+/// the rounding an f32 domain end carries.
+pub fn tick_decimals(start: f64, step: f64) -> usize {
+    let base = (-decade_exponent(step)).max(0);
+    let top = base.saturating_add(3);
+    let exact = |v: f64, d: i32| {
+        let scale = math::pow10(d);
+        let slack = (step.abs() * 1e-6).max(v.abs() * f64::from(f32::EPSILON));
+        ((v * scale).round() / scale - v).abs() <= slack
+    };
+    (base..top)
+        .find(|&d| exact(start, d) && exact(step, d))
+        .unwrap_or(top) as usize
 }
 
 /// Fixed time steps in ms, from 1 s to ~1 year. Ticks are in UTC.
@@ -188,6 +208,17 @@ mod tests {
     #[test]
     fn time_ticks_huge_span_is_empty() {
         assert!(time_ticks(0.0, 1e18, 5).is_empty());
+    }
+
+    #[test]
+    fn decimals_show_step_and_start() {
+        assert_eq!(tick_decimals(0.0, 2.5), 1);
+        assert_eq!(tick_decimals(0.0, 2.4), 1);
+        assert_eq!(tick_decimals(0.5, 1.0), 1);
+        assert_eq!(tick_decimals(0.0, 50.0), 0);
+        assert_eq!(tick_decimals(0.0, 1.0 / 3.0), 4);
+        assert_eq!(format_fixed(-0.04, 1), "0.0");
+        assert_eq!(format_fixed(2.5, 1), "2.5");
     }
 
     #[test]

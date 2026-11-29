@@ -3,7 +3,7 @@
 use super::labels;
 use super::{
     inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect,
-    GRID_STROKE, LABEL_GAP,
+    GRID_STROKE, LABEL_GAP, PAD,
 };
 use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS};
 use crate::dl::Builder;
@@ -105,10 +105,11 @@ pub fn build_bar(
         })
         .collect();
     let widest = y_labels.iter().map(|l| l.1).fold(0.0, f64::max);
-    let Some((l, t, plot_w, plot_h)) = plot_box(cfg, widest) else {
+    let (pad, gap) = (f64::from(PAD), f64::from(LABEL_GAP));
+    let Some((l, t, plot_w, plot_h)) = plot_box(cfg, widest + pad + gap, pad, pad) else {
         return empty_layout(b);
     };
-    let (r, bt, gap) = (l + plot_w, t + plot_h, f64::from(LABEL_GAP));
+    let (r, bt) = (l + plot_w, t + plot_h);
     let ys = Linear {
         d0: y0,
         d1: y1,

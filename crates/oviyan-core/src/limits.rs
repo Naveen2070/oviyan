@@ -14,6 +14,10 @@ pub const MAX_DPR: f32 = 16.0;
 pub const MAX_SECTION_LEN: usize = 1 << 22;
 /// Series in one chart.
 pub const MAX_SERIES: usize = 32;
+/// Y axes in one line chart.
+pub const MAX_Y_AXES: usize = 4;
+/// A y axis unit, in UTF-8 bytes.
+pub const MAX_UNIT_BYTES: usize = 32;
 /// A series name, in UTF-8 bytes.
 pub const MAX_NAME_BYTES: usize = 256;
 /// Points summed over a chart's series unless the host sets its own budget.

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChartOptions } from "../src/options.ts";
-import { fakeDom, type Call, type FakeContainer } from "./doubles.ts";
+import { canvasOf, descendants, fakeDom, type Call, type FakeContainer, type FakeElement } from "./doubles.ts";
 
 const wasm = () => readFileSync(new URL("../src/wasm/oviyan_ffi_bg.wasm", import.meta.url));
 
@@ -25,7 +25,7 @@ const line = (extra: Partial<ChartOptions> = {}): ChartOptions => ({
   series: [{ type: "line", x: [0, 1, 2], y: [1, 3, 2] }],
   ...extra,
 });
-const calls = (box: FakeContainer) => box.children[0].calls;
+const calls = (box: FakeContainer) => canvasOf(box).calls;
 const named = (list: Call[], name: string) => list.filter((c) => c[0] === name);
 const draws = (box: FakeContainer) => named(calls(box), "clearRect").length;
 const texts = (box: FakeContainer) => named(calls(box), "fillText").map((c) => c[1]);
@@ -38,7 +38,7 @@ describe("drawing", () => {
     createChart(box, line({ onError }));
     dom.tick();
     expect(box.children).toHaveLength(1);
-    expect(box.children[0].attributes).toEqual({ role: "img", "aria-label": "line chart" });
+    expect(canvasOf(box).attributes).toEqual({ role: "img", "aria-label": "line chart" });
     expect(named(calls(box), "stroke").length).toBeGreaterThan(0);
     expect(texts(box).length).toBeGreaterThan(0);
     expect(onError).not.toHaveBeenCalled();
@@ -50,7 +50,7 @@ describe("drawing", () => {
     createChart(box, { series: [{ type: "bar", y: [1, 2, 3] }], xAxis: { categories: ["a", "é", "ஒ"] }, onError });
     dom.tick();
     expect(texts(box)).toEqual(expect.arrayContaining(["a", "é", "ஒ"]));
-    expect(box.children[0].attributes["aria-label"]).toBe("bar chart");
+    expect(canvasOf(box).attributes["aria-label"]).toBe("bar chart");
     expect(onError).not.toHaveBeenCalled();
   });
 
@@ -74,7 +74,7 @@ describe("drawing", () => {
     expect(dom.pendingFrames()).toBe(1);
     dom.tick();
     expect(draws(box)).toBe(2);
-    expect(box.children[0].width).toBe(220);
+    expect(canvasOf(box).width).toBe(220);
   });
 
   it("changes a line chart into a bar chart", async () => {
@@ -95,7 +95,7 @@ describe("drawing", () => {
     dom.tick();
     dom.ratioChanged(1.25);
     dom.tick();
-    const canvas = box.children[0];
+    const canvas = canvasOf(box);
     expect([canvas.width, canvas.height]).toEqual([126, 63]);
     expect(canvas.style).toMatchObject({ width: "100.8px", height: "50.4px" });
     expect(draws(box)).toBe(2);
@@ -106,7 +106,7 @@ describe("drawing", () => {
     const box = dom.container();
     createChart(box, line());
     dom.tick();
-    const measured = vi.spyOn(box.children[0].context, "measureText" as never);
+    const measured = vi.spyOn(canvasOf(box).context, "measureText" as never);
     dom.fontsLoaded();
     dom.tick();
     expect(draws(box)).toBe(2);
@@ -125,7 +125,7 @@ describe("drawing", () => {
     const box = dom.container(320, 180);
     createChart(box, line());
     dom.tick();
-    expect([box.children[0].width, box.children[0].height]).toEqual([304, 168]);
+    expect([canvasOf(box).width, canvasOf(box).height]).toEqual([304, 168]);
   });
 
   // e.g. a title inside an auto-height box: its height is title + canvas
@@ -133,14 +133,14 @@ describe("drawing", () => {
     const { dom, createChart } = await setup();
     const box = dom.container(320, 30);
     Object.defineProperty(box, "clientHeight", {
-      get: () => 30 + (parseFloat(box.children[0]?.style.height) || 0),
+      get: () => 30 + (parseFloat(canvasOf(box).style.height) || 0),
     });
     createChart(box, line());
     for (let i = 0; i < 5; i++) {
       dom.tick();
       dom.resize(box, 320, 0);
     }
-    expect(box.children[0].height).toBe(30);
+    expect(canvasOf(box).height).toBe(30);
   });
 
   it("fills the container again when an explicit size is removed", async () => {
@@ -150,10 +150,10 @@ describe("drawing", () => {
     dom.tick();
     chart.update({ width: 200, height: 100 });
     dom.tick();
-    expect([box.children[0].width, box.children[0].height]).toEqual([200, 100]);
+    expect([canvasOf(box).width, canvasOf(box).height]).toEqual([200, 100]);
     chart.update({ width: undefined, height: undefined });
     dom.tick();
-    expect([box.children[0].width, box.children[0].height]).toEqual([400, 200]);
+    expect([canvasOf(box).width, canvasOf(box).height]).toEqual([400, 200]);
   });
 
   // User Timing entries are never evicted, so a live chart must not add them
@@ -225,7 +225,7 @@ describe("several series", () => {
     createChart(box, { series: [ys([1, 2, 3]), ys([3, 2, 1])], onError });
     dom.tick();
     expect(strokeStyles(box)).toEqual(expect.arrayContaining(["#2c5282ff", "#d9621eff"]));
-    expect(box.children[0].attributes["aria-label"]).toBe("line chart, 2 series");
+    expect(canvasOf(box).attributes["aria-label"]).toBe("line chart, 2 series");
     expect(onError).not.toHaveBeenCalled();
   });
 
@@ -280,7 +280,7 @@ describe("several series", () => {
     chart.update({ series: Array.from({ length: 33 }, () => ys([1, 2])) });
     dom.tick();
     expect(onError.mock.calls.map((c) => c[0])).toEqual([14]);
-    expect(box.children[0].attributes["aria-label"]).toBe("line chart, 2 series");
+    expect(canvasOf(box).attributes["aria-label"]).toBe("line chart, 2 series");
   });
 
   const y = [1, 2];
@@ -409,7 +409,7 @@ describe("errors", () => {
     expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("color"));
     chart.update({ width: 200 });
     dom.tick();
-    expect(box.children[0].width).toBe(200);
+    expect(canvasOf(box).width).toBe(200);
     expect(strokeStyles(box).at(-1)).toBe("#112233ff");
   });
 
@@ -484,7 +484,7 @@ describe("lifecycle", () => {
     const loading = bridge.initOviyan({ wasmUrl: wasm() as unknown as URL });
     const box = dom.container();
     const chart = createChart(box, line());
-    const canvas = box.children[0];
+    const canvas = canvasOf(box);
     chart.destroy();
     await loading;
     await chart.ready;
@@ -541,7 +541,7 @@ describe("lifecycle", () => {
     });
     const box = dom.container();
     const chart = createChart(box, line({ onError: () => chart.destroy() }));
-    const canvas = box.children[0];
+    const canvas = canvasOf(box);
     dom.tick();
     expect(box.children).toHaveLength(0);
     expect(canvas.calls.filter((c) => c[0] === "clearRect")).toHaveLength(0);
@@ -618,5 +618,290 @@ describe("lifecycle", () => {
   it("can be imported without a window or a document", async () => {
     vi.resetModules();
     await expect(import("../src/index.ts")).resolves.toHaveProperty("createChart");
+  });
+});
+
+describe("legend", () => {
+  const lines = (n: number, extra: Partial<ChartOptions> = {}): ChartOptions => ({
+    series: Array.from({ length: n }, () => ({ type: "line" as const, y: [1, 2] })),
+    ...extra,
+  });
+  const canvases = (box: FakeElement) => descendants(box).filter((e) => e.tag === "canvas");
+  const buttons = (box: FakeElement) => descendants(box).filter((e) => e.tag === "button");
+  const legendOf = (box: FakeElement) => descendants(box).find((e) => e.attributes["aria-label"] === "legend")!;
+  const scrollBox = (box: FakeElement) => legendOf(box).children.find((e) => e.tag === "div")!;
+  const legendCanvas = (box: FakeElement) => canvases(legendOf(box))[0];
+  const labels = (box: FakeElement) => buttons(box).map((b) => b.attributes["aria-label"]);
+  const off = (...arrows: FakeElement[]) => arrows.map((a) => a.attributes["aria-disabled"] === "true");
+
+  async function drawn(options: ChartOptions, width = 320, height = 180) {
+    const s = await setup();
+    const box = s.dom.container(width, height);
+    const chart = s.createChart(box, { onError: s.onError, ...options });
+    s.dom.tick();
+    return { ...s, box, chart };
+  }
+
+  it("shows a legend for two series", async () => {
+    const { box, onError } = await drawn(lines(2));
+    expect(box.children).toHaveLength(1);
+    const wrapper = box.children[0];
+    expect(wrapper.style).toMatchObject({ display: "flex", flexDirection: "column", width: "320px", height: "180px" });
+    expect(wrapper.children).toEqual([canvasOf(box), legendOf(box)]);
+    expect(canvases(box)).toHaveLength(2);
+    expect(canvasOf(box).height).toBe(180 - 22);
+    expect(legendOf(box).attributes.role).toBe("group");
+    expect(named(legendCanvas(box).calls, "fillText").map((c) => c[1])).toEqual(["Series 1", "Series 2"]);
+    expect(legendCanvas(box).attributes).toEqual({ role: "img", "aria-label": "Series 1, Series 2" });
+    expect([legendCanvas(box).width, legendCanvas(box).height]).toEqual([320, 22]);
+    expect([scrollBox(box).style.width, scrollBox(box).style.height]).toEqual(["320px", "22px"]);
+    expect(buttons(box)).toHaveLength(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, ChartOptions]>([
+    ["one series", lines(1)],
+    ["legend false", lines(2, { legend: false })],
+  ])("shows no legend for %s", async (_name, options) => {
+    const { box } = await drawn(options);
+    expect(box.children).toEqual([canvasOf(box)]);
+    expect(canvasOf(box).height).toBe(180);
+  });
+
+  it("shows a legend for one series when asked, naming units when there are several axes", async () => {
+    const { box } = await drawn(lines(1, { legend: true, yAxis: [{ unit: "V" }, {}] }));
+    expect(canvases(box)).toHaveLength(2);
+    expect(legendCanvas(box).attributes["aria-label"]).toBe("Series 1 (V)");
+  });
+
+  it.each(["left", "right"] as const)("places a %s legend", async (position) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { box } = await drawn(lines(2, { legend: { position } }));
+    const wrapper = box.children[0];
+    expect(wrapper.style.flexDirection).toBe("row");
+    const order = position === "left" ? [legendOf(box), canvasOf(box)] : [canvasOf(box), legendOf(box)];
+    expect(wrapper.children).toEqual(order);
+    expect([canvasOf(box).width, canvasOf(box).height]).toEqual([320 - 128, 180]);
+    expect(legendOf(box).style).toMatchObject({ width: "128px", height: "180px", flexDirection: "column" });
+  });
+
+  it("scrolls with arrows that disable at the ends", async () => {
+    const { box } = await drawn(lines(32));
+    expect(labels(box)).toEqual(["Scroll legend up", "Scroll legend down"]);
+    const [up, down] = buttons(box);
+    const view = scrollBox(box);
+    expect(legendOf(box).children).toEqual([up, view, down]);
+    expect([up.type, up.textContent, down.textContent]).toEqual(["button", "▲", "▼"]);
+    expect(view.style).toMatchObject({ overflow: "auto", scrollbarWidth: "none", height: "44px" });
+    expect(view.tabIndex).toBe(0);
+    expect([...off(up, down), up.style.opacity, down.style.opacity]).toEqual([true, false, "0.3", "1"]);
+    down.fire("click");
+    expect(view.scrollTop).toBe(44);
+    expect(off(up)).toEqual([false]);
+    up.fire("click");
+    expect(view.scrollTop).toBe(0);
+    view.scrollTop = 10_000;
+    view.fire("scroll");
+    expect(off(up, down)).toEqual([false, true]);
+    // a button with the `disabled` attribute loses keyboard focus
+    expect([up.disabled, down.disabled]).toEqual([false, false]);
+  });
+
+  it("turns the mouse wheel into sideways scrolling on a line", async () => {
+    const { box } = await drawn(lines(32, { legend: { layout: "line" } }));
+    const view = scrollBox(box);
+    const wheel = (deltaY: number, extra: object = {}) => {
+      const preventDefault = vi.fn();
+      view.fire("wheel", { deltaX: 0, deltaY, deltaMode: 0, ...extra, preventDefault });
+      return preventDefault.mock.calls.length;
+    };
+    expect(wheel(50)).toBe(1);
+    expect(view.scrollLeft).toBe(50);
+    expect(wheel(2, { deltaMode: 1 })).toBe(1); // lines, as some browsers report them
+    expect(view.scrollLeft).toBe(82);
+    // left to the browser: its own sideways gestures and zooming
+    expect([wheel(5, { deltaX: 40 }), wheel(50, { shiftKey: true }), wheel(50, { ctrlKey: true })]).toEqual([0, 0, 0]);
+    expect(view.scrollLeft).toBe(82);
+    // at either end the page scrolls instead
+    view.scrollLeft = 0;
+    expect(wheel(-50)).toBe(0);
+    view.scrollLeft = 10_000;
+    expect(wheel(50)).toBe(0);
+    expect(view.scrollLeft).toBe(10_000);
+  });
+
+  it("leaves the wheel alone on a grid", async () => {
+    const { box } = await drawn(lines(32));
+    const preventDefault = vi.fn();
+    scrollBox(box).fire("wheel", { deltaX: 0, deltaY: 50, deltaMode: 0, preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(scrollBox(box).scrollLeft).toBe(0);
+  });
+
+  it("uses left and right arrows for a line", async () => {
+    const { box } = await drawn(lines(32, { legend: { layout: "line" } }));
+    expect(labels(box)).toEqual(["Scroll legend left", "Scroll legend right"]);
+    expect(legendOf(box).style.flexDirection).toBe("row");
+    buttons(box)[1].fire("click");
+    expect(scrollBox(box).scrollLeft).toBe(0.8 * (320 - 40));
+  });
+
+  it("keeps the scroll position over a data update and resets it for another legend", async () => {
+    const { box, chart, dom } = await drawn(lines(32));
+    const view = scrollBox(box);
+    const redraw = (options: Partial<ChartOptions>) => {
+      chart.update(options);
+      dom.tick();
+      expect(scrollBox(box)).toBe(view);
+    };
+    view.scrollTop = 30;
+    redraw({ series: lines(32).series });
+    expect(view.scrollTop).toBe(30);
+    redraw({ series: lines(31).series });
+    expect(view.scrollTop).toBe(0);
+    view.scrollTop = 30;
+    redraw({ legend: { layout: "line" } });
+    expect(view.scrollTop).toBe(0);
+    expect(labels(box)).toEqual(["Scroll legend left", "Scroll legend right"]);
+  });
+
+  // an element moved in a real page loses keyboard focus and its scroll position
+  it("moves nothing on a redraw", async () => {
+    const { box, chart, dom } = await drawn(lines(32, { legend: { position: "left" } }));
+    const moves = [box.children[0], legendOf(box)].flatMap((e) => [
+      vi.spyOn(e, "appendChild"),
+      vi.spyOn(e, "insertBefore"),
+    ]);
+    chart.update({ series: lines(32).series });
+    dom.tick();
+    moves.forEach((move) => expect(move).not.toHaveBeenCalled());
+  });
+
+  it("drops the arrows when everything fits again", async () => {
+    const { box, chart, dom } = await drawn(lines(32));
+    chart.update({ series: lines(2).series });
+    dom.tick();
+    expect(buttons(box)).toHaveLength(0);
+    expect(legendOf(box).children).toHaveLength(1);
+  });
+
+  it("restores the page when the legend is removed", async () => {
+    const { box, chart, dom } = await drawn(lines(32));
+    const parts = [scrollBox(box), ...buttons(box)];
+    const listening = () => parts.flatMap((e) => Object.values(e.listeners)).reduce((n, set) => n + set.size, 0);
+    expect(listening()).toBe(4);
+    chart.update({ legend: false });
+    dom.tick();
+    expect(box.children).toEqual([canvasOf(box)]);
+    expect(canvasOf(box).height).toBe(180);
+    expect(listening()).toBe(0);
+    chart.update({ legend: true });
+    dom.tick();
+    expect(canvases(box)).toHaveLength(2);
+    chart.destroy();
+    expect(box.children).toHaveLength(0);
+  });
+
+  it("disappears in a tiny chart and returns", async () => {
+    const { box, dom } = await drawn(lines(2));
+    dom.resize(box, 320, 30);
+    dom.tick();
+    expect(box.children).toEqual([canvasOf(box)]);
+    expect(canvasOf(box).height).toBe(30);
+    dom.resize(box, 320, 180);
+    dom.tick();
+    expect(box.children).toHaveLength(1);
+    expect(canvases(box)).toHaveLength(2);
+    expect(canvasOf(box).height).toBe(158);
+  });
+
+  it("scales the legend canvas by the pixel ratio", async () => {
+    const { box, dom } = await drawn(lines(2));
+    dom.ratioChanged(2);
+    dom.tick();
+    const canvas = legendCanvas(box);
+    expect([canvas.width, canvas.height, canvas.style.width, canvas.style.height]).toEqual([640, 44, "320px", "22px"]);
+  });
+
+  it("keeps a long line legend within the canvas limit", async () => {
+    const options = lines(32, { legend: { layout: "line" } });
+    options.series.forEach((s, i) => (s.name = `${"sensor ".repeat(8)}${i}`));
+    const { box, dom } = await drawn(options);
+    dom.ratioChanged(8); // 6780 px of items would need 54240
+    dom.tick();
+    const canvas = legendCanvas(box);
+    expect(canvas.width).toBe(32767);
+    expect(parseFloat(canvas.style.width)).toBeCloseTo(6780, 0);
+    expect(parseFloat(canvas.style.height)).toBeCloseTo(22, 0);
+    const scale = named(canvas.calls, "setTransform").at(-1)![1] as number;
+    expect(scale).toBeCloseTo(32767 / 6780, 3);
+  });
+
+  it("keeps a swipe at the legend's end from moving the page", async () => {
+    const column = await drawn(lines(32));
+    const style = scrollBox(column.box).style;
+    expect(style).toMatchObject({ overscrollBehaviorX: "auto", overscrollBehaviorY: "contain" });
+    column.chart.update({ series: lines(2).series });
+    column.dom.tick();
+    // nothing to scroll, so the page must still move
+    expect(style).toMatchObject({ overscrollBehaviorX: "auto", overscrollBehaviorY: "auto" });
+    const line = await drawn(lines(32, { legend: { layout: "line" } }));
+    expect(scrollBox(line.box).style).toMatchObject({ overscrollBehaviorX: "contain", overscrollBehaviorY: "auto" });
+  });
+
+  it("reads the items from the engine only when the data changes", async () => {
+    const s = await setup();
+    const { WasmChart } = await import("../src/wasm/oviyan_ffi.js");
+    const read = vi.spyOn(WasmChart.prototype, "legend_names");
+    const box = s.dom.container();
+    const chart = s.createChart(box, lines(2));
+    s.dom.tick();
+    s.dom.resize(box, 300, 180);
+    s.dom.tick();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(chart.getLegendItems()).toHaveLength(2);
+    chart.update({ series: [{ type: "line", name: "b", y: [1, 2] }] });
+    s.dom.tick();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(chart.getLegendItems().map((i) => i.name)).toEqual(["b"]);
+  });
+
+  it("returns the items of the drawn chart", async () => {
+    const s = await setup();
+    const box = s.dom.container();
+    const options = lines(2, { yAxis: [{ unit: "V" }, { unit: "A" }], legend: false });
+    options.series[1] = { ...options.series[1], name: "b", yAxis: 1 };
+    const chart = s.createChart(box, options);
+    expect(chart.getLegendItems()).toEqual([]);
+    s.dom.tick();
+    const want = [
+      { name: "Series 1", color: "#2c5282ff", unit: "V", axis: 0, visible: true },
+      { name: "b", color: "#d9621eff", unit: "A", axis: 1, visible: true },
+    ];
+    const items = chart.getLegendItems();
+    expect(items).toEqual(want);
+    items[0].name = "changed";
+    items.pop();
+    expect(chart.getLegendItems()).toEqual(want);
+    chart.update({ series: [{ type: "bar", y: [1] }], yAxis: undefined, legend: undefined, xAxis: { categories: ["a"] } });
+    s.dom.tick();
+    expect(chart.getLegendItems()).toEqual([]);
+    chart.update({ series: [{ type: "line", y: [1] }], xAxis: undefined });
+    s.dom.tick();
+    expect(chart.getLegendItems()).toHaveLength(1);
+    chart.destroy();
+    expect(chart.getLegendItems()).toEqual([]);
+  });
+
+  it("warns for a narrow plot beside a side legend", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await drawn(lines(2, { legend: { position: "right" } }), 150);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/\d+px wide with a right legend\./)]]);
+  });
+
+  it("names both causes of a narrow plot", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await drawn(lines(2, { legend: { position: "left" }, yAxis: [{}, {}] }), 150);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("with 2 y axes and a left legend"));
   });
 });

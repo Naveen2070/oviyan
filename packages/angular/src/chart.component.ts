@@ -12,7 +12,7 @@ import {
   output,
   PLATFORM_ID,
 } from "@angular/core";
-import type { Series, XAxis, YAxis } from "@oviyan/chart";
+import type { Legend, Series, XAxis, YAxis } from "@oviyan/chart";
 import { mountChart, type ComponentOptions, type Mounted } from "@oviyan/chart/internal";
 
 export interface ChartError {
@@ -24,7 +24,7 @@ export interface ChartError {
  * An Oviyan chart. It fills its element: give it `[width]` and `[height]`, or size it with CSS.
  * With no height from either, it is drawn 300px tall and warns on the console.
  * Keep `series`, `xAxis` and `yAxis` stable (a signal or a field): a new object copies the data
- * again.
+ * again. `legend` is compared by its values.
  */
 @Component({
   selector: "oviyan-chart",
@@ -43,6 +43,8 @@ export class OviyanChartComponent {
   readonly yAxis = input<YAxis[]>();
   /** Writes each y axis unit in its axis's first series colour. */
   readonly colorAxisUnits = input<boolean>();
+  /** Line charts only: shown for two or more series unless `false`. */
+  readonly legend = input<boolean | Legend>();
   readonly width = input<number>();
   readonly height = input<number>();
   readonly fontFamily = input<string>();
@@ -77,6 +79,7 @@ export class OviyanChartComponent {
       xAxis: this.xAxis(),
       yAxis: this.yAxis(),
       colorAxisUnits: this.colorAxisUnits(),
+      legend: this.legend(),
       width: this.width(),
       height: this.height(),
       fontFamily: this.fontFamily(),

@@ -5,16 +5,15 @@ use crate::options::{self, Options, SeriesMeta};
 use crate::series::{split_labels, Series};
 use oviyan_core::dl::Builder;
 use oviyan_core::layout::bar::{build_bar, Bars};
-use oviyan_core::layout::line::{
-    build_lines, build_lines_prevalidated, validate_lines, LineScratch,
-};
+use oviyan_core::layout::legend::{build_chart, build_chart_prevalidated, LegendBox, LegendItem};
+use oviyan_core::layout::line::{validate_lines, LineScratch};
 use oviyan_core::layout::{ChartConfig, Series as LineSeries, SeriesKind, PALETTE};
 use oviyan_core::text::{FixedWidth, TextMeasurer};
 use oviyan_core::ConfigError;
 use wasm_bindgen::prelude::*;
 
 /// Bumped when this JavaScript-facing surface changes; the web package compares it at init.
-const WASM_API_VERSION: u32 = 3;
+const WASM_API_VERSION: u32 = 4;
 const KIND_LINE: u32 = 0;
 const KIND_BAR: u32 = 1;
 
@@ -47,6 +46,15 @@ fn line_series<'a>(series: &'a [Series], meta: &'a [SeriesMeta]) -> Vec<LineSeri
         .collect()
 }
 
+/// What a successful build reports besides the chart's display list.
+#[derive(Default)]
+struct Built {
+    plot_width: f32,
+    legend: Option<LegendBox>,
+    /// One per series of a line chart, with or without a legend.
+    items: Vec<LegendItem>,
+}
+
 /// One chart. Setters may be called in any order; `build` reads what is set at that moment.
 #[wasm_bindgen]
 pub struct WasmChart {
@@ -60,9 +68,11 @@ pub struct WasmChart {
     builder: Builder,
     /// Address and length of the last successful display list; zero after a failed build.
     list: (usize, usize),
-    /// Width the last built line plot has, or would have had if only the height left no room; 0
-    /// after a failure or for a bar chart.
-    plot_width: f32,
+    legend_builder: Builder,
+    /// Like `list`, for the legend's display list; zero when there is no legend.
+    legend_list: (usize, usize),
+    /// Of the last build; everything in it is empty after a failure.
+    built: Built,
 }
 
 #[wasm_bindgen]
@@ -79,7 +89,9 @@ impl WasmChart {
             scratch: LineScratch::default(),
             builder: Builder::new(),
             list: (0, 0),
-            plot_width: 0.0,
+            legend_builder: Builder::new(),
+            legend_list: (0, 0),
+            built: Built::default(),
         }
     }
 
@@ -156,7 +168,8 @@ impl WasmChart {
     /// Lays the chart out. 0, or a `ConfigError` code; never throws.
     pub fn build(&mut self, width: f32, height: f32, dpr: f32) -> u32 {
         self.list = (0, 0);
-        self.plot_width = 0.0;
+        self.legend_list = (0, 0);
+        self.built = Built::default();
         let cfg = ChartConfig {
             width,
             height,
@@ -179,13 +192,18 @@ impl WasmChart {
                         self.series.iter_mut().for_each(Series::ensure_pyramid);
                         let lines = line_series(&self.series, meta);
                         let (s, b) = (&mut self.scratch, &mut self.builder);
+                        let l = &mut self.legend_builder;
                         if self.series.iter().all(Series::x_valid) {
-                            build_lines_prevalidated(&cfg, &lines, measurer, s, b)
+                            build_chart_prevalidated(&cfg, &lines, measurer, s, b, l)
                         } else {
                             // the checking path reports the right error
-                            build_lines(&cfg, &lines, measurer, s, b)
+                            build_chart(&cfg, &lines, measurer, s, b, l)
                         }
-                        .map(|layout| layout.plot.w)
+                        .map(|layout| Built {
+                            plot_width: layout.lines.plot.w,
+                            legend: layout.legend,
+                            items: layout.items,
+                        })
                     })
                 }
                 KIND_BAR => match (self.series.as_slice(), meta.as_slice()) {
@@ -199,7 +217,8 @@ impl WasmChart {
                             line_rgba: meta.rgba.unwrap_or(PALETTE[0]),
                             ..cfg
                         };
-                        build_bar(&cfg, &bars, measurer, &mut self.builder).map(|_| 0.0)
+                        build_bar(&cfg, &bars, measurer, &mut self.builder)
+                            .map(|_| Built::default())
                     }
                     _ => Err(ConfigError::BarSeriesUnsupported),
                 },
@@ -207,10 +226,14 @@ impl WasmChart {
             }
         };
         match built {
-            Ok(plot_width) => {
-                self.plot_width = plot_width;
+            Ok(built) => {
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
+                if built.legend.is_some() {
+                    let bytes = self.legend_builder.finish().bytes;
+                    self.legend_list = (bytes.as_ptr() as usize, bytes.len());
+                }
+                self.built = built;
                 0
             }
             Err(e) => e.code(),
@@ -219,7 +242,50 @@ impl WasmChart {
 
     /// Width left for the plot by the last built line chart, in CSS pixels; 0 when there is none.
     pub fn plot_width(&self) -> f32 {
-        self.plot_width
+        self.built.plot_width
+    }
+
+    /// The legend of the last built chart: its width and height, the scrolling area's, then the
+    /// content's. Empty when there is no legend.
+    pub fn legend_box(&self) -> Vec<f32> {
+        self.built.legend.map_or_else(Vec::new, |b| {
+            vec![
+                b.width,
+                b.height,
+                b.view_width,
+                b.view_height,
+                b.content_width,
+                b.content_height,
+            ]
+        })
+    }
+
+    /// Start of the legend's display list, under the rules of `dl_ptr`.
+    pub fn legend_ptr(&self) -> *const u8 {
+        self.legend_list.0 as *const u8
+    }
+
+    pub fn legend_len(&self) -> u32 {
+        self.legend_list.1 as u32
+    }
+
+    /// One name per series of the last built line chart, as its legend shows it uncut.
+    pub fn legend_names(&self) -> Vec<String> {
+        self.built.items.iter().map(|i| i.name.clone()).collect()
+    }
+
+    /// The unit of each item's y axis.
+    pub fn legend_units(&self) -> Vec<String> {
+        self.built.items.iter().map(|i| i.unit.clone()).collect()
+    }
+
+    /// Three words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible.
+    pub fn legend_meta(&self) -> Vec<u32> {
+        self.built
+            .items
+            .iter()
+            .flat_map(|i| [i.rgba, i.axis.into(), i.visible.into()])
+            .collect()
     }
 
     /// Start of the display list; valid only until the next call on any chart.

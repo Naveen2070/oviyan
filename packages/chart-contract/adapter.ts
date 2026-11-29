@@ -6,6 +6,7 @@ export type Props = {
   xAxis?: unknown;
   yAxis?: unknown[];
   colorAxisUnits?: boolean;
+  legend?: boolean | { position?: "bottom" | "left" | "right" };
   width?: number;
   height?: number;
   maxPoints?: number;

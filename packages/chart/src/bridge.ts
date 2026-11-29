@@ -1,8 +1,9 @@
 // The only file that touches WASM.
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
+import type { LegendItem } from "./options.ts";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/chart.rs. */
-export const WASM_API_VERSION = 3;
+export const WASM_API_VERSION = 4;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -54,9 +55,32 @@ export interface BuildData {
   blob: Uint8Array;
 }
 
+/** The room a legend takes, in CSS pixels: its box, the scrolling area and the content. */
+export interface LegendBox {
+  width: number;
+  height: number;
+  viewWidth: number;
+  viewHeight: number;
+  contentWidth: number;
+  contentHeight: number;
+}
+
+export interface Built {
+  code: number;
+  bytes: Uint8Array | null;
+  /** The width a line chart leaves for its plot (also when only the height leaves no room), else 0. */
+  plotWidth: number;
+  /** The legend's place and its display list, or null without one. */
+  legend: { box: LegendBox; bytes: Uint8Array } | null;
+  /** One per series of a line chart, with or without a legend. */
+  items: LegendItem[];
+}
+
 /** One chart inside the engine. */
 export class Bridge {
   #chart: WasmChart;
+  /** The items of the current data, once a build has read them. */
+  #items: LegendItem[] | null = null;
 
   constructor(kind: 0 | 1, measure: (text: string, size: number) => number) {
     this.#chart = new WasmChart(kind);
@@ -65,6 +89,7 @@ export class Bridge {
 
   /** Copies options and data into the engine. 0, or an error code. */
   setData({ series, labels, blob }: BuildData): number {
+    this.#items = null;
     const code = this.#chart.set_options(blob);
     if (code) return code;
     this.#chart.clear_series();
@@ -76,16 +101,35 @@ export class Bridge {
     this.#chart.clear_measure_cache();
   }
 
-  /**
-   * Lays the chart out and returns a copy of its display list, or an error code. `plotWidth` is
-   * the width a line chart leaves for its plot (also when only the height leaves no room), else 0.
-   */
-  build(width: number, height: number, dpr: number): { code: number; bytes: Uint8Array | null; plotWidth: number } {
+  /** Lays the chart out and returns copies of its display lists, or an error code. */
+  build(width: number, height: number, dpr: number): Built {
     const code = this.#chart.build(width, height, dpr);
-    if (code || !memory) return { code, bytes: null, plotWidth: 0 };
+    if (code || !memory) return { code, bytes: null, plotWidth: 0, legend: null, items: [] };
     const plotWidth = this.#chart.plot_width();
-    const bytes = new Uint8Array(memory.buffer, this.#chart.dl_ptr(), this.#chart.dl_len()).slice();
-    return { code, bytes, plotWidth };
+    const [w, h, viewWidth, viewHeight, contentWidth, contentHeight] = this.#chart.legend_box();
+    const items = (this.#items ??= this.#readItems()); // they change with the data only
+    // copied last: the calls above allocate, which can move the engine's memory
+    const copy = (at: number, length: number) => new Uint8Array(memory!.buffer, at, length).slice();
+    const bytes = copy(this.#chart.dl_ptr(), this.#chart.dl_len());
+    const legend =
+      w === undefined
+        ? null
+        : {
+            box: { width: w, height: h, viewWidth, viewHeight, contentWidth, contentHeight },
+            bytes: copy(this.#chart.legend_ptr(), this.#chart.legend_len()),
+          };
+    return { code, bytes, plotWidth, legend, items };
+  }
+
+  #readItems(): LegendItem[] {
+    const [units, meta] = [this.#chart.legend_units(), this.#chart.legend_meta()];
+    return this.#chart.legend_names().map((name, i) => ({
+      name,
+      color: `#${meta[3 * i].toString(16).padStart(8, "0")}`,
+      unit: units[i],
+      axis: meta[3 * i + 1],
+      visible: meta[3 * i + 2] === 1,
+    }));
   }
 
   free(): void {

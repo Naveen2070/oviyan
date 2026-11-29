@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComponentOptions } from "../src/mount.ts";
-import { fakeDom, type FakeContainer } from "./doubles.ts";
+import { canvasOf, fakeDom, type FakeContainer } from "./doubles.ts";
 
 const wasm = () => readFileSync(new URL("../src/wasm/oviyan_ffi_bg.wasm", import.meta.url));
 
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const series: ComponentOptions["series"] = [{ type: "line", y: [1, 3, 2] }];
-const draws = (box: FakeContainer) => box.children[0].calls.filter((c) => c[0] === "clearRect").length;
+const draws = (box: FakeContainer) => canvasOf(box).calls.filter((c) => c[0] === "clearRect").length;
 
 describe("mountChart", () => {
   it("mounts and draws", async () => {
@@ -50,7 +50,7 @@ describe("mountChart", () => {
     dom.tick();
     chart.set({ series, width: 100 });
     dom.tick();
-    expect(box.children[0].width).toBe(100);
+    expect(canvasOf(box).width).toBe(100);
     expect(copies).toHaveBeenCalledTimes(1);
   });
 
@@ -63,6 +63,26 @@ describe("mountChart", () => {
     expect(copies).toHaveBeenCalledTimes(2);
   });
 
+  // a component often builds the object anew on each render, and an update copies all the data
+  it("compares legend by its values", async () => {
+    const { dom, mountChart, copies } = await setup();
+    const box = dom.container();
+    const chart = mountChart(box, { series, legend: { position: "bottom" } });
+    dom.tick();
+    chart.set({ series, legend: { position: "bottom" } });
+    expect(dom.pendingFrames()).toBe(0);
+    expect(canvasOf(box).height).toBe(158);
+    chart.set({ series, legend: { position: "left" } });
+    dom.tick();
+    expect([canvasOf(box).width, copies.mock.calls.length]).toEqual([192, 2]);
+    chart.set({ series, legend: { position: "left", width: 100 } });
+    dom.tick();
+    expect(canvasOf(box).width).toBe(220);
+    chart.set({ series, legend: false });
+    dom.tick();
+    expect([canvasOf(box).height, copies.mock.calls.length]).toEqual([180, 4]);
+  });
+
   it("resets a size that is removed", async () => {
     const { dom, mountChart } = await setup();
     const box = dom.container(320, 180);
@@ -70,7 +90,7 @@ describe("mountChart", () => {
     dom.tick();
     chart.set({ series });
     dom.tick();
-    expect(box.children[0].width).toBe(320);
+    expect(canvasOf(box).width).toBe(320);
   });
 
   it("loses nothing from a rejected set", async () => {
@@ -83,7 +103,7 @@ describe("mountChart", () => {
     expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("color"));
     chart.set({ series: [{ ...series[0], color: "#112233" }], width: 100, onError });
     dom.tick();
-    expect(box.children[0].width).toBe(100);
+    expect(canvasOf(box).width).toBe(100);
   });
 
   it("recovers from invalid first options", async () => {
@@ -94,7 +114,7 @@ describe("mountChart", () => {
     expect(draws(box)).toBe(0);
     chart.set({ series, width: 100 });
     dom.tick();
-    expect(box.children[0].width).toBe(100);
+    expect(canvasOf(box).width).toBe(100);
   });
 
   it("calls only the newest error handler", async () => {
@@ -126,7 +146,7 @@ describe("mountChart", () => {
       dom.tick();
       dom.resize(box, 320, 0);
     }
-    expect([box.children[0].width, box.children[0].height]).toEqual([320, 300]);
+    expect([canvasOf(box).width, canvasOf(box).height]).toEqual([320, 300]);
     expect(warn.mock.calls).toEqual([[expect.stringContaining("has no height")]]);
     expect(onError).not.toHaveBeenCalled();
   });
@@ -139,7 +159,7 @@ describe("mountChart", () => {
     dom.tick();
     dom.resize(box, 320, 120);
     dom.tick();
-    expect(box.children[0].height).toBe(120);
+    expect(canvasOf(box).height).toBe(120);
   });
 
   it("stays blank and quiet in a hidden box", async () => {
@@ -158,7 +178,7 @@ describe("mountChart", () => {
     const box = dom.container(320, 0);
     mountChart(box, { series, height: 50 });
     dom.tick();
-    expect(box.children[0].height).toBe(50);
+    expect(canvasOf(box).height).toBe(50);
     expect(warn).not.toHaveBeenCalled();
   });
 

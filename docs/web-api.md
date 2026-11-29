@@ -44,11 +44,27 @@ export interface XAxis {
   categories?: string[];
 }
 
+export interface Legend {
+  position?: 'bottom' | 'left' | 'right'; // default 'bottom'
+  layout?: 'grid' | 'line'; // bottom only, default 'grid'
+  height?: number; // bottom grid only, CSS pixels
+  width?: number; // left and right only, CSS pixels
+}
+
+export interface LegendItem {
+  name: string; // the series name, or 'Series N'; never cut
+  color: string; // as drawn, lower-case '#rrggbbaa'
+  unit: string; // the unit of its y axis, or ''
+  axis: number;
+  visible: boolean;
+}
+
 export interface ChartOptions {
   series: Series[]; // up to 32 line series, or one bar series
   xAxis?: XAxis;
   yAxis?: YAxis[]; // 1 to 4, line charts only
   colorAxisUnits?: boolean; // default false
+  legend?: boolean | Legend; // line charts only; shown for two or more series when absent
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -60,6 +76,7 @@ export interface ChartOptions {
 export interface ChartHandle {
   readonly ready: Promise<void>;
   update(options: Partial<Omit<ChartOptions, 'mode'>>): void;
+  getLegendItems(): LegendItem[];
   destroy(): void;
 }
 
@@ -74,7 +91,7 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 
 - A bar chart needs `xAxis.categories` (`xAxis.type` omitted or `category`) and ignores `x`. A line chart takes `xAxis.type` omitted or `value`, and no `categories`.
 - A series without `x` uses 0, 1, 2 and so on.
-- A line chart holds up to 32 series on shared axes, each with its own `x` and length. A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. There is no legend yet.
+- A line chart holds up to 32 series on shared axes, each with its own `x` and length. A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
 - A series `name` is at most 256 bytes of UTF-8.
 - A bar chart holds one series, and bars cannot be mixed with lines (error 16).
 - The points of all series together may not exceed `maxPoints`, 10,000,000 unless set. Above it the chart reports error 10 and keeps its last picture. Raising `maxPoints` (at most 20,000,000, about 480 MB of memory) allows more. Earlier versions accepted larger single series without this setting.
@@ -87,7 +104,7 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 - After `destroy`, `onError` is not called.
 - `ready` is already resolved for handles created in `'async'` and `'sync'` modes.
 - `destroy` may be called more than once.
-- `legend` and `getLegendItems()` are added in step 2c; `xAxis.tz` in step 2e.
+- `xAxis.tz` is added in step 2e.
 
 ## Y axes
 
@@ -106,16 +123,44 @@ createChart(box, {
 ```
 
 - `side` defaults to left, right, left, right by position. Any mix is allowed. On each side the first axis listed touches the plot and later ones stand further out.
-- `unit` is written upright above its axis. Axes and their numbers are grey; with `colorAxisUnits`, a unit takes the colour of the first visible series on its axis. There is no legend yet.
+- `unit` is written upright above its axis. Axes and their numbers are grey; with `colorAxisUnits`, a unit takes the colour of the first visible series on its axis.
 - With one axis, the ticks are round values inside the data range plus 5%.
 - With two or more, all axes share the same five grid rows: each starts on the bottom line and ends on the top line, on steps of 1, 2, 2.5 or 5 times a power of ten. Rounding can leave part of an axis empty; `min` and `max` narrow it.
 - `min` and `max` fix an end. With both given on one of several axes, the range is cut into equal parts, so the labels may not be round. Data outside the range is clipped.
 - An axis with no visible data shows 0 to 1, unless `min` or `max` says otherwise.
 - A bar chart takes neither `yAxis` nor `colorAxisUnits` (error 1002).
 
+## Legend
+
+A line chart with two or more series shows a legend below the plot. Each item is a short mark in the series colour and its name.
+
+```ts
+createChart(box, { series, legend: { position: "right", width: 180 } });
+```
+
+- `legend: false` never shows one; `true` or an object also shows it for a single series. Bar charts have no legend, and any value other than `false` is error 1002.
+- **Changed behaviour:** a chart with two or more series used to have no legend and a taller plot. `legend: false` gives that picture again.
+- `position` is `bottom` (default), `left` or `right`. A side legend is one column. A bottom legend is a `grid` (default: equal columns, filled row by row, scrolling up and down) or a single `line` (scrolling sideways).
+- The legend sits inside the chart's size and takes only what it needs: two short names at the bottom make one row.
+- Limits, in CSS pixels:
+
+| Legend      | Default                      | Your value      | Never more than          |
+| ----------- | ---------------------------- | --------------- | ------------------------ |
+| Bottom grid | 106 high (3 rows and arrows) | `height`, ≤ 160 | half the chart's height  |
+| Bottom line | one row                      | none            | half the chart's height  |
+| Left, right | 140 wide, the chart's height | `width`, 60-220 | 40% of the chart's width |
+
+- A row is 1.8 times the font size (22 at 12). A value above its maximum is lowered to it, one below a single row with its arrows (or 60 wide) is raised. When not even one row fits in the chart's share, no legend is drawn and the plot keeps the space.
+- When the items do not all fit, the legend scrolls and an arrow button stands at each end; the arrow with nothing more in its direction is disabled (it keeps the keyboard focus). Between the arrows only whole rows show, so such a legend can be a little lower than its height. There is no scrollbar. A swipe or wheel that reaches the end of a scrolling legend does not move the page; only a mouse wheel at the end of a `line` legend scrolls the page, up or down. Swiping, the mouse wheel and the keyboard scroll too. The position stays over data updates and returns to the start when the number of series, the position or the layout changes.
+- With two or more y axes, an axis unit follows the name: `L1 current (A)`. An item is at most 200 wide (a side legend: its column); a longer name is cut with `…`, never inside a character, and the unit is never cut: a long one widens its bottom item, or the whole side legend within its limits. A unit wider than that, or than the chart, runs off the edge.
+- A series without a name shows `Series N`, counted from 1.
+- `getLegendItems()` returns one item per series of the last drawn line chart, also with `legend: false`, so a host can build its own. It is empty before the first drawing, for bar charts and after `destroy`.
+- With a legend the container holds one `div` with the chart's canvas and the legend (`role="group"`, `aria-label="legend"`); without one it holds the canvas alone.
+- Clicking an item does nothing yet.
+
 ### Narrow charts
 
-Every axis needs its own column, about as wide as its longest label. When two or more axes leave a plot narrower than 120 CSS pixels, the chart is still drawn and one warning is written to the console; when no room is left at all, it stays blank. Nothing is hidden and the library does not rotate the screen or change the page layout. Show the chart wider, for example in landscape, or give it a larger width inside a scroll box:
+Every axis needs its own column, about as wide as its longest label, and a side legend takes its width too. When two or more axes or a side legend leave a plot narrower than 120 CSS pixels, the chart is still drawn and one warning is written to the console; when no room is left at all, it stays blank. Nothing is hidden and the library does not rotate the screen or change the page layout. Show the chart wider, for example in landscape, or give it a larger width inside a scroll box:
 
 ```html
 <div style="overflow-x: auto">
@@ -123,7 +168,7 @@ Every axis needs its own column, about as wide as its longest label. When two or
 </div>
 ```
 
-The axes are part of the chart, so they scroll with it.
+The axes and the legend are part of the chart, so they scroll with it.
 
 ## Loading the engine
 
@@ -142,7 +187,7 @@ await initInline();
 ```
 
 - Call `initInline` before the first chart. A chart created earlier starts the default load, and `initInline` then waits for that load. If it fails, call `initInline` again; the waiting charts draw.
-- The inline entry is about 61 KB gzipped (`dist/inline.js`), against 46 KB for the `.wasm` file, and only pages that import it pay for it.
+- The inline entry is about 96 KB gzipped (`dist/inline.js`), against 73 KB for the `.wasm` file, and only pages that import it pay for it.
 - Under a content security policy it needs `connect-src data:`.
 
 ## Without a build tool
@@ -171,7 +216,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `width`, `height`, `fontFamily`, `maxPoints`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 ## Angular
 
@@ -194,7 +239,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `width`, `height`, `fontFamily`, `maxPoints`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
 
 ### Setting up the engine file
 
@@ -225,8 +270,8 @@ Without the entry the build still succeeds, but the chart stays blank and report
 
 - `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.
 - **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
-- Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. Changing an array in place is not seen.
-- There is no ready event or access to the chart handle yet.
+- Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values. Changing an array in place is not seen.
+- There is no ready event or access to the chart handle yet, so no `getLegendItems()`.
 
 ## Errors
 
@@ -279,6 +324,7 @@ Little-endian, no padding. An empty blob is valid.
 | 3   | Point limit                           | `u32`, length 4                                                                                                                                                                                      | 10,000,000                                                                                                      |
 | 4   | One y axis; repeated, in axis order   | `u8` flags (1 has a min, 2 has a max, 4 right side), `f32` min, `f32` max (0 when absent), then the unit in UTF-8                                                                                    | one left axis                                                                                                   |
 | 5   | Coloured units                        | `u8`, 0 or 1, length 1                                                                                                                                                                               | 0                                                                                                               |
+| 6   | Legend                                | `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32` size (grid height or side width, 0 for the default), length 6                                                         | no legend. The web package writes it when its rules above show one                                              |
 
 Example, one unnamed line series coloured `#2C5282`:
 
@@ -290,7 +336,7 @@ Rules:
 
 - Decoding is all or nothing: on any error no record is applied.
 - A header shorter than 6 bytes, or a length past the end, returns `OptionsTruncated`.
-- A known tag with the wrong length, unknown series or axis flags, a name or unit that is not UTF-8, or a tag 5 value above 1 returns `OptionsBadValue`.
+- A known tag with the wrong length, unknown series or axis flags, a name or unit that is not UTF-8, a tag 5 value above 1, or an unknown tag 6 position or layout returns `OptionsBadValue`.
 - Unknown tags are skipped. A repeated tag keeps the last record, except tags 2 and 4, where each record adds a series or an axis.
 - Tags are never reused or renumbered. A new tag is added to this table before the decoder changes.
 

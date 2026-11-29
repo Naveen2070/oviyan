@@ -42,7 +42,7 @@ chart.update({ series: [{ type: "bar", y: [3, 7] }], xAxis: { categories: ["a", 
 chart.destroy();
 ```
 
-A line chart holds up to 32 series on shared axes, coloured from a default palette. There is no legend yet.
+A line chart holds up to 32 series on shared axes, coloured from a default palette. With two or more it shows a [legend](docs/web-api.md#legend) below the plot, or beside it, which scrolls when the names do not fit. This changes existing charts with several series, whose plot becomes smaller; `legend: false` turns it off.
 
 ```ts
 createChart(element, {

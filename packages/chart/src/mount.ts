@@ -1,13 +1,13 @@
 // The behaviour every framework wrapper shares (ADR 0015): mount, pass new options, destroy.
 import { createChart, setDefaultHeight } from "./chart.ts";
 import { ERRORS } from "./errors.ts";
-import type { ChartOptions } from "./options.ts";
+import type { ChartOptions, Legend } from "./options.ts";
 
 /** What a component takes: every option except the creation mode, which is always 'deferred'. */
 export type ComponentOptions = Omit<ChartOptions, "mode">;
 
 export interface Mounted {
-  /** The component's full current options. Only what changed, by reference, reaches the chart. */
+  /** The component's full current options. Only what changed reaches the chart: compared by reference, `legend` by its values. */
   set(options: ComponentOptions): void;
   destroy(): void;
 }
@@ -22,11 +22,20 @@ const KEYS = Object.keys({
   xAxis: true,
   yAxis: true,
   colorAxisUnits: true,
+  legend: true,
   width: true,
   height: true,
   fontFamily: true,
   maxPoints: true,
 } satisfies Record<Key, true>) as Key[];
+
+/** The same value: the same object, or for `legend` two objects saying the same thing. */
+function same(key: Key, a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (key !== "legend" || !a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const [x, y] = [a as Legend, b as Legend];
+  return x.position === y.position && x.layout === y.layout && x.height === y.height && x.width === y.width;
+}
 
 const pick = (o: ComponentOptions) =>
   Object.fromEntries(KEYS.map((key) => [key, o[key]])) as unknown as ComponentOptions;
@@ -51,7 +60,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
     set(next) {
       if (destroyed) return;
       latest = next;
-      const changed = KEYS.filter((key) => !Object.is(accepted[key], next[key]));
+      const changed = KEYS.filter((key) => !same(key, accepted[key], next[key]));
       if (changed.length === 0) return;
       rejected = false;
       const update = ++updates;

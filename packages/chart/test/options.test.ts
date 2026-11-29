@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkOptions, encodeLabels, encodeOptions, mergeOptions, parseColor, type ChartOptions } from "../src/options.ts";
+import {
+  checkOptions,
+  encodeLabels,
+  encodeOptions,
+  mergeOptions,
+  parseColor,
+  resolveLegend,
+  type ChartOptions,
+  type Legend,
+} from "../src/options.ts";
 
 const fixture = (name: string) =>
   Array.from(readFileSync(new URL(`../../../crates/oviyan-ffi/tests/fixtures/options/${name}.bin`, import.meta.url)));
@@ -42,6 +51,36 @@ describe("options blob matches the Rust fixtures", () => {
     expect(encodeOptions([{ type: "line", y: [], yAxis: 0 }], undefined, undefined, false)).toHaveLength(11));
   // byte 6 is the first record's flags
   it("marks a bar series", () => expect(encodeOptions([{ type: "bar", y: [] }])[6]).toBe(2));
+  const legendBlob = (legend?: Legend) => encodeOptions([], undefined, undefined, undefined, legend);
+  it("legend record matches the Rust fixture", () => {
+    expect(Array.from(legendBlob({ layout: "line" }))).toEqual(fixture("legend"));
+    expect(legendBlob()).toHaveLength(0);
+  });
+  // 6 bytes of header, then position, layout and the size
+  it("legend size by position", () => {
+    const read = (legend: Legend) => {
+      const blob = legendBlob(legend);
+      return [blob[6], blob[7], new DataView(blob.buffer).getFloat32(8, true)];
+    };
+    expect(read({ height: 90 })).toEqual([0, 0, 90]);
+    expect(read({ position: "left", width: 100 })).toEqual([1, 0, 100]);
+    expect(read({ position: "right" })).toEqual([2, 0, 0]);
+    // past the range of an f32 it would arrive as infinity, which means "default"
+    expect(read({ height: 1e39 })).toEqual([0, 0, 1e6]);
+    expect(read({ position: "left", width: 1e300 })).toEqual([1, 0, 1e6]);
+  });
+});
+
+describe("resolveLegend", () => {
+  const two = [line.series[0], line.series[0]];
+  it("shows a legend for two line series, or when asked", () => {
+    expect(resolveLegend(line)).toBeUndefined();
+    expect(resolveLegend({ series: two })).toEqual({});
+    expect(resolveLegend({ ...line, legend: true })).toEqual({});
+    expect(resolveLegend({ ...line, legend: { position: "left" } })).toEqual({ position: "left" });
+    expect(resolveLegend({ series: two, legend: false })).toBeUndefined();
+    expect(resolveLegend(bar)).toBeUndefined();
+  });
 });
 
 describe("encodeLabels", () => {
@@ -72,6 +111,11 @@ describe("checkOptions", () => {
     // the axis count, the ends and the index range are the engine's rules
     expect(checkOptions({ ...line, yAxis: [{ min: NaN }, {}, {}, {}, {}], colorAxisUnits: false })).toBeNull();
     expect(checkOptions({ series: [{ ...line.series[0], yAxis: 255 }] })).toBeNull();
+    expect(checkOptions({ ...line, legend: true })).toBeNull();
+    expect(checkOptions({ ...line, legend: false })).toBeNull();
+    expect(checkOptions({ ...line, legend: { position: "left", width: 100 } })).toBeNull();
+    expect(checkOptions({ ...line, legend: { layout: "grid", height: 80 } })).toBeNull();
+    expect(checkOptions({ ...bar, legend: false })).toBeNull();
   });
 
   const series = (extra: object) => ({ series: [{ ...line.series[0], ...extra }] });
@@ -96,6 +140,18 @@ describe("checkOptions", () => {
     ["a fractional axis index", series({ yAxis: 1.5 }), "series[0].yAxis"],
     ["an axis index above a byte", series({ yAxis: 256 }), "series[0].yAxis"],
     ["colorAxisUnits as text", { ...line, colorAxisUnits: "yes" }, "colorAxisUnits"],
+    ["legend as a number", { ...line, legend: 1 }, "legend"],
+    ["a null legend", { ...line, legend: null }, "legend"],
+    ["a legend on top", { ...line, legend: { position: "top" } }, "legend.position"],
+    ["an unknown legend layout", { ...line, legend: { layout: "x" } }, "legend.layout"],
+    ["a layout on a side legend", { ...line, legend: { position: "left", layout: "grid" } }, "legend.layout"],
+    ["a height on a side legend", { ...line, legend: { position: "right", height: 50 } }, "legend.height"],
+    ["a height on a line legend", { ...line, legend: { layout: "line", height: 50 } }, "legend.height"],
+    ["a width on a bottom legend", { ...line, legend: { width: 50 } }, "legend.width"],
+    ["a legend height of 0", { ...line, legend: { height: 0 } }, "legend.height"],
+    ["a NaN legend height", { ...line, legend: { height: NaN } }, "legend.height"],
+    ["a legend width as text", { ...line, legend: { position: "left", width: "5" } }, "legend.width"],
+    ["a bar with a legend", { ...bar, legend: true }, "legend"],
     ["a bar with yAxis", { ...bar, yAxis: [{}] }, "yAxis"],
     ["a bar with colorAxisUnits", { ...bar, colorAxisUnits: true }, "colorAxisUnits"],
     ["a bar series on an axis", { ...bar, series: [{ ...bar.series[0], yAxis: 0 }] }, "series[0].yAxis"],

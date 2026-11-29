@@ -82,6 +82,98 @@ test("two axes label both sides and colour their units", async ({ page }) => {
   expect(found.amps).toBeGreaterThan(5);
 });
 
+test("a bottom legend draws below the chart", async ({ page }) => {
+  const found = await page.evaluate(() => {
+    const container = document.getElementById("legend")!;
+    const [plot, items] = container.querySelectorAll("canvas");
+    const data = items.getContext("2d")!.getImageData(0, 0, items.width, items.height).data;
+    let marks = 0;
+    // the first palette colour, which is not the text colour
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 200 && [0x2c, 0x52, 0x82].every((v, c) => Math.abs(data[i + c] - v) <= 20)) marks++;
+    }
+    const above = plot.getBoundingClientRect();
+    const below = container.querySelector('[aria-label="legend"]')!.getBoundingClientRect();
+    return { marks, gap: below.top - above.bottom, height: above.height + below.height, box: container.offsetHeight };
+  });
+  expect(found.marks).toBeGreaterThan(20);
+  expect([found.gap, found.height, found.box]).toEqual([0, 180, 200]);
+});
+
+test("legend arrows scroll with no scrollbar", async ({ page }) => {
+  const legend = page.locator("#legend");
+  const view = legend.locator('[aria-label="legend"] > div');
+  expect(await view.evaluate((e) => getComputedStyle(e).scrollbarWidth)).toBe("none");
+  const up = legend.getByRole("button", { name: "Scroll legend up" });
+  const down = legend.getByRole("button", { name: "Scroll legend down" });
+  await expect(up).toBeDisabled();
+  await down.click();
+  await expect.poll(() => view.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await expect(up).toBeEnabled();
+  // to the end, where the other arrow stops
+  await view.evaluate((e) => e.scrollTo({ top: e.scrollHeight }));
+  await expect(down).toBeDisabled();
+});
+
+for (const side of ["left", "right"] as const) {
+  test(`a ${side} legend stands beside the chart and scrolls`, async ({ page }) => {
+    const box = page.locator(`#${side}-legend`);
+    const found = await box.evaluate((container) => {
+      const plot = container.querySelector("canvas:not([aria-label^='Sensor'])")!.getBoundingClientRect();
+      const legend = container.querySelector('[aria-label="legend"]')!.getBoundingClientRect();
+      return { plot: plot.toJSON() as DOMRect, legend: legend.toJSON() as DOMRect };
+    });
+    const [first, second] = side === "left" ? [found.legend, found.plot] : [found.plot, found.legend];
+    expect(second.left).toBe(first.right);
+    expect([found.plot.width + found.legend.width, found.legend.width, found.legend.height]).toEqual([500, 140, 180]);
+    const view = box.locator('[aria-label="legend"] > div');
+    await box.getByRole("button", { name: "Scroll legend down" }).click();
+    // six whole rows of 22
+    await expect.poll(() => view.evaluate((e) => Math.round(e.scrollTop))).toBe(132);
+  });
+}
+
+test("a line legend scrolls sideways with its arrows and the mouse wheel", async ({ page }) => {
+  const legend = page.locator("#line-legend");
+  const view = legend.locator('[aria-label="legend"] > div');
+  expect(await view.evaluate((e) => e.clientHeight)).toBe(22);
+  const at = () => view.evaluate((e) => e.scrollLeft);
+  await view.hover();
+  await page.mouse.wheel(0, 100);
+  await expect.poll(at).toBeGreaterThan(0);
+  const wheeled = await at();
+  await legend.getByRole("button", { name: "Scroll legend right" }).click();
+  await expect.poll(at).toBeGreaterThan(wheeled);
+});
+
+test("an arrow at its end keeps keyboard focus", async ({ page }) => {
+  const legend = page.locator("#legend");
+  const down = legend.getByRole("button", { name: "Scroll legend down" });
+  await down.focus();
+  await legend.locator('[aria-label="legend"] > div').evaluate((e) => e.scrollTo({ top: e.scrollHeight }));
+  await expect(down).toBeDisabled();
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(down).toBeFocused();
+});
+
+test("a wheel at the legend's end leaves the page where it is", async ({ page }) => {
+  const view = page.locator('#legend [aria-label="legend"] > div');
+  await view.evaluate((e) => e.scrollTo({ top: e.scrollHeight }));
+  await view.hover();
+  const where = () => page.evaluate(() => ({ at: scrollY, end: document.documentElement.scrollHeight - innerHeight }));
+  const before = await where();
+  expect(before.end).toBeGreaterThan(before.at + 200); // the page has room to move
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(500);
+  expect((await where()).at).toBe(before.at);
+});
+
+test("legend false leaves the canvas alone", async ({ page }) => {
+  const parts = await page.locator("#no-legend").evaluate((e) => [...e.children].map((c) => c.tagName));
+  expect(parts).toEqual(["CANVAS"]);
+  expect((await look(page, "no-legend")).height).toBe(180);
+});
+
 test("no errors", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __errors: string[] }).__errors)).toEqual([]);
 });

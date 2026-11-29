@@ -66,7 +66,7 @@ install({
         current(code, message);
       });
     }
-    const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "width", "height", "maxPoints"] as const;
+    const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints"] as const;
     for (const name of inputs) chart.setInput(name, props[name]);
     if (!recording) {
       recording = true;

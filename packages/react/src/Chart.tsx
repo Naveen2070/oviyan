@@ -12,16 +12,29 @@ export interface ChartProps
  * An Oviyan chart. It fills its element: give it `width` and `height`, or size it with CSS. With
  * no height from either, it is drawn 300px tall and warns on the console.
  * Keep `series`, `xAxis` and `yAxis` stable (state or `useMemo`): a new object copies the data
- * again.
+ * again. `legend` is compared by its values.
  */
 export function Chart(props: ChartProps) {
-  const { series, xAxis, yAxis, colorAxisUnits, width, height, fontFamily, maxPoints, onError, style, ...attributes } =
-    props;
+  const {
+    series,
+    xAxis,
+    yAxis,
+    colorAxisUnits,
+    legend,
+    width,
+    height,
+    fontFamily,
+    maxPoints,
+    onError,
+    style,
+    ...attributes
+  } = props;
   const options: ComponentOptions = {
     series,
     xAxis,
     yAxis,
     colorAxisUnits,
+    legend,
     width,
     height,
     fontFamily,

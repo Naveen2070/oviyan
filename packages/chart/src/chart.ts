@@ -1,6 +1,7 @@
 // The orchestrator: owns the canvas, observers, frame scheduling, errors and destroy.
 import { Bridge, initOviyan, isReady, whenLoaded, type BuildData } from "./bridge.ts";
 import { ERRORS, errorMessage } from "./errors.ts";
+import { LegendView } from "./legend.ts";
 import { createMeasure } from "./measure.ts";
 import {
   checkOptions,
@@ -8,7 +9,10 @@ import {
   encodeLabels,
   encodeOptions,
   mergeOptions,
+  resolveLegend,
   type ChartOptions,
+  type Legend,
+  type LegendItem,
 } from "./options.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
@@ -16,11 +20,13 @@ import { decode } from "./reader.ts";
 export interface ChartHandle {
   readonly ready: Promise<void>;
   update(options: Partial<Omit<ChartOptions, "mode">>): void;
+  /** One per series of the last drawn line chart, with or without a legend. */
+  getLegendItems(): LegendItem[];
   destroy(): void;
 }
 
 const DEFAULT_FONT = "sans-serif";
-/** Several y axes leaving a plot narrower than this, in CSS pixels, get a warning. */
+/** Several y axes or a side legend leaving a plot narrower than this, in CSS pixels, get a warning. */
 const NARROW_PLOT_PX = 120;
 
 let timing = false;
@@ -41,7 +47,8 @@ function crash(error: unknown): void {
 }
 
 /** The engine's view of the options, which `checkOptions` has accepted. */
-function toData({ series, xAxis, yAxis, colorAxisUnits, maxPoints }: ChartOptions): BuildData {
+function toData(options: ChartOptions): BuildData {
+  const { series, xAxis, yAxis, colorAxisUnits, maxPoints } = options;
   const bar = series[0].type === "bar";
   const data = series.map((s) => {
     const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
@@ -54,7 +61,7 @@ function toData({ series, xAxis, yAxis, colorAxisUnits, maxPoints }: ChartOption
           : Float64Array.from(s.x);
     return { x, y };
   });
-  const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits);
+  const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options));
   return { series: data, blob, labels: bar ? encodeLabels(xAxis?.categories ?? []) : undefined };
 }
 
@@ -117,6 +124,9 @@ class Chart implements ChartHandle {
   #defaultHeight: number | undefined;
   #warnedNoHeight = false;
   #warnedNarrow = false;
+  /** Present while a legend is shown. */
+  #legend: LegendView | undefined;
+  #items: LegendItem[] = [];
 
   constructor(container: HTMLElement, options: ChartOptions) {
     this.#container = container;
@@ -156,7 +166,7 @@ class Chart implements ChartHandle {
     const font = this.#options?.fontFamily;
     const changes = next ?? {};
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
-    const data = ["maxPoints", "yAxis", "colorAxisUnits"].some((key) => key in changes);
+    const data = ["maxPoints", "yAxis", "colorAxisUnits", "legend"].some((key) => key in changes);
     if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
     this.schedule();
@@ -172,8 +182,14 @@ class Chart implements ChartHandle {
     this.#ratio?.removeEventListener("change", this.#onRatio);
     document.fonts?.removeEventListener("loadingdone", this.#onFonts);
     this.#free();
+    this.#removeLegend(); // puts the canvas back where the wrapper is
     this.#canvas.remove();
+    this.#items = [];
     charts.delete(this);
+  }
+
+  getLegendItems(): LegendItem[] {
+    return this.#items.map((item) => ({ ...item }));
   }
 
   setDefaultHeight(height: number): void {
@@ -272,16 +288,33 @@ class Chart implements ChartHandle {
       if (this.#measureFailed) this.report(ERRORS.HostCallbackFailed, "text measuring");
       if (this.#destroyed) return; // onError may have destroyed the chart
       if (!built.bytes) return this.report(built.code);
-      this.#checkWidth(options, built.plotWidth);
+      const settings = built.legend ? resolveLegend(options) : undefined;
+      this.#checkWidth(options, settings, built.plotWidth);
       const replayStart = performance.now();
       const list = decode(built.bytes);
+      const legendList = built.legend && decode(built.legend.bytes);
+      // the legend takes its room from the chart's own canvas
+      const box = built.legend?.box;
+      const side = settings?.position === "left" || settings?.position === "right";
+      const plotDeviceWidth = Math.round((cssWidth - (box && side ? box.width : 0)) * dpr);
+      const plotDeviceHeight = Math.round((cssHeight - (box && !side ? box.height : 0)) * dpr);
       // resizing clears the canvas, so only after a successful build
-      if (this.#canvas.width !== deviceWidth || this.#canvas.height !== deviceHeight) {
-        this.#canvas.width = deviceWidth;
-        this.#canvas.height = deviceHeight;
+      if (this.#canvas.width !== plotDeviceWidth || this.#canvas.height !== plotDeviceHeight) {
+        this.#canvas.width = plotDeviceWidth;
+        this.#canvas.height = plotDeviceHeight;
       }
-      this.#canvas.style.width = `${cssWidth}px`;
-      this.#canvas.style.height = `${cssHeight}px`;
+      this.#canvas.style.width = `${plotDeviceWidth / dpr}px`;
+      this.#canvas.style.height = `${plotDeviceHeight / dpr}px`;
+      const fontFamily = options.fontFamily || DEFAULT_FONT;
+      if (box && legendList && settings) {
+        const axes = options.yAxis?.length ?? 0;
+        const labels = built.items.map(({ name, unit }) => (axes > 1 && unit ? `${name} (${unit})` : name));
+        this.#legend ??= new LegendView(this.#canvas);
+        this.#legend.show({ box, list: legendList, settings, labels, width: cssWidth, height: cssHeight, dpr, fontFamily });
+      } else {
+        this.#removeLegend();
+      }
+      this.#items = built.items;
       this.#own = {
         drawn: [
           options.width === undefined ? cssWidth : undefined,
@@ -289,7 +322,7 @@ class Chart implements ChartHandle {
         ],
         box: contentBox(this.#container),
       };
-      draw(context, list, dpr, options.fontFamily || DEFAULT_FONT);
+      draw(context, list, dpr, fontFamily);
       this.#label(options);
       measureSince("oviyan:replay", replayStart);
     } catch (error) {
@@ -298,14 +331,21 @@ class Chart implements ChartHandle {
     }
   }
 
-  /** Warns, once, that several y axes leave too little room for the plot. */
-  #checkWidth({ yAxis }: ChartOptions, plotWidth: number): void {
+  /** Warns, once, that several y axes or a side legend leave too little room for the plot. */
+  #checkWidth({ yAxis }: ChartOptions, legend: Legend | undefined, plotWidth: number): void {
     const axes = yAxis?.length ?? 0;
-    if (this.#warnedNarrow || axes < 2 || plotWidth >= NARROW_PLOT_PX) return;
+    const position = legend?.position ?? "bottom";
+    const causes = [axes > 1 && `${axes} y axes`, position !== "bottom" && `a ${position} legend`].filter(Boolean);
+    if (this.#warnedNarrow || !causes.length || plotWidth >= NARROW_PLOT_PX) return;
     this.#warnedNarrow = true;
     console.warn(
-      `oviyan: the plot is only ${Math.floor(plotWidth)}px wide with ${axes} y axes. Show it wider (for example in landscape), or give the chart a larger width inside a horizontal scroll box.`,
+      `oviyan: the plot is only ${Math.floor(plotWidth)}px wide with ${causes.join(" and ")}. Show it wider (for example in landscape), or give the chart a larger width inside a horizontal scroll box.`,
     );
+  }
+
+  #removeLegend(): void {
+    this.#legend?.remove();
+    this.#legend = undefined;
   }
 
   #free(): void {

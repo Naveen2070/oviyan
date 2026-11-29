@@ -34,7 +34,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 
 ## Web layer (v0.1)
 
-`createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0016 in [`docs/adr/`](docs/adr/). Listed in build order; next is 2c.
+`createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0016 in [`docs/adr/`](docs/adr/). Listed in build order; next is 2d.
 
 | Step        | Scope                                                        | State                     |
 | ----------- | ------------------------------------------------------------ | ------------------------- |
@@ -44,7 +44,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 1c          | Packaging proof: Vite, webpack, Next.js, Angular CLI         | **Done** (CI not yet run) |
 | 2a          | Several line series                                          | **Done** (CI not yet run) |
 | 2b          | Several Y axes (up to 4)                                     | **Done** (CI not yet run) |
-| 2c          | Core-drawn legend                                            | Not started               |
+| 2c          | Core-drawn legend                                            | **Done** (CI not yet run) |
 | 2d          | Time axis (may slip behind steps 3 to 5)                     | Not started               |
 | 2e          | Time zones (may slip behind steps 3 to 5)                    | Not started               |
 | 3           | Bar unification, zoom and pan                                | Not started               |

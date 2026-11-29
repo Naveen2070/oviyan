@@ -23,11 +23,28 @@ export interface XAxis {
   categories?: string[];
 }
 
+export interface Legend {
+  position?: "bottom" | "left" | "right"; // default 'bottom'
+  layout?: "grid" | "line"; // bottom only, default 'grid'
+  height?: number; // bottom grid only, CSS pixels
+  width?: number; // left and right only, CSS pixels
+}
+
+/** What the legend says about one series. */
+export interface LegendItem {
+  name: string; // the series name, or 'Series N'
+  color: string; // as drawn, lower-case '#rrggbbaa'
+  unit: string; // the unit of its y axis, or ''
+  axis: number;
+  visible: boolean;
+}
+
 export interface ChartOptions {
   series: Series[]; // up to 32 line series, or one bar series
   xAxis?: XAxis;
   yAxis?: YAxis[]; // line charts only: 1 to 4 axes, one left axis when absent
   colorAxisUnits?: boolean; // writes each unit in its axis's first series colour
+  legend?: boolean | Legend; // line charts only; shown for two or more series when absent
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -97,6 +114,34 @@ function checkAxes({ yAxis, colorAxisUnits }: ChartOptions): string | null {
   return null;
 }
 
+const POSITIONS = ["bottom", "left", "right"];
+
+/** What is wrong with the legend option of a line chart. */
+function checkLegend({ legend }: ChartOptions): string | null {
+  if (legend === undefined || typeof legend === "boolean") return null;
+  if (!legend || typeof legend !== "object") return "legend must be a boolean or an object";
+  const { position = "bottom", layout, height, width } = legend;
+  if (!POSITIONS.includes(position)) return "legend.position must be 'bottom', 'left' or 'right'";
+  const side = position !== "bottom";
+  if (layout !== undefined) {
+    if (side) return "legend.layout applies to a bottom legend only";
+    if (layout !== "grid" && layout !== "line") return "legend.layout must be 'grid' or 'line'";
+  }
+  if (height !== undefined && (side || layout === "line")) return "legend.height applies to a bottom grid only";
+  if (width !== undefined && !side) return "legend.width applies to a left or right legend only";
+  for (const [name, size] of Object.entries({ height, width })) {
+    if (size !== undefined && !(Number.isFinite(size) && size > 0)) return `legend.${name} must be a positive number`;
+  }
+  return null;
+}
+
+/** The legend to ask the engine for, or undefined for none. Assumes checked options. */
+export function resolveLegend({ legend, series }: ChartOptions): Legend | undefined {
+  if (legend === false || series[0]?.type === "bar") return undefined;
+  if (legend === undefined) return series.length > 1 ? {} : undefined;
+  return legend === true ? {} : legend;
+}
+
 /** `null`, or a message naming the first invalid option. Never throws. */
 export function checkOptions(o: ChartOptions): string | null {
   if (!o || typeof o !== "object") return "options must be an object";
@@ -113,11 +158,12 @@ export function checkOptions(o: ChartOptions): string | null {
   if (!bar) {
     if (axis !== undefined && axis !== "value") return "xAxis.type must be 'value' for a line";
     if (categories !== undefined) return "xAxis.categories applies to bars only";
-    const problem = checkAxes(o);
+    const problem = checkAxes(o) ?? checkLegend(o);
     if (problem) return problem;
   } else {
     if (o.yAxis !== undefined) return "yAxis applies to lines only";
     if (o.colorAxisUnits !== undefined) return "colorAxisUnits applies to lines only";
+    if (o.legend !== undefined && o.legend !== false) return "legend applies to lines only";
     const onAxis = series.findIndex((s) => s.yAxis !== undefined);
     if (onAxis >= 0) return `series[${onAxis}].yAxis applies to lines only`;
     if (axis !== undefined && axis !== "category") return "xAxis.type must be 'category' for bars";
@@ -146,13 +192,15 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
  * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
  * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis), the colour, the axis index
  * when flagged, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
- * flags (1 has min, 2 has max, 4 right side), min, max, the unit. Tag 5 colours the units.
+ * flags (1 has min, 2 has max, 4 right side), min, max, the unit. Tag 5 colours the units. Tag 6
+ * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default).
  */
 export function encodeOptions(
   series: Series[],
   maxPoints?: number,
   yAxis: YAxis[] = [],
   colorAxisUnits?: boolean,
+  legend?: Legend,
 ): Uint8Array {
   const encoder = new TextEncoder();
   const names = series.map((s) => encoder.encode(s.name ?? ""));
@@ -161,7 +209,8 @@ export function encodeOptions(
     names.reduce((n, name, i) => n + 11 + (series[i].yAxis ? 1 : 0) + name.length, 0) +
     units.reduce((n, unit) => n + 15 + unit.length, 0) +
     (maxPoints === undefined ? 0 : 10) +
-    (colorAxisUnits ? 7 : 0);
+    (colorAxisUnits ? 7 : 0) +
+    (legend ? 12 : 0);
   const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
   let at = 0;
@@ -194,6 +243,14 @@ export function encodeOptions(
     bytes.set(units[i], value + 9);
   });
   if (colorAxisUnits) view.setUint8(record(5, 1), 1);
+  if (legend) {
+    const position = POSITIONS.indexOf(legend.position ?? "bottom");
+    const value = record(6, 6);
+    view.setUint8(value, position);
+    view.setUint8(value + 1, legend.layout === "line" ? 1 : 0);
+    // capped: past an f32 it would arrive as infinity, which the engine reads as "default"
+    view.setFloat32(value + 2, Math.min((position ? legend.width : legend.height) ?? 0, 1e6), true);
+  }
   return bytes;
 }
 

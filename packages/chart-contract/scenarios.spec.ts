@@ -95,6 +95,28 @@ test("forwards colorAxisUnits", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
+const twoLines: Props = { series: [{ type: "line", y: [1, 2, 1] }, { type: "line", y: [8, 9, 8] }] };
+
+test("shows a legend for two series and removes it", async ({ page }) => {
+  await drawn(page, twoLines);
+  await expect.poll(async () => (await look(page)).canvases).toBe(2);
+  await set(page, { ...twoLines, legend: false });
+  await expect.poll(async () => (await look(page)).canvases).toBe(1);
+  expect((await look(page)).height).toBe(180);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("forwards the legend position", async ({ page }) => {
+  await drawn(page, { ...twoLines, legend: { position: "right" } });
+  await expect.poll(async () => (await look(page)).canvases).toBe(2);
+  const beside = await page.evaluate(() => {
+    const box = (css: string) => document.querySelector(`#host ${css}`)!.getBoundingClientRect();
+    return box('[aria-label="legend"]').left >= box("canvas").right;
+  });
+  expect(beside).toBe(true);
+  expect(await errors(page)).toEqual([]);
+});
+
 test("draws a bar chart", async ({ page }) => {
   await drawn(page, bar);
   expect((await look(page)).label).toBe("bar chart");

@@ -5,6 +5,12 @@ const errors: string[] = [];
 const onError = (code: number, message: string) => void errors.push(`${code} ${message}`);
 const box = (id: string) => document.getElementById(id)!;
 const y = [1, 5, 3, 8, 2];
+/** Too many long names for any legend's share of the chart, so it scrolls. */
+const many = Array.from({ length: 12 }, (_, i) => ({
+  type: "line" as const,
+  name: `Sensor reading ${i + 1}`,
+  y: y.map((v) => v + i),
+}));
 
 const charts = [
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
@@ -27,6 +33,11 @@ const charts = [
     colorAxisUnits: true,
     onError,
   }),
+  createChart(box("legend"), { series: many, onError }),
+  createChart(box("line-legend"), { series: many, legend: { layout: "line" }, onError }),
+  createChart(box("left-legend"), { series: many, legend: { position: "left" }, onError }),
+  createChart(box("right-legend"), { series: many, legend: { position: "right" }, onError }),
+  createChart(box("no-legend"), { series: many, legend: false, onError }),
 ];
 await Promise.all(charts.map((c) => c.ready));
 // let several frames and resize observations run

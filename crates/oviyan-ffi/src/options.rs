@@ -3,7 +3,7 @@
 //! add up instead), and any error applies nothing.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
-use oviyan_core::layout::{ChartConfig, Side, YAxis};
+use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Side, YAxis};
 use oviyan_core::ConfigError;
 
 /// Series colour, `u32` as `0xRRGGBBAA`. Tags are never reused or renumbered.
@@ -17,6 +17,9 @@ const TAG_MAX_POINTS: u16 = 3;
 const TAG_Y_AXIS: u16 = 4;
 /// `u8`: 1 writes each unit in its axis's first series colour, 0 does not.
 const TAG_COLOR_UNITS: u16 = 5;
+/// The legend: `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32`
+/// size (0 for the default). Absent means no legend.
+const TAG_LEGEND: u16 = 6;
 
 const FLAG_HAS_COLOR: u8 = 1;
 const FLAG_BAR: u8 = 2;
@@ -80,6 +83,26 @@ fn axis_record(value: &[u8]) -> Option<YAxis> {
     })
 }
 
+fn legend_record(value: &[u8]) -> Option<Legend> {
+    let &[position, layout, a, b, c, d] = value else {
+        return None;
+    };
+    Some(Legend {
+        position: match position {
+            0 => LegendPosition::Bottom,
+            1 => LegendPosition::Left,
+            2 => LegendPosition::Right,
+            _ => return None,
+        },
+        layout: match layout {
+            0 => LegendLayout::Grid,
+            1 => LegendLayout::Line,
+            _ => return None,
+        },
+        size: f32::from_le_bytes([a, b, c, d]),
+    })
+}
+
 /// Applies every record of `blob` on top of `options`, or leaves them untouched on error.
 pub(crate) fn decode(blob: &[u8], options: &mut Options) -> Result<(), ConfigError> {
     use ConfigError::{OptionsBadValue, OptionsTruncated};
@@ -112,6 +135,7 @@ pub(crate) fn decode(blob: &[u8], options: &mut Options) -> Result<(), ConfigErr
                     _ => return Err(OptionsBadValue),
                 }
             }
+            TAG_LEGEND => out.cfg.legend = Some(legend_record(value).ok_or(OptionsBadValue)?),
             _ => {}
         }
     }
@@ -122,7 +146,7 @@ pub(crate) fn decode(blob: &[u8], options: &mut Options) -> Result<(), ConfigErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oviyan_core::layout::{Side, YAxis};
+    use oviyan_core::layout::{Legend, LegendLayout, LegendPosition, Side, YAxis};
     use proptest::prelude::*;
 
     const DEFAULT_RGBA: u32 = 0x2C5282FF;
@@ -267,6 +291,43 @@ mod tests {
         }
     }
 
+    /// A tag 6 record: position, layout, size.
+    fn legend(position: u8, layout: u8, size: f32) -> Vec<u8> {
+        let mut v = vec![position, layout];
+        v.extend(size.to_le_bytes());
+        record(6, &v)
+    }
+
+    #[test]
+    fn legend_record_is_applied() {
+        let (r, out) = decoded(&legend(2, 1, 90.0));
+        assert_eq!(r, Ok(()));
+        let want = Legend {
+            position: LegendPosition::Right,
+            layout: LegendLayout::Line,
+            size: 90.0,
+        };
+        assert_eq!(out.cfg.legend, Some(want));
+        assert_eq!(decoded(&[]).1.cfg.legend, None);
+    }
+
+    #[test]
+    fn bad_legend_record_is_refused() {
+        let bad = [
+            record(6, &[0; 5]),
+            record(6, &[0; 7]),
+            legend(3, 0, 0.0),
+            legend(0, 2, 0.0),
+        ];
+        for bad in bad {
+            let b = [color(0x11223344), bad].concat();
+            let (r, out) = decoded(&b);
+            assert_eq!(r, Err(ConfigError::OptionsBadValue), "{b:?}");
+            assert_eq!(out.cfg.legend, None);
+            assert_eq!(out.cfg.line_rgba, DEFAULT_RGBA);
+        }
+    }
+
     #[test]
     fn max_points_is_applied() {
         let (r, out) = decoded(&max_points(123));
@@ -352,6 +413,7 @@ mod tests {
             ("color", color(DEFAULT_RGBA)),
             ("series_two", two),
             ("max_points", max_points(20_000_000)),
+            ("legend", legend(0, 1, 0.0)),
         ] {
             let path = format!("{dir}/{name}.bin");
             if std::env::var_os("UPDATE_GOLDEN").is_some_and(|v| v == "1") {

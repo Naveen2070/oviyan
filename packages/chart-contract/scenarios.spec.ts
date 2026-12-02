@@ -128,6 +128,21 @@ test("draws a time axis", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
+test("draws a time axis in a time zone and refuses an unknown one", async ({ page }) => {
+  // two days across New York's daylight saving change (2026-03-08)
+  const x = [0, 12, 24, 36, 48].map((h) => Date.UTC(2026, 2, 7, 12 + h));
+  const timed = (tz?: string): Props => ({ series: [{ type: "line", x, y: [2, 6, 3, 8, 4] }], xAxis: { type: "time", tz } });
+  await drawn(page, timed());
+  const utc = (await look(page)).ink;
+  await set(page, timed("America/New_York"));
+  await expect.poll(async () => (await look(page)).ink).not.toBe(utc);
+  expect(await errors(page)).toEqual([]);
+  const zoned = (await look(page)).ink;
+  await set(page, timed("Mars/Olympus"));
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002]);
+  expect((await look(page)).ink).toBe(zoned); // the last picture stays
+});
+
 test("draws a bar chart", async ({ page }) => {
   await drawn(page, bar);
   expect((await look(page)).label).toBe("bar chart");

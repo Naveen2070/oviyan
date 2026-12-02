@@ -4,11 +4,13 @@ import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   istAxis,
+  nyAxis,
   lineLegend,
   many,
   months,
   randomValues,
   rightLegend,
+  spring,
   timed,
   two,
   unitAxes,
@@ -45,6 +47,8 @@ function Demo() {
       <h2>Time axis in UTC, then in IST through an offset</h2>
       <Chart series={timed} xAxis={utcAxis} width={600} height={220} />
       <Chart series={timed} xAxis={istAxis} width={600} height={220} />
+      <h2>Time axis in New York time, across the daylight saving change</h2>
+      <Chart series={spring} xAxis={nyAxis} width={600} height={220} />
     </main>
   );
 }

@@ -33,4 +33,12 @@ A third host callback during layout, with up to 512 calls per axis.
 
 ## Not in this step
 
-Time zones from `Intl` (2e), two-line labels, locales, per-zoom format strings, sub-second ticks, week numbers, Sunday weeks, a time axis on bars.
+Two-line labels, locales, per-zoom format strings, sub-second ticks, week numbers, Sunday weeks, a time axis on bars.
+
+## Addendum: time zones from `Intl` (step 2e)
+
+`xAxis.tz` takes an IANA name or `"local"` and becomes the offset callback, in TypeScript only: the core, the display list and the wasm API are unchanged. UTC stays the default. `tz` with `offset`, an unknown zone, or `tz` without a time axis is an `InvalidOption` error, so a typo never draws UTC quietly.
+
+The offset is read by formatting the instant in the zone and rebuilding the local time from its parts (`Intl.DateTimeFormat`, `formatToParts`), exact to the second. Rejected: reading the `longOffset` zone name (needs newer browsers, loses odd historical offsets) and a per-zone transition table (more code and an invalidation story; the upgrade if panning makes per-frame cost matter). Cost: about 18 microseconds per call, cached per second.
+
+Not promised: dates before 1970, whose zone history differs between browsers.

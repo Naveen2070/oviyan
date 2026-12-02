@@ -6,11 +6,13 @@ import { bootstrapApplication } from "@angular/platform-browser";
 import { OviyanChartComponent, type Series } from "@oviyan/angular";
 import {
   istAxis,
+  nyAxis,
   lineLegend,
   many,
   months,
   randomValues,
   rightLegend,
+  spring,
   timed,
   two,
   unitAxes,
@@ -30,6 +32,8 @@ class Demo {
   readonly timed = timed;
   readonly utcAxis = utcAxis;
   readonly istAxis = istAxis;
+  readonly spring = spring;
+  readonly nyAxis = nyAxis;
   private readonly values = signal(randomValues());
   // computed: a new series object copies the data into the engine again
   readonly line = computed<Series[]>(() => [{ type: "line", y: this.values() }]);
@@ -63,6 +67,8 @@ Component({
     <h2>Time axis in UTC, then in IST through an offset</h2>
     <oviyan-chart [series]="timed" [xAxis]="utcAxis" [width]="600" [height]="220" />
     <oviyan-chart [series]="timed" [xAxis]="istAxis" [width]="600" [height]="220" />
+    <h2>Time axis in New York time, across the daylight saving change</h2>
+    <oviyan-chart [series]="spring" [xAxis]="nyAxis" [width]="600" [height]="220" />
   `,
 })(Demo);
 

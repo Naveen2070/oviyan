@@ -34,3 +34,7 @@ export const timed = [{ type: "line" as const, x: day, y: [2, 6, 3, 8, 4] }];
 export const utcAxis = { type: "time" as const };
 /** India Standard Time, +5.5 h, given as an offset callback. */
 export const istAxis = { type: "time" as const, offset: () => 19_800_000 };
+
+/** Two days across New York's daylight saving change (2026-03-08), in New York time. */
+export const spring = [{ type: "line" as const, x: [0, 12, 24, 36, 48].map((h) => Date.UTC(2026, 2, 7, 12 + h)), y: [2, 6, 3, 8, 4] }];
+export const nyAxis = { type: "time" as const, tz: "America/New_York" };

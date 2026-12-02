@@ -1,4 +1,5 @@
 // The orchestrator: owns the canvas, observers, frame scheduling, errors and destroy.
+import { offsetFor } from "./tz.ts";
 import { Bridge, initOviyan, isReady, whenLoaded, type BuildData } from "./bridge.ts";
 import { ERRORS, errorMessage } from "./errors.ts";
 import { guard, guardText } from "./host.ts";
@@ -53,7 +54,9 @@ function crash(error: unknown): void {
 /** The guarded time axis callbacks of a line chart's options, or undefined ones. */
 function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => void) {
   const time = series[0].type !== "bar" && xAxis?.type === "time";
-  const offset = time && xAxis.offset ? guard(xAxis.offset, () => failed("time offset")) : undefined;
+  const zone = time && xAxis.tz ? offsetFor(xAxis.tz) : undefined;
+  const given = zone ?? (time ? xAxis.offset : undefined);
+  const offset = given ? guard(given, () => failed("time offset")) : undefined;
   const formatTick =
     time && xAxis.formatTick
       ? guardText(

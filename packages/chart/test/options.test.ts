@@ -207,6 +207,21 @@ describe("time axis options", () => {
     expect(checkOptions(options as ChartOptions)).toContain(part);
   });
 
+  it("accepts a zone name and 'local' on a time axis", () => {
+    for (const tz of ["Asia/Kolkata", "local"]) {
+      expect(checkOptions(timeLine({ type: "time", tz }) as ChartOptions)).toBeNull();
+    }
+  });
+  it.each<[string, unknown, string]>([
+    ["a zone that is not a string", timeLine({ type: "time", tz: 5 }), "xAxis.tz must be a string"],
+    ["an unknown zone", timeLine({ type: "time", tz: "Mars/Olympus" }), "xAxis.tz is not a known time zone: Mars/Olympus"],
+    ["a zone on a value axis", timeLine({ type: "value", tz: "UTC" }), "xAxis.tz applies to a time axis only"],
+    ["a zone on bars", { ...bar, xAxis: { type: "category", categories: ["a"], tz: "UTC" } }, "xAxis.tz applies to a time axis only"],
+    ["a zone with an offset", timeLine({ type: "time", tz: "UTC", offset: () => 0 }), "xAxis.tz and xAxis.offset cannot both be set"],
+  ])("refuses %s", (_name, options, message) => {
+    expect(checkOptions(options as ChartOptions)).toBe(message);
+  });
+
   const blob = (time?: boolean) => encodeOptions([], undefined, undefined, undefined, undefined, time);
   it("writes the time axis record last, and nothing for a linear axis", () => {
     expect(Array.from(blob(true))).toEqual([7, 0, 1, 0, 0, 0, 1]);

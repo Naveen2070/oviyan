@@ -1007,6 +1007,39 @@ describe("time axis", () => {
     expect(copies).toHaveBeenCalledTimes(2);
   });
 
+  it("draws in the zone a name gives", async () => {
+    const kolkata = await drawnTime({ type: "time", tz: "Asia/Kolkata" });
+    expect(texts(kolkata.box)).toEqual(expect.arrayContaining(["06:00", "12:00", "Fri 2"]));
+    expect(texts(kolkata.box)).not.toContain("2026"); // UTC would draw the year tick
+    expect(kolkata.onError).not.toHaveBeenCalled();
+    // New York is 5 h behind UTC in January: the window opens at 19:00 local
+    const ny = await drawnTime({ type: "time", tz: "America/New_York" });
+    expect(texts(ny.box)).toEqual(expect.arrayContaining(["21:00", "18:00"]));
+    expect(texts(ny.box)).not.toContain("Fri 2");
+    expect(ny.onError).not.toHaveBeenCalled();
+  });
+
+  it("swaps a changed zone without copying the data again", async () => {
+    const s = await setup();
+    const copies = vi.spyOn(s.bridge.Bridge.prototype, "setData");
+    const box = s.dom.container(640, 360);
+    const chart = s.createChart(box, timed({ type: "time" }, { onError: s.onError }));
+    s.dom.tick();
+    const first = texts(box).length;
+    chart.update({ xAxis: { type: "time", tz: "Asia/Kolkata" } });
+    s.dom.tick();
+    expect(copies).toHaveBeenCalledTimes(1);
+    const zoned = texts(box).slice(first);
+    expect(zoned).toContain("06:00");
+    expect(zoned).not.toContain("2026");
+    // dropping the zone returns to UTC, still without a copy
+    chart.update({ xAxis: { type: "time" } });
+    s.dom.tick();
+    expect(copies).toHaveBeenCalledTimes(1);
+    expect(texts(box).slice(first + zoned.length)).toContain("2026");
+    expect(s.onError).not.toHaveBeenCalled();
+  });
+
   it("redraws when the offset changes", async () => {
     const { dom, box, chart } = await drawnTime({ type: "time" });
     const before = texts(box).length;

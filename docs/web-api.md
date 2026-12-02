@@ -45,6 +45,7 @@ export interface XAxis {
   type?: 'category' | 'value' | 'time'; // default 'value'; 'time' is for lines
   categories?: string[];
   offset?: (utcMs: number) => number; // time axis: ms to add to UTC for local time; UTC when absent
+  tz?: string; // time axis: an IANA zone name or 'local' (the viewer's zone); excludes offset
   formatTick?: (utcMs: number, tier: TimeTier) => string; // time axis: replaces a tick's label
 }
 
@@ -108,7 +109,6 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 - After `destroy`, `onError` is not called.
 - `ready` is already resolved for handles created in `'async'` and `'sync'` modes.
 - `destroy` may be called more than once.
-- `xAxis.tz` is added in step 2e.
 
 ## Y axes
 
@@ -136,9 +136,10 @@ createChart(box, {
 
 ## Time axis
 
-`xAxis: { type: 'time' }` makes x a time axis on a line chart. x values are epoch milliseconds. A bar chart refuses it. Ticks sit on calendar boundaries of the local time; local time is UTC unless `offset` is given (time zones from `Intl` come in step 2e).
+`xAxis: { type: 'time' }` makes x a time axis on a line chart. x values are epoch milliseconds. A bar chart refuses it. Ticks sit on calendar boundaries of the local time; local time is UTC unless `tz` or `offset` is given.
 
 - `offset(utcMs)` returns the milliseconds to add to a UTC instant to get local time, for example `19_800_000` for India. It is called for the instants the axis needs, up to 512 times per axis per layout; after that the last answer is reused. The answer is clamped to plus or minus 26 hours, and NaN, a throw or a non-number counts as 0.
+- `tz` is an IANA zone name (`'Asia/Kolkata'`, `'America/New_York'`) or `'local'`, the viewer's own zone. The offset comes from the browser's `Intl`, exact to the second, so daylight saving and half-hour zones are right; dates before 1970 are not promised, because zone history differs between browsers. Labels stay English. Changing `tz` through `update` redraws without copying the data again.
 - A local time inside a daylight saving gap draws at the first valid instant. A repeated local time draws at its first occurrence. Weeks start on Monday.
 - The step is the one closest to the span divided by the tick count (6 unless the core is told otherwise): seconds 1, 5, 15, 30; minutes 1, 5, 15, 30; hours 1, 3, 6, 12; days 1, 2; one week; months 1, 3; years 1, 2, 5, 10, 20, 50, 100 and on in 1-2-5 steps. Years align to multiples of the step, three-month steps start in January, April, July and October, and two-day steps align to an even local day number.
 - Each tick has a tier, the largest boundary its local time sits on: `year` (January 1 at midnight), `month` (the 1st at midnight), `day` (midnight), `hour`, `minute` or `second`.
@@ -152,7 +153,7 @@ createChart(box, {
 | `second`         | with seconds  | `10:00:15` |
 
 - `formatTick(utcMs, tier)` may replace a label. A throw, a value that is not a string, an empty string or one over 64 bytes of UTF-8 keeps the English label for that tick. A throw from `offset` or `formatTick` is reported once per draw with code 1000.
-- `offset` and `formatTick` need `type: 'time'`, and must be functions.
+- `offset`, `formatTick` and `tz` need `type: 'time'`; the callbacks must be functions and `tz` a string. An unknown zone name, or `tz` together with `offset`, is an `InvalidOption` error (1002); nothing falls back to UTC silently. `offset` stays for hosts without `Intl`.
 - Neighbouring labels that would overlap are dropped, as on any x axis.
 
 ## Legend

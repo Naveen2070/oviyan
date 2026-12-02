@@ -1,4 +1,5 @@
 // Option types, validation and the bytes that cross into WASM (docs/web-api.md). No WASM import.
+import { isZone } from "./tz.ts";
 
 export type CreationMode = "deferred" | "async" | "sync";
 
@@ -28,6 +29,8 @@ export interface XAxis {
   offset?: (utcMs: number) => number;
   /** Time axis: a label for a tick, or anything else (a throw too) to keep the English label. */
   formatTick?: (utcMs: number, tier: TimeTier) => string;
+  /** Time axis: an IANA zone name or "local" (the viewer's zone). UTC when absent. Excludes offset. */
+  tz?: string;
 }
 
 export interface Legend {
@@ -167,6 +170,13 @@ export function checkOptions(o: ChartOptions): string | null {
     if (callback === undefined) continue;
     if (typeof callback !== "function") return `xAxis.${key} must be a function`;
     if (axis !== "time") return `xAxis.${key} applies to a time axis only`;
+  }
+  const tz = xAxis?.tz;
+  if (tz !== undefined) {
+    if (typeof tz !== "string") return "xAxis.tz must be a string";
+    if (axis !== "time") return "xAxis.tz applies to a time axis only";
+    if (xAxis?.offset !== undefined) return "xAxis.tz and xAxis.offset cannot both be set";
+    if (!isZone(tz)) return `xAxis.tz is not a known time zone: ${tz}`;
   }
   if (!bar) {
     if (axis !== undefined && axis !== "value" && axis !== "time") return "xAxis.type must be 'time' or 'value' for a line";

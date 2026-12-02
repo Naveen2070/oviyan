@@ -16,11 +16,19 @@ const many = Array.from({ length: 12 }, (_, i) => ({
 const day = [0, 6, 12, 18, 24].map((h) => Date.UTC(2026, 0, 1, h));
 const timed = { type: "line" as const, x: day, y: [2, 6, 3, 8, 4] };
 
+/** Two days across New York's daylight saving change (2026-03-08). */
+const spring = [0, 12, 24, 36, 48].map((h) => Date.UTC(2026, 2, 7, 12 + h));
+
 const charts = [
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
   createChart(box("time"), { series: [timed], xAxis: { type: "time" }, onError }),
   createChart(box("time-ist"), { series: [timed], xAxis: { type: "time", offset: () => 19_800_000 }, onError }),
+  createChart(box("time-ny"), {
+    series: [{ type: "line", x: spring, y: [2, 6, 3, 8, 4] }],
+    xAxis: { type: "time", tz: "America/New_York" },
+    onError,
+  }),
   createChart(box("auto"), { series: [{ type: "line", y }], onError }),
   createChart(box("titled"), { series: [{ type: "line", y }], onError }),
   createChart(box("two"), {

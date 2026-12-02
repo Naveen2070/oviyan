@@ -24,3 +24,14 @@ test("an offset moves the labels", async ({ page }) => {
   const [utc, ist] = [await labelBand(page, "time"), await labelBand(page, "time-ist")];
   expect(ist).not.toEqual(utc);
 });
+
+test("a zone name moves the labels, and differs from a fixed IST offset", async ({ page }) => {
+  const [utc, ny, ist] = [
+    await labelBand(page, "time"),
+    await labelBand(page, "time-ny"),
+    await labelBand(page, "time-ist"),
+  ];
+  expect(ny).not.toEqual(utc);
+  expect(ny).not.toEqual(ist);
+  expect(await page.evaluate(() => (window as unknown as { __errors: string[] }).__errors)).toEqual([]);
+});

@@ -2,3 +2,35 @@
 export const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const randomValues = (): number[] => months.map(() => 10 + Math.round(Math.random() * 90));
+
+// Constants, so the components never copy them into the engine again.
+const base = [1, 5, 3, 8, 2];
+
+/** Several line series: one per step 2a-2c page section. */
+export const two = [
+  { type: "line" as const, name: "Inlet", y: [1, 2, 1, 2, 1] },
+  { type: "line" as const, name: "Outlet", y: [8, 9, 8, 9, 8] },
+];
+
+/** Two y axes, one per unit, with the series coloured by axis. */
+export const volts = [
+  { type: "line" as const, name: "Voltage", y: [220, 238, 225, 240, 228] },
+  { type: "line" as const, name: "Current", y: [2, 6, 3, 7, 4], yAxis: 1 },
+];
+export const unitAxes = [{ unit: "V" }, { unit: "A" }];
+
+/** Twelve long names, too many for any legend's share, so the legend scrolls. */
+export const many = Array.from({ length: 12 }, (_, i) => ({
+  type: "line" as const,
+  name: `Sensor reading ${i + 1}`,
+  y: base.map((v) => v + i),
+}));
+export const lineLegend = { layout: "line" as const };
+export const rightLegend = { position: "right" as const };
+
+/** One day of readings, x in epoch milliseconds (2026-01-01, UTC). */
+export const day = [0, 6, 12, 18, 24].map((h) => Date.UTC(2026, 0, 1, h));
+export const timed = [{ type: "line" as const, x: day, y: [2, 6, 3, 8, 4] }];
+export const utcAxis = { type: "time" as const };
+/** India Standard Time, +5.5 h, given as an offset callback. */
+export const istAxis = { type: "time" as const, offset: () => 19_800_000 };

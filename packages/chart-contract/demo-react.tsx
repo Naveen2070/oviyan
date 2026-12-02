@@ -2,7 +2,19 @@
 import { Chart, type Series } from "@oviyan/react";
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { months, randomValues } from "./demo-data.ts";
+import {
+  istAxis,
+  lineLegend,
+  many,
+  months,
+  randomValues,
+  rightLegend,
+  timed,
+  two,
+  unitAxes,
+  utcAxis,
+  volts,
+} from "./demo-data.ts";
 
 const xAxis = { categories: months }; // a constant, so it is never copied again
 
@@ -22,6 +34,17 @@ function Demo() {
       <Chart series={bar} xAxis={xAxis} className="sized" />
       <h2>No height anywhere: 300px, with a console warning</h2>
       <Chart series={line} />
+      <h2>Several lines</h2>
+      <Chart series={two} width={600} height={220} />
+      <h2>Two y axes, coloured by unit</h2>
+      <Chart series={volts} yAxis={unitAxes} colorAxisUnits width={600} height={220} />
+      <h2>Scrolling legend: below, as one line, and at the right</h2>
+      <Chart series={many} width={600} height={260} />
+      <Chart series={many} legend={lineLegend} width={600} height={220} />
+      <Chart series={many} legend={rightLegend} width={600} height={220} />
+      <h2>Time axis in UTC, then in IST through an offset</h2>
+      <Chart series={timed} xAxis={utcAxis} width={600} height={220} />
+      <Chart series={timed} xAxis={istAxis} width={600} height={220} />
     </main>
   );
 }

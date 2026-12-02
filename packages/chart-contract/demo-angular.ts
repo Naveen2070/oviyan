@@ -4,10 +4,32 @@ import "@angular/compiler";
 import { Component, computed, signal } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { OviyanChartComponent, type Series } from "@oviyan/angular";
-import { months, randomValues } from "./demo-data.ts";
+import {
+  istAxis,
+  lineLegend,
+  many,
+  months,
+  randomValues,
+  rightLegend,
+  timed,
+  two,
+  unitAxes,
+  utcAxis,
+  volts,
+} from "./demo-data.ts";
 
 class Demo {
   readonly xAxis = { categories: months }; // a field, so it is never copied again
+  // fields too: the template can only read what the class holds
+  readonly two = two;
+  readonly volts = volts;
+  readonly unitAxes = unitAxes;
+  readonly many = many;
+  readonly lineLegend = lineLegend;
+  readonly rightLegend = rightLegend;
+  readonly timed = timed;
+  readonly utcAxis = utcAxis;
+  readonly istAxis = istAxis;
   private readonly values = signal(randomValues());
   // computed: a new series object copies the data into the engine again
   readonly line = computed<Series[]>(() => [{ type: "line", y: this.values() }]);
@@ -30,6 +52,17 @@ Component({
     <oviyan-chart class="sized" [series]="bar()" [xAxis]="xAxis" />
     <h2>No height anywhere: 300px, with a console warning</h2>
     <oviyan-chart [series]="line()" />
+    <h2>Several lines</h2>
+    <oviyan-chart [series]="two" [width]="600" [height]="220" />
+    <h2>Two y axes, coloured by unit</h2>
+    <oviyan-chart [series]="volts" [yAxis]="unitAxes" [colorAxisUnits]="true" [width]="600" [height]="220" />
+    <h2>Scrolling legend: below, as one line, and at the right</h2>
+    <oviyan-chart [series]="many" [width]="600" [height]="260" />
+    <oviyan-chart [series]="many" [legend]="lineLegend" [width]="600" [height]="220" />
+    <oviyan-chart [series]="many" [legend]="rightLegend" [width]="600" [height]="220" />
+    <h2>Time axis in UTC, then in IST through an offset</h2>
+    <oviyan-chart [series]="timed" [xAxis]="utcAxis" [width]="600" [height]="220" />
+    <oviyan-chart [series]="timed" [xAxis]="istAxis" [width]="600" [height]="220" />
   `,
 })(Demo);
 

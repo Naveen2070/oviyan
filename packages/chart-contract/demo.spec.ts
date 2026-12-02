@@ -21,7 +21,7 @@ test("the demo page draws its charts and follows new data", async ({ page }, inf
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (m) => m.type() === "error" && !m.text().includes("favicon") && problems.push(m.text()));
   await page.goto(info.project.metadata.demo as string);
-  await expect.poll(async () => (await canvases(page)).filter((c) => c.painted > 500).length).toBe(3);
+  await expect.poll(async () => (await canvases(page)).filter((c) => c.painted > 500).length).toBeGreaterThanOrEqual(10); // 10 charts, and a legend canvas for each series chart
   const before = await canvases(page);
   expect(before[2].height).toBe(300); // the box with no height
 

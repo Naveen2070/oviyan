@@ -1,0 +1,35 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=31 floats=135 ints=99 text=40
+Line x0=19.20 y0=146.50 x1=311.20 y1=146.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=120.50 x1=311.20 y1=120.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=94.50 x1=311.20 y1=94.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=67.50 x1=311.20 y1=67.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=41.50 x1=311.20 y1=41.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=14.50 x1=311.20 y1=14.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=60.50 y0=8.00 x1=60.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=102.50 y0=8.00 x1=102.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=144.50 y0=8.00 x1=144.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=186.50 y0=8.00 x1=186.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=227.50 y0=8.00 x1=227.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=269.50 y0=8.00 x1=269.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=311.50 y0=8.00 x1=311.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.50 y0=8.00 x1=19.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=19.20 y0=153.50 x1=311.20 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=15.20 y=146.98 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=15.20 y=120.51 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "1"
+Text x=15.20 y=94.04 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "2"
+Text x=15.20 y=67.56 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "3"
+Text x=15.20 y=41.09 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "4"
+Text x=15.20 y=14.62 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "5"
+Text x=19.20 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "2026"
+Text x=60.91 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Fri 2"
+Text x=102.63 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Sat 3"
+Text x=144.34 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Sun 4"
+Text x=186.06 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 5"
+Text x=227.77 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Tue 6"
+Text x=269.49 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Wed 7"
+ClipRect x=19.20 y=8.00 w=292.00 h=145.60
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=8 pts=(19.20,146.98) (60.91,94.04) (102.63,120.51) (144.34,67.56) (186.06,94.04) (227.77,41.09) (269.49,67.56) (311.20,14.62)
+Restore

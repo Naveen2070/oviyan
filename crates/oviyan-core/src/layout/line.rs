@@ -10,11 +10,13 @@ use crate::dl::Builder;
 use crate::downsample::{query, scan, Pyramid, Window};
 use crate::error::ConfigError;
 use crate::limits::{
-    within_point_budget, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_UNIT_BYTES, MAX_Y_AXES,
+    within_point_budget, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_TICK_LABEL_BYTES,
+    MAX_UNIT_BYTES, MAX_Y_AXES,
 };
 use crate::scale::{snap_hairline, Linear};
 use crate::text::{safe_width, TextMeasurer};
-use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals};
+use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals, time_ticks};
+use crate::timefmt::{civil, english_label};
 
 /// Reusable downsampling buffers.
 #[derive(Default)]
@@ -304,12 +306,31 @@ pub fn build_lines_prevalidated(
         })
         .collect();
 
-    let x_ticks = nice_ticks(x0, x1, cfg.x_ticks);
-    let x_step = tick_step(&x_ticks, x0, x1);
-    let x_labels: Vec<(String, f64)> = x_ticks
-        .iter()
-        .map(|&v| measured(format_tick(v, x_step)))
-        .collect();
+    let (x_ticks, x_labels): (Vec<f64>, Vec<(String, f64)>) = match &cfg.x_time {
+        None => {
+            let ticks = nice_ticks(x0, x1, cfg.x_ticks);
+            let step = tick_step(&ticks, x0, x1);
+            let labels = ticks
+                .iter()
+                .map(|&v| measured(format_tick(v, step)))
+                .collect();
+            (ticks, labels)
+        }
+        Some(t) => {
+            let ticks = time_ticks(x0, x1, cfg.x_ticks, &*t.offsets);
+            let labels = ticks
+                .iter()
+                .map(|k| {
+                    let host = t.formatter.as_ref().and_then(|f| f.format(k.ms, k.tier));
+                    let label = host
+                        .filter(|s| !s.is_empty() && s.len() <= MAX_TICK_LABEL_BYTES)
+                        .unwrap_or_else(|| english_label(&civil(k.ms + k.offset), k.tier));
+                    measured(label)
+                })
+                .collect();
+            (ticks.iter().map(|k| k.ms).collect(), labels)
+        }
+    };
 
     // each axis is a column; on each side the first one listed touches the plot
     let (pad, gap) = (f64::from(PAD), f64::from(LABEL_GAP));
@@ -1665,6 +1686,113 @@ mod tests {
             if trusted.is_ok() {
                 prop_assert!(decode(b.finish().bytes).is_ok());
             }
+        }
+    }
+
+    mod time_axis {
+        use super::*;
+        use crate::layout::TimeAxis;
+        use crate::timefmt::{days_from_civil, TickFormatter, Tier};
+        use std::rc::Rc;
+
+        fn iso(y: i64, mo: u32, d: u32, h: u32, mi: u32) -> f64 {
+            ((days_from_civil(y, mo, d) * 86_400 + i64::from(h * 3600 + mi * 60)) * 1000) as f64
+        }
+
+        fn day() -> (Vec<f64>, Vec<f32>) {
+            (
+                vec![iso(2026, 1, 1, 0, 0), iso(2026, 1, 2, 0, 0)],
+                vec![0.0, 1.0],
+            )
+        }
+
+        fn time_cfg(axis: TimeAxis) -> ChartConfig {
+            ChartConfig {
+                x_time: Some(axis),
+                ..ChartConfig::default()
+            }
+        }
+
+        /// The x axis label texts, in drawing order.
+        fn x_label_texts(d: &Decoded) -> Vec<String> {
+            let flags = text_flags(HAlign::Center, VAlign::Top, Dir::Auto);
+            d.ops
+                .iter()
+                .filter_map(|o| match o {
+                    Op::Text { text, flags: f, .. } if *f == flags => Some(text.clone()),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        struct Fmt(fn(f64, Tier) -> Option<String>);
+
+        impl TickFormatter for Fmt {
+            fn format(&self, utc_ms: f64, tier: Tier) -> Option<String> {
+                (self.0)(utc_ms, tier)
+            }
+        }
+
+        fn with_formatter(f: fn(f64, Tier) -> Option<String>) -> TimeAxis {
+            TimeAxis {
+                formatter: Some(Rc::new(Fmt(f))),
+                ..TimeAxis::utc()
+            }
+        }
+
+        #[test]
+        fn utc_labels_follow_the_calendar() {
+            let (x, y) = day();
+            let (layout, d) = run(&time_cfg(TimeAxis::utc()), &x, &y).unwrap();
+            assert_eq!(
+                x_label_texts(&d),
+                ["2026", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "Fri 2"]
+            );
+            let want: Vec<f64> = [0, 3, 6, 9, 12, 15, 18, 21, 24]
+                .iter()
+                .map(|h| x[0] + f64::from(*h) * 3_600_000.0)
+                .collect();
+            assert_eq!(layout.x_ticks, want);
+        }
+
+        #[test]
+        fn a_host_formatter_replaces_labels_and_bad_answers_fall_back() {
+            let (x, y) = day();
+            let english = x_label_texts(&run(&time_cfg(TimeAxis::utc()), &x, &y).unwrap().1);
+            let drawn = |f: fn(f64, Tier) -> Option<String>| {
+                x_label_texts(&run(&time_cfg(with_formatter(f)), &x, &y).unwrap().1)
+            };
+            assert_eq!(drawn(|_, _| Some(String::new())), english);
+            assert_eq!(drawn(|_, _| Some("x".repeat(100))), english);
+            assert_eq!(drawn(|_, _| None), english);
+            let custom = drawn(|_, _| Some("X".to_string()));
+            assert_eq!(custom.len(), english.len());
+            assert!(custom.iter().all(|s| s == "X"), "{custom:?}");
+        }
+
+        #[test]
+        fn a_narrow_chart_thins_labels_without_panicking() {
+            let (x, y) = day();
+            let cfg = ChartConfig {
+                width: 60.0,
+                ..time_cfg(TimeAxis::utc())
+            };
+            let (layout, d) = run(&cfg, &x, &y).unwrap();
+            assert!(x_label_texts(&d).len() < layout.x_ticks.len());
+        }
+
+        #[test]
+        fn zero_width_and_reversed_inputs_do_not_panic() {
+            let (x, y) = day();
+            let cfg = ChartConfig {
+                x_domain: Some((x[0], x[0])),
+                ..time_cfg(TimeAxis::utc())
+            };
+            assert!(run(&cfg, &x, &y).is_ok());
+            let rev = [x[1], x[0]];
+            let _ = run(&time_cfg(TimeAxis::utc()), &rev, &y);
+            let one = [x[0]];
+            assert!(run(&time_cfg(TimeAxis::utc()), &one, &[1.0]).is_ok());
         }
     }
 }

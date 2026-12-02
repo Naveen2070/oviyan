@@ -8,9 +8,10 @@ use oviyan_core::layout::bar::{build_bar, Bars};
 use oviyan_core::layout::legend::build_chart;
 use oviyan_core::layout::line::{build_line, build_lines, LineScratch};
 use oviyan_core::layout::{
-    ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, Side, YAxis,
+    ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, Side, TimeAxis, YAxis,
 };
 use oviyan_core::text::FixedWidth;
+use std::rc::Rc;
 
 /// One of each op plus a gap split, a single-point run, a set flag, negative zero and non-ASCII
 /// text with escapes.
@@ -95,6 +96,35 @@ fn small(dpr: f32) -> ChartConfig {
 fn line_basic() {
     let (x, y) = series(20);
     assert_golden!("line_basic", line_chart(&small(1.0), &x, &y));
+}
+
+fn time_chart(axis: TimeAxis, x: &[f64], y: &[f32]) -> Vec<u8> {
+    let cfg = ChartConfig {
+        x_time: Some(axis),
+        ..small(1.0)
+    };
+    line_chart(&cfg, x, y)
+}
+
+#[test]
+fn time_utc() {
+    let x: Vec<f64> = (0..8).map(|i| common::iso(2026, 1, 1 + i, 0, 0)).collect();
+    let y = [0.0, 2.0, 1.0, 3.0, 2.0, 4.0, 3.0, 5.0];
+    assert_golden!("time_utc", time_chart(TimeAxis::utc(), &x, &y));
+}
+
+#[test]
+fn time_fixed_ist() {
+    let start = common::iso(2026, 5, 31, 18, 30);
+    let x: Vec<f64> = (0..7)
+        .map(|i| start + f64::from(i) * 6.0 * 3_600_000.0)
+        .collect();
+    let y = [0.0, 2.0, 1.0, 3.0, 2.0, 4.0, 3.0];
+    let axis = TimeAxis {
+        offsets: Rc::new(common::IST_TABLE),
+        formatter: None,
+    };
+    assert_golden!("time_fixed_ist", time_chart(axis, &x, &y));
 }
 
 #[test]

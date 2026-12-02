@@ -1,8 +1,12 @@
 //! "Nice" tick generation (1/2/5 x 10^k steps), d3-style. All maths goes through `math` so every
 //! target produces the same ticks.
 
-use crate::limits::MAX_TICKS;
+use crate::limits::{MAX_OFFSET_CALLS, MAX_TICKS};
 use crate::math;
+use crate::timefmt::{
+    civil, clean_offset, days_from_civil, local_to_utc, tier_of, OffsetSource, Tier,
+};
+use std::cell::Cell;
 
 /// Largest integer k with `10^k <= x`, for finite `x > 0` (0 otherwise). Exact at powers of ten:
 /// libm's `log10` can land a hair either side of an integer, so the estimate is corrected against
@@ -104,48 +108,220 @@ pub fn tick_decimals(start: f64, step: f64) -> usize {
         .unwrap_or(top) as usize
 }
 
-/// Fixed time steps in ms, from 1 s to ~1 year. Ticks are in UTC.
-// ponytail: UTC only, no calendar-aware month/year steps; add when time axes need local-time labels.
-const TIME_STEPS_MS: &[f64] = &[
-    1e3,
-    5e3,
-    15e3,
-    30e3,
-    60e3,
-    5.0 * 60e3,
-    15.0 * 60e3,
-    30.0 * 60e3,
-    3600e3,
-    3.0 * 3600e3,
-    6.0 * 3600e3,
-    12.0 * 3600e3,
-    86400e3,
-    2.0 * 86400e3,
-    7.0 * 86400e3,
-    30.0 * 86400e3,
-    90.0 * 86400e3,
-    365.0 * 86400e3,
+/// A calendar tick: a UTC instant and the largest calendar boundary its local time sits on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimeTick {
+    pub ms: f64,
+    pub tier: Tier,
+    /// The (sanitised) offset used for this tick: local time is `ms + offset`.
+    pub offset: f64,
+}
+
+const SEC: f64 = 1e3;
+const MIN: f64 = 60.0 * SEC;
+const HOUR: f64 = 60.0 * MIN;
+const DAY: f64 = 24.0 * HOUR;
+/// Local days from the epoch (a Thursday) to the first Monday, 1970-01-05.
+const FIRST_MONDAY: f64 = 4.0 * DAY;
+/// Calendar steps compare by these lengths only; the real boundaries follow the calendar.
+const MONTH_NOMINAL: f64 = 30.4375 * DAY;
+const YEAR_NOMINAL: f64 = 365.25 * DAY;
+/// x beyond this (about 3 million years) draws no ticks.
+const TIME_LIMIT_MS: f64 = 1e17;
+
+#[derive(Clone, Copy)]
+enum Unit {
+    Second,
+    Minute,
+    Hour,
+    Day,
+    Week,
+    Month,
+    Year,
+}
+
+#[derive(Clone, Copy)]
+struct Step {
+    unit: Unit,
+    n: i64,
+}
+
+impl Step {
+    fn nominal_ms(self) -> f64 {
+        let unit = match self.unit {
+            Unit::Second => SEC,
+            Unit::Minute => MIN,
+            Unit::Hour => HOUR,
+            Unit::Day => DAY,
+            Unit::Week => 7.0 * DAY,
+            Unit::Month => MONTH_NOMINAL,
+            Unit::Year => YEAR_NOMINAL,
+        };
+        unit * self.n as f64
+    }
+}
+
+const fn step(unit: Unit, n: i64) -> Step {
+    Step { unit, n }
+}
+
+/// Steps below one year, ascending.
+const STEPS: [Step; 20] = [
+    step(Unit::Second, 1),
+    step(Unit::Second, 5),
+    step(Unit::Second, 15),
+    step(Unit::Second, 30),
+    step(Unit::Minute, 1),
+    step(Unit::Minute, 5),
+    step(Unit::Minute, 15),
+    step(Unit::Minute, 30),
+    step(Unit::Hour, 1),
+    step(Unit::Hour, 3),
+    step(Unit::Hour, 6),
+    step(Unit::Hour, 12),
+    step(Unit::Day, 1),
+    step(Unit::Day, 2),
+    step(Unit::Week, 1),
+    step(Unit::Month, 1),
+    step(Unit::Month, 3),
+    step(Unit::Year, 1),
+    step(Unit::Year, 2),
+    step(Unit::Year, 5),
 ];
 
-/// Tick timestamps (ms since epoch) in [min, max], picking the step closest to (max-min)/count.
-/// Empty when the span would need more than `2 * MAX_TICKS` ticks.
-pub fn time_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
-    if !(min.is_finite() && max.is_finite()) || count == 0 || max <= min {
+/// Every step, shortest first. Beyond 5 years the year steps continue 10, 20, 50, 100, 200, ...
+fn all_steps() -> Vec<Step> {
+    let mut steps = STEPS.to_vec();
+    let mut decade = 10_i64;
+    while decade <= 10_000_000 {
+        steps.extend([1, 2, 5].map(|m| step(Unit::Year, decade * m)));
+        decade *= 10;
+    }
+    steps
+}
+
+/// Index of the step whose length is closest to `target` ms; ties go to the smaller.
+fn closest(steps: &[Step], target: f64) -> usize {
+    let mut best = 0;
+    let mut best_gap = f64::INFINITY;
+    for (i, s) in steps.iter().enumerate() {
+        let gap = (s.nominal_ms() - target).abs();
+        if gap < best_gap {
+            best = i;
+            best_gap = gap;
+        }
+    }
+    best
+}
+
+/// Wraps the host offset: sanitises every answer and, past `MAX_OFFSET_CALLS`, stops calling the
+/// host and reuses the last good offset.
+struct Counted<'a> {
+    inner: &'a dyn OffsetSource,
+    calls: Cell<usize>,
+    last: Cell<f64>,
+}
+
+impl OffsetSource for Counted<'_> {
+    fn offset_ms(&self, utc_ms: f64) -> f64 {
+        if self.calls.get() >= MAX_OFFSET_CALLS {
+            return self.last.get();
+        }
+        self.calls.set(self.calls.get() + 1);
+        let o = clean_offset(self.inner, utc_ms);
+        self.last.set(o);
+        o
+    }
+}
+
+/// Local-time boundaries of `step` in `[lo, hi]`, or `None` when there are too many.
+fn local_boundaries(step: Step, lo: f64, hi: f64) -> Option<Vec<f64>> {
+    const LIMIT: f64 = (2 * MAX_TICKS + 2) as f64;
+    match step.unit {
+        Unit::Month | Unit::Year => {
+            let (a, b) = (civil(lo), civil(hi));
+            let (per, from, to) = match step.unit {
+                Unit::Month => (
+                    step.n,
+                    a.year * 12 + i64::from(a.month) - 1,
+                    b.year * 12 + i64::from(b.month) - 1,
+                ),
+                _ => (step.n, a.year, b.year),
+            };
+            let first =
+                from.div_euclid(per) * per + if from.rem_euclid(per) == 0 { 0 } else { per };
+            if (to - first) as f64 / per as f64 + 1.0 > LIMIT {
+                return None;
+            }
+            let at = |i: i64| match step.unit {
+                Unit::Month => days_from_civil(i.div_euclid(12), i.rem_euclid(12) as u32 + 1, 1),
+                _ => days_from_civil(i, 1, 1),
+            } as f64
+                * DAY;
+            Some(
+                (0..)
+                    .map(|k| first + k * per)
+                    .take_while(|&i| i <= to)
+                    .map(at)
+                    .collect(),
+            )
+        }
+        _ => {
+            let len = step.nominal_ms();
+            let phase = if matches!(step.unit, Unit::Week) {
+                FIRST_MONDAY
+            } else {
+                0.0
+            };
+            let first = ((lo - phase) / len).ceil();
+            let last = ((hi - phase) / len).floor();
+            if last - first + 1.0 > LIMIT {
+                return None;
+            }
+            Some(
+                (first as i64..=last as i64)
+                    .map(|k| phase + k as f64 * len)
+                    .collect(),
+            )
+        }
+    }
+}
+
+/// Calendar-aware ticks in `[min, max]` (epoch ms, UTC instants) at local boundaries, picking the
+/// step closest to `(max - min) / count`, or the next longer one while that would need more than
+/// `2 * MAX_TICKS` boundaries. Empty when `min`/`max` are not finite or beyond about 3 million
+/// years, `count` is 0 or `max <= min`. Each boundary is converted with `local_to_utc`; ticks that fall outside the window or
+/// do not exceed the previous one (a gap snap) are dropped.
+pub fn time_ticks(min: f64, max: f64, count: usize, offsets: &dyn OffsetSource) -> Vec<TimeTick> {
+    let ok = |v: f64| v.is_finite() && v.abs() <= TIME_LIMIT_MS;
+    if !(ok(min) && ok(max)) || count == 0 || max <= min {
         return vec![];
     }
-    let target = (max - min) / count.min(MAX_TICKS) as f64;
-    let step = TIME_STEPS_MS
-        .iter()
-        .copied()
-        .min_by(|a, b| (a - target).abs().total_cmp(&(b - target).abs()))
-        .unwrap();
-    let (first, last) = ((min / step).ceil(), (max / step).floor());
-    if !(last - first).is_finite() || last - first > (2 * MAX_TICKS) as f64 {
+    let offsets = Counted {
+        inner: offsets,
+        calls: Cell::new(0),
+        last: Cell::new(0.0),
+    };
+    let steps = all_steps();
+    let first = closest(&steps, (max - min) / count.min(MAX_TICKS) as f64);
+    let (local_min, local_max) = (min + offsets.offset_ms(min), max + offsets.offset_ms(max));
+    let Some(boundaries) = steps[first..].iter().find_map(|&s| {
+        let widen = s.nominal_ms();
+        local_boundaries(s, local_min - widen, local_max + widen)
+    }) else {
         return vec![];
+    };
+    let mut ticks: Vec<TimeTick> = Vec::with_capacity(boundaries.len());
+    for local in boundaries {
+        let ms = local_to_utc(local, &offsets);
+        if ms < min || ms > max || ticks.last().is_some_and(|t| ms <= t.ms) {
+            continue;
+        }
+        let offset = offsets.offset_ms(ms);
+        let tier = tier_of(&civil(ms + offset));
+        ticks.push(TimeTick { ms, tier, offset });
     }
-    (first as i64..=last as i64)
-        .map(|i| i as f64 * step)
-        .collect()
+    ticks
 }
 
 #[cfg(test)]
@@ -199,17 +375,25 @@ mod tests {
     }
 
     #[test]
-    fn time_ticks_hourly() {
-        let t = time_ticks(0.0, 6.0 * 3600e3, 6);
-        assert_eq!(t.len(), 7);
-        assert_eq!(t[1], 3600e3);
+    fn counted_offsets_stop_calling_the_host_at_the_cap() {
+        struct Host(Cell<usize>);
+        impl OffsetSource for Host {
+            fn offset_ms(&self, _: f64) -> f64 {
+                self.0.set(self.0.get() + 1);
+                7.0
+            }
+        }
+        let host = Host(Cell::new(0));
+        let counted = Counted {
+            inner: &host,
+            calls: Cell::new(0),
+            last: Cell::new(0.0),
+        };
+        for _ in 0..MAX_OFFSET_CALLS + 50 {
+            assert_eq!(counted.offset_ms(0.0), 7.0);
+        }
+        assert_eq!(host.0.get(), MAX_OFFSET_CALLS);
     }
-
-    #[test]
-    fn time_ticks_huge_span_is_empty() {
-        assert!(time_ticks(0.0, 1e18, 5).is_empty());
-    }
-
     #[test]
     fn decimals_show_step_and_start() {
         assert_eq!(tick_decimals(0.0, 2.5), 1);

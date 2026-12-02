@@ -20,6 +20,12 @@ pub const MAX_Y_AXES: usize = 4;
 pub const MAX_UNIT_BYTES: usize = 32;
 /// A series name, in UTF-8 bytes.
 pub const MAX_NAME_BYTES: usize = 256;
+/// A host-formatted time tick label, in UTF-8 bytes; longer ones fall back to the English label.
+pub const MAX_TICK_LABEL_BYTES: usize = 64;
+/// Host offset calls per time axis per layout.
+pub const MAX_OFFSET_CALLS: usize = 512;
+/// A host offset is clamped to plus or minus this many milliseconds (26 hours).
+pub const MAX_OFFSET_MS: f64 = 26.0 * 3_600_000.0;
 /// Points summed over a chart's series unless the host sets its own budget.
 pub const DEFAULT_TOTAL_POINTS: usize = 10_000_000;
 /// The largest budget a host may set: about 480 MB at 24 bytes per point.

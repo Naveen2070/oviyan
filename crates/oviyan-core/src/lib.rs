@@ -9,6 +9,7 @@ pub mod math;
 pub mod scale;
 pub mod text;
 pub mod ticks;
+pub mod timefmt;
 
 pub use error::ConfigError;
 

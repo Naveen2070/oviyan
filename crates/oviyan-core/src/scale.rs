@@ -1,4 +1,4 @@
-//! Scales map a data domain to a pixel range. Time scale = Linear over epoch ms (see `ticks::time_ticks`).
+//! Scales map a data domain to a pixel range. Time scale = Linear over epoch ms (ticks: `ticks::time_ticks`).
 
 use crate::error::ConfigError;
 use crate::math;

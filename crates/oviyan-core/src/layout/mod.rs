@@ -11,6 +11,8 @@ use crate::error::ConfigError;
 use crate::limits::{
     DEFAULT_TOTAL_POINTS, MAX_DPR, MAX_HEIGHT_PX, MAX_TICKS, MAX_TOTAL_POINTS, MAX_WIDTH_PX,
 };
+use crate::timefmt::{OffsetSource, TickFormatter, Utc};
+use std::rc::Rc;
 
 /// A rectangle in logical CSS pixels, y down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,6 +109,32 @@ pub struct Series<'a> {
     pub axis: u8,
 }
 
+/// A time x axis: x is epoch milliseconds, ticks fall on calendar boundaries of the local time
+/// the offset source describes, and a host formatter may replace the English labels.
+#[derive(Clone)]
+pub struct TimeAxis {
+    pub offsets: Rc<dyn OffsetSource>,
+    pub formatter: Option<Rc<dyn TickFormatter>>,
+}
+
+impl TimeAxis {
+    /// Local time is UTC and labels are English.
+    pub fn utc() -> TimeAxis {
+        TimeAxis {
+            offsets: Rc::new(Utc),
+            formatter: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for TimeAxis {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TimeAxis")
+            .field("formatter", &self.formatter.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ChartConfig {
     pub width: f32,
@@ -131,6 +159,8 @@ pub struct ChartConfig {
     pub color_units: bool,
     /// The legend of a line chart laid out by `legend::build_chart`; other layouts ignore it.
     pub legend: Option<Legend>,
+    /// Draws x as a time axis. Line charts only: the bar layout ignores it.
+    pub x_time: Option<TimeAxis>,
 }
 
 impl Default for ChartConfig {
@@ -153,6 +183,7 @@ impl Default for ChartConfig {
             y_axes: Vec::new(),
             color_units: false,
             legend: None,
+            x_time: None,
         }
     }
 }

@@ -81,10 +81,14 @@ test("forwards yAxis", async ({ page }) => {
   await expect.poll(async () => (await errors(page)).map((e) => e.code)).toContain(19);
   await set(page, { ...onTwoAxes, yAxis: units });
   await expect.poll(async () => (await look(page)).painted).toBeGreaterThan(500);
-  expect(await errors(page)).toHaveLength(1);
+  // a chart that cannot draw reports again on every redraw (a resize observation can add one
+  // before the fix arrives), so only the code and the silence after the fix are checked
+  const reported = await errors(page);
+  expect(reported.every((e) => e.code === 19)).toBe(true);
   const before = await page.evaluate(() => window.contract.draws());
   await set(page, "same");
   expect(await page.evaluate(() => window.contract.draws())).toBe(before);
+  expect(await errors(page)).toHaveLength(reported.length);
 });
 
 test("forwards colorAxisUnits", async ({ page }) => {

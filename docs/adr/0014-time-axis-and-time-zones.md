@@ -1,37 +1,36 @@
 # ADR 0014: Time axis and time zones
 
-Status: accepted for the host seam and labels, 2026-11-25. Contract values open (see below).
+Status: accepted, 2026-12-01. The host seam and labels were accepted 2026-11-25; the contract values below close the open items.
 
 ## Context
 
-Time axes need calendar-aware ticks in local time. `ticks::time_ticks` is UTC with fixed steps only, so this is new code. The core has no time zone database.
+Time axes need calendar-aware ticks in local time. The core has no time zone database, so the host supplies the offset from UTC.
 
 ## Decision
 
-- The time axis arrives in step 2: 2d (UTC and offset tables) and 2e (host time zones through `Intl`). Both may slip behind steps 3 to 5.
-- The host supplies `offset(utc_ms)` in milliseconds as `f64`. The core probes both window ends and bisects only where they differ. Results are clamped to about plus or minus 26 hours; NaN becomes 0.
-- A local time inside a daylight saving gap snaps forward to the first valid instant. A repeated local time uses its first occurrence. Weeks start on Monday.
-- Every sub-day step uses the offset, so ticks in a half-hour zone land on local hours.
-- The core has an English label formatter, used by the goldens. A host formatter may replace it.
-- Host callback rules are in [ADR 0005](0005-text-measurer.md).
-- No change to the display-list format.
+- The time axis arrives in step 2: 2d (UTC and a host offset callback) and 2e (host time zones through `Intl`). Both may slip behind steps 3 to 5.
+- **x unit:** epoch milliseconds as `f64`. `xAxis: { type: "time" }` selects the path (options record tag 7, one byte, value 1); linear stays the default. Line charts only.
+- **Offsets are solved per tick.** The host supplies `offset(utc_ms)` in milliseconds as `f64`. For each tick boundary the core finds the UTC instant whose local time is that boundary (`local_to_utc`). Answers are clamped to plus or minus 26 hours; NaN becomes 0. At most 512 offset calls per axis per layout; past that the last answer (after cleaning, so 0 after a NaN or a throw) is reused.
+- A local time inside a daylight saving gap snaps forward to the first valid instant (bisection to 1 ms). A repeated local time uses its first occurrence. Ticks are kept only inside the window and strictly increasing. Weeks start on Monday.
+- Every step uses the offset, so ticks in a half-hour zone land on local hours.
+- **Steps**, picked closest to `span / x_ticks` (ties go to the smaller step; a month counts 30.4375 days and a year 365.25 days for the comparison only): seconds 1, 5, 15, 30; minutes 1, 5, 15, 30; hours 1, 3, 6, 12; days 1, 2; week 1; months 1, 3; years 1, 2, 5, 10, 20, 50, 100, then 200, 500, 1000 and on in 1-2-5 steps. If the closest step needs more than 130 boundaries, the next longer one is used. Years align to multiples of the step, 3-month steps start in Jan, Apr, Jul and Oct, and 2-day steps align to an even local day number.
+- **Tier codes** (u8, only appended): Year 0, Month 1, Day 2, Hour 3, Minute 4, Second 5. A tick's tier is the largest boundary its own local time sits on.
+- **English labels:** Year `2026`; Month `Mar`; Day `Mon 3`; Hour and Minute `10:00` (24 hour); Second `10:00:15`.
+- **Host formatter** `formatTick(utcMs, tier)` may replace a label. A throw, a non-string, an empty string or one over 64 bytes falls back to the English label for that tick.
+- Host callback rules are in [ADR 0005](0005-text-measurer.md). The offset and formatter callbacks never re-enter the engine.
+- No change to the display-list format. The wasm API version goes from 4 to 5.
 
 ## Rejected
 
 - A host-supplied transition table: must be rebuilt on every zoom and pan.
 - Fixed offsets only at first: changes the API later and fails for daylight saving zones.
 - English-only labels (no locales) or host-only labels (breaks goldens).
+- Probing both window ends and bisecting for sub-day steps: misses a shift inside the window that moves local hours.
 
 ## Cost accepted
 
-A third host callback during layout.
+A third host callback during layout, with up to 512 calls per axis.
 
-## Open
+## Not in this step
 
-Owner, needed before 2d.
-
-- Tier codes and the host formatter signature.
-- Calendar step table and target tick count rule.
-- Bisection stop rule and a cap on offset calls per axis.
-- Type of the offset callable and its effect on `build_lines` callers.
-- x unit confirmation (epoch milliseconds) and the `xAxis` blob tag.
+Time zones from `Intl` (2e), two-line labels, locales, per-zoom format strings, sub-second ticks, week numbers, Sunday weeks, a time axis on bars.

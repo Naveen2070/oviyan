@@ -20,7 +20,7 @@ oviyan/
 ├── package.json, pnpm-*.yaml     pnpm workspace; scripts: dev, build, bench:desktop, bench:android, build:wasm, bench:engines
 ├── crates/
 │   ├── oviyan-core/              the engine (runtime dependencies: libm, unicode-segmentation; dev: proptest)
-│   │   ├── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  text.rs
+│   │   ├── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  timefmt.rs  text.rs
 │   │   │   ├── downsample/{mod,scan,pyramid}.rs    linear scan, min/max pyramid, shared window mapping
 │   │   │   ├── dl/{mod,ops,builder,decode,disasm}.rs   display list: opcode table, builder, reader, text dump
 │   │   │   └── layout/{mod,axes,labels,line,bar,legend}.rs   chart layout into the builder

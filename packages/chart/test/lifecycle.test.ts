@@ -1,7 +1,7 @@
 // createChart against the real WASM engine (built by `pnpm build:wasm`), with browser doubles.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChartOptions } from "../src/options.ts";
+import type { ChartOptions, XAxis } from "../src/options.ts";
 import { canvasOf, descendants, fakeDom, type Call, type FakeContainer, type FakeElement } from "./doubles.ts";
 
 const wasm = () => readFileSync(new URL("../src/wasm/oviyan_ffi_bg.wasm", import.meta.url));
@@ -903,5 +903,117 @@ describe("legend", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await drawn(lines(2, { legend: { position: "left" }, yAxis: [{}, {}] }), 150);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("with 2 y axes and a left legend"));
+  });
+});
+
+describe("time axis", () => {
+  const DAY = [Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 2)];
+  const IST = 19_800_000;
+  const timed = (xAxis: XAxis, extra: Partial<ChartOptions> = {}): ChartOptions => ({
+    series: [{ type: "line", x: DAY, y: [0, 1] }],
+    xAxis,
+    ...extra,
+  });
+
+  async function drawnTime(xAxis: XAxis) {
+    const s = await setup();
+    const box = s.dom.container(640, 360);
+    const chart = s.createChart(box, timed(xAxis, { onError: s.onError }));
+    s.dom.tick();
+    return { ...s, box, chart };
+  }
+
+  it("draws English labels in UTC by default", async () => {
+    const { box, onError } = await drawnTime({ type: "time" });
+    expect(texts(box)).toEqual(expect.arrayContaining(["2026", "03:00", "12:00", "Fri 2"]));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("moves the labels to the zone the offset describes", async () => {
+    const { box, onError } = await drawnTime({ type: "time", offset: () => IST });
+    expect(texts(box)).toEqual(expect.arrayContaining(["06:00", "12:00", "Fri 2"]));
+    expect(texts(box)).not.toContain("2026");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("draws a host label for each tick and tells the formatter the tier", async () => {
+    const seen = new Set<string>();
+    const { box } = await drawnTime({
+      type: "time",
+      formatTick: (_ms, tier) => (seen.add(tier), `<${tier}>`),
+    });
+    expect([...seen].sort()).toEqual(["day", "hour", "year"]);
+    expect(texts(box)).toEqual(expect.arrayContaining(["<year>", "<hour>", "<day>"]));
+  });
+
+  it("falls back to English labels and reports once when the formatter throws", async () => {
+    const { box, onError } = await drawnTime({
+      type: "time",
+      formatTick: () => {
+        throw 0;
+      },
+    });
+    expect(texts(box)).toEqual(expect.arrayContaining(["2026", "03:00", "Fri 2"]));
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([1000]);
+    expect(onError.mock.calls[0][1]).toContain("tick labels");
+  });
+
+  it.each<[string, (ms: number) => string]>([
+    ["an empty string", () => ""],
+    ["a long string", () => "x".repeat(10_000)],
+    ["a number", () => 5 as unknown as string],
+  ])("uses the English label when the formatter returns %s", async (_name, formatTick) => {
+    const { box, onError } = await drawnTime({ type: "time", formatTick });
+    expect(texts(box)).toEqual(expect.arrayContaining(["2026", "03:00", "Fri 2"]));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => number]>([
+    ["NaN", () => NaN],
+    ["a text", () => "1" as unknown as number],
+    ["infinity", () => Infinity],
+  ])("reads an offset of %s as UTC or the 26 hour limit and still draws", async (name, offset) => {
+    const { box, onError } = await drawnTime({ type: "time", offset });
+    expect(texts(box).length).toBeGreaterThan(0);
+    expect(onError).not.toHaveBeenCalled();
+    if (name !== "infinity") expect(texts(box)).toContain("Fri 2");
+  });
+
+  it("reports once when the offset throws and draws as UTC", async () => {
+    const { box, onError } = await drawnTime({
+      type: "time",
+      offset: () => {
+        throw new Error("no zone");
+      },
+    });
+    expect(texts(box)).toEqual(expect.arrayContaining(["2026", "Fri 2"]));
+    expect(onError.mock.calls.map((c) => c[0])).toEqual([1000]);
+    expect(onError.mock.calls[0][1]).toContain("time offset");
+  });
+
+  it("swaps a changed callback without copying the data again", async () => {
+    const s = await setup();
+    const copies = vi.spyOn(s.bridge.Bridge.prototype, "setData");
+    const box = s.dom.container(640, 360);
+    const chart = s.createChart(box, timed({ type: "time" }, { onError: s.onError }));
+    s.dom.tick();
+    chart.update({ xAxis: { type: "time", offset: () => IST } });
+    s.dom.tick();
+    expect(copies).toHaveBeenCalledTimes(1);
+    expect(texts(box).slice(-12)).toContain("06:00");
+    // a change that is more than a callback copies again
+    chart.update({ xAxis: { type: "value" } });
+    s.dom.tick();
+    expect(copies).toHaveBeenCalledTimes(2);
+  });
+
+  it("redraws when the offset changes", async () => {
+    const { dom, box, chart } = await drawnTime({ type: "time" });
+    const before = texts(box).length;
+    chart.update({ xAxis: { type: "time", offset: () => IST } });
+    dom.tick();
+    const after = texts(box).slice(before);
+    expect(after).toEqual(expect.arrayContaining(["06:00"]));
+    expect(after).not.toContain("2026");
   });
 });

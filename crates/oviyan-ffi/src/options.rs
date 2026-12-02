@@ -20,6 +20,8 @@ const TAG_COLOR_UNITS: u16 = 5;
 /// The legend: `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32`
 /// size (0 for the default). Absent means no legend.
 const TAG_LEGEND: u16 = 6;
+/// `u8`: 1 draws x as a time axis. Absent means a linear x axis.
+const TAG_X_AXIS: u16 = 7;
 
 const FLAG_HAS_COLOR: u8 = 1;
 const FLAG_BAR: u8 = 2;
@@ -42,6 +44,8 @@ pub(crate) struct SeriesMeta {
 pub(crate) struct Options {
     pub cfg: ChartConfig,
     pub series: Vec<SeriesMeta>,
+    /// The x axis is a time axis; the host callbacks live on the chart.
+    pub time: bool,
 }
 
 fn series_record(value: &[u8]) -> Option<SeriesMeta> {
@@ -136,6 +140,12 @@ pub(crate) fn decode(blob: &[u8], options: &mut Options) -> Result<(), ConfigErr
                 }
             }
             TAG_LEGEND => out.cfg.legend = Some(legend_record(value).ok_or(OptionsBadValue)?),
+            TAG_X_AXIS => {
+                out.time = match value {
+                    [1] => true,
+                    _ => return Err(OptionsBadValue),
+                }
+            }
             _ => {}
         }
     }
@@ -375,6 +385,27 @@ mod tests {
             run(&record(1, &[0; 3])),
             (Err(ConfigError::OptionsBadValue), DEFAULT_RGBA)
         );
+    }
+
+    #[test]
+    fn time_axis_record_sets_the_flag() {
+        assert!(!decoded(&[]).1.time);
+        let (r, out) = decoded(&record(7, &[1]));
+        assert_eq!(r, Ok(()));
+        assert!(out.time);
+        // a later unknown tag is still skipped
+        let b = [record(7, &[1]), record(8, &[3; 4]), color(5)].concat();
+        let (r, out) = decoded(&b);
+        assert_eq!((r, out.time, out.cfg.line_rgba), (Ok(()), true, 5));
+    }
+
+    #[test]
+    fn time_axis_record_refuses_other_values() {
+        for value in [&[][..], &[0], &[2], &[1, 1]] {
+            let (r, out) = decoded(&record(7, value));
+            assert_eq!(r, Err(ConfigError::OptionsBadValue), "{value:?}");
+            assert!(!out.time);
+        }
     }
 
     #[test]

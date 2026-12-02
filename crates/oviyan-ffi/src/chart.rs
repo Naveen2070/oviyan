@@ -1,5 +1,6 @@
 //! `WasmChart`: marshalling only. State and rules live in the native modules.
 
+use crate::host::{HostFormatter, HostOffset};
 use crate::measure::CachingMeasurer;
 use crate::options::{self, Options, SeriesMeta};
 use crate::series::{split_labels, Series};
@@ -7,13 +8,15 @@ use oviyan_core::dl::Builder;
 use oviyan_core::layout::bar::{build_bar, Bars};
 use oviyan_core::layout::legend::{build_chart, build_chart_prevalidated, LegendBox, LegendItem};
 use oviyan_core::layout::line::{validate_lines, LineScratch};
-use oviyan_core::layout::{ChartConfig, Series as LineSeries, SeriesKind, PALETTE};
+use oviyan_core::layout::{ChartConfig, Series as LineSeries, SeriesKind, TimeAxis, PALETTE};
 use oviyan_core::text::{FixedWidth, TextMeasurer};
+use oviyan_core::timefmt::{OffsetSource, TickFormatter, Utc};
 use oviyan_core::ConfigError;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// Bumped when this JavaScript-facing surface changes; the web package compares it at init.
-const WASM_API_VERSION: u32 = 4;
+const WASM_API_VERSION: u32 = 5;
 const KIND_LINE: u32 = 0;
 const KIND_BAR: u32 = 1;
 
@@ -64,6 +67,9 @@ pub struct WasmChart {
     series: Vec<Series>,
     labels: Vec<String>,
     measurer: Option<JsMeasurer>,
+    /// The host time zone offset and tick labels, used when the options ask for a time axis.
+    offset: Option<Rc<dyn OffsetSource>>,
+    format_tick: Option<Rc<dyn TickFormatter>>,
     scratch: LineScratch,
     builder: Builder,
     /// Address and length of the last successful display list; zero after a failed build.
@@ -86,6 +92,8 @@ impl WasmChart {
             series: Vec::new(),
             labels: Vec::new(),
             measurer: None,
+            offset: None,
+            format_tick: None,
             scratch: LineScratch::default(),
             builder: Builder::new(),
             list: (0, 0),
@@ -145,6 +153,37 @@ impl WasmChart {
         self.measurer = Some(CachingMeasurer::new(Box::new(raw)));
     }
 
+    /// `f(utc_ms)` returns the milliseconds to add to UTC for local time. A throw or a non-number
+    /// is read as 0. `None` returns to UTC. Used only when the options ask for a time axis.
+    pub fn set_offset(&mut self, f: Option<js_sys::Function>) {
+        self.offset = f.map(|f| {
+            let raw = move |utc_ms: f64| {
+                f.call1(&JsValue::NULL, &JsValue::from_f64(utc_ms))
+                    .ok()
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(f64::NAN)
+            };
+            Rc::new(HostOffset::new(raw)) as Rc<dyn OffsetSource>
+        });
+    }
+
+    /// `f(utc_ms, tier_code)` returns a tick label. A throw or a non-string is drawn as the
+    /// English label. `None` clears it.
+    pub fn set_format_tick(&mut self, f: Option<js_sys::Function>) {
+        self.format_tick = f.map(|f| {
+            let raw = move |utc_ms: f64, tier: u8| {
+                f.call2(
+                    &JsValue::NULL,
+                    &JsValue::from_f64(utc_ms),
+                    &JsValue::from_f64(tier.into()),
+                )
+                .ok()
+                .and_then(|v| v.as_string())
+            };
+            Rc::new(HostFormatter::new(raw)) as Rc<dyn TickFormatter>
+        });
+    }
+
     pub fn clear_measure_cache(&mut self) {
         if let Some(m) = &self.measurer {
             m.clear();
@@ -174,6 +213,10 @@ impl WasmChart {
             width,
             height,
             dpr,
+            x_time: self.options.time.then(|| TimeAxis {
+                offsets: self.offset.clone().unwrap_or_else(|| Rc::new(Utc)),
+                formatter: self.format_tick.clone(),
+            }),
             ..self.options.cfg.clone()
         };
         let fallback = FixedWidth::default();

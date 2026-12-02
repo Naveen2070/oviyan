@@ -185,3 +185,34 @@ describe("mergeOptions", () => {
     expect(prev.xAxis).toEqual(bar.xAxis);
   });
 });
+
+describe("time axis options", () => {
+  const timeLine = (xAxis: object): unknown => ({ series: [{ type: "line", x: [0, 1], y: [1, 2] }], xAxis });
+  const noX = { ...line, xAxis: { type: "time" } };
+  it("accepts a time axis on a line, with its callbacks", () => {
+    expect(checkOptions(timeLine({ type: "time" }) as ChartOptions)).toBeNull();
+    expect(
+      checkOptions(timeLine({ type: "time", offset: () => 0, formatTick: () => "x" }) as ChartOptions),
+    ).toBeNull();
+  });
+  it.each<[string, unknown, string]>([
+    ["a time axis on bars", { ...bar, xAxis: { type: "time", categories: ["a", "b"] } }, "xAxis.type"],
+    ["a category axis on a line", timeLine({ type: "category" }), "xAxis.type"],
+    ["an offset that is not a function", timeLine({ type: "time", offset: 5 }), "xAxis.offset"],
+    ["a formatter that is not a function", timeLine({ type: "time", formatTick: "x" }), "xAxis.formatTick"],
+    ["a formatter without a time axis", timeLine({ formatTick: () => "x" }), "xAxis.formatTick"],
+    ["an offset on a value axis", timeLine({ type: "value", offset: () => 0 }), "xAxis.offset"],
+    ["a time axis with a series that has no x", noX, "series[0].x"],
+  ])("refuses %s", (_name, options, part) => {
+    expect(checkOptions(options as ChartOptions)).toContain(part);
+  });
+
+  const blob = (time?: boolean) => encodeOptions([], undefined, undefined, undefined, undefined, time);
+  it("writes the time axis record last, and nothing for a linear axis", () => {
+    expect(Array.from(blob(true))).toEqual([7, 0, 1, 0, 0, 0, 1]);
+    expect(Array.from(blob(false))).toEqual(Array.from(encodeOptions([])));
+    expect(Array.from(blob())).toEqual(fixture("empty"));
+    const full = encodeOptions([{ type: "line", y: [], name: "a" }], 5, [{}], true, { position: "left" }, true);
+    expect(Array.from(full.slice(-7))).toEqual([7, 0, 1, 0, 0, 0, 1]);
+  });
+});

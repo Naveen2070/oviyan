@@ -12,9 +12,15 @@ const many = Array.from({ length: 12 }, (_, i) => ({
   y: y.map((v) => v + i),
 }));
 
+/** One day of readings, x in epoch milliseconds. */
+const day = [0, 6, 12, 18, 24].map((h) => Date.UTC(2026, 0, 1, h));
+const timed = { type: "line" as const, x: day, y: [2, 6, 3, 8, 4] };
+
 const charts = [
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
+  createChart(box("time"), { series: [timed], xAxis: { type: "time" }, onError }),
+  createChart(box("time-ist"), { series: [timed], xAxis: { type: "time", offset: () => 19_800_000 }, onError }),
   createChart(box("auto"), { series: [{ type: "line", y }], onError }),
   createChart(box("titled"), { series: [{ type: "line", y }], onError }),
   createChart(box("two"), {

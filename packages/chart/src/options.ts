@@ -18,9 +18,16 @@ export interface YAxis {
   max?: number;
 }
 
+/** The largest calendar boundary a time tick sits on. */
+export type TimeTier = "year" | "month" | "day" | "hour" | "minute" | "second";
+
 export interface XAxis {
-  type?: "category" | "value"; // default 'value'; 'time' is added in step 2d
+  type?: "category" | "value" | "time"; // default 'value'; 'time' is for lines, x in epoch milliseconds
   categories?: string[];
+  /** Time axis: milliseconds to add to a UTC instant to get local time. UTC when absent. */
+  offset?: (utcMs: number) => number;
+  /** Time axis: a label for a tick, or anything else (a throw too) to keep the English label. */
+  formatTick?: (utcMs: number, tier: TimeTier) => string;
 }
 
 export interface Legend {
@@ -155,9 +162,17 @@ export function checkOptions(o: ChartOptions): string | null {
   const bar = series[0].type === "bar";
   const axis = xAxis?.type;
   const categories = xAxis?.categories;
+  for (const key of ["offset", "formatTick"] as const) {
+    const callback = xAxis?.[key];
+    if (callback === undefined) continue;
+    if (typeof callback !== "function") return `xAxis.${key} must be a function`;
+    if (axis !== "time") return `xAxis.${key} applies to a time axis only`;
+  }
   if (!bar) {
-    if (axis !== undefined && axis !== "value") return "xAxis.type must be 'value' for a line";
+    if (axis !== undefined && axis !== "value" && axis !== "time") return "xAxis.type must be 'time' or 'value' for a line";
     if (categories !== undefined) return "xAxis.categories applies to bars only";
+    const noX = axis === "time" ? series.findIndex((s) => s.x === undefined) : -1;
+    if (noX >= 0) return `series[${noX}].x is required with a time axis`;
     const problem = checkAxes(o) ?? checkLegend(o);
     if (problem) return problem;
   } else {
@@ -193,7 +208,8 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
  * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis), the colour, the axis index
  * when flagged, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
  * flags (1 has min, 2 has max, 4 right side), min, max, the unit. Tag 5 colours the units. Tag 6
- * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default).
+ * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default). Tag 7
+ * (written last) makes x a time axis.
  */
 export function encodeOptions(
   series: Series[],
@@ -201,6 +217,7 @@ export function encodeOptions(
   yAxis: YAxis[] = [],
   colorAxisUnits?: boolean,
   legend?: Legend,
+  time?: boolean,
 ): Uint8Array {
   const encoder = new TextEncoder();
   const names = series.map((s) => encoder.encode(s.name ?? ""));
@@ -210,7 +227,8 @@ export function encodeOptions(
     units.reduce((n, unit) => n + 15 + unit.length, 0) +
     (maxPoints === undefined ? 0 : 10) +
     (colorAxisUnits ? 7 : 0) +
-    (legend ? 12 : 0);
+    (legend ? 12 : 0) +
+    (time ? 7 : 0);
   const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
   let at = 0;
@@ -251,6 +269,7 @@ export function encodeOptions(
     // capped: past an f32 it would arrive as infinity, which the engine reads as "default"
     view.setFloat32(value + 2, Math.min((position ? legend.width : legend.height) ?? 0, 1e6), true);
   }
+  if (time) view.setUint8(record(7, 1), 1);
   return bytes;
 }
 

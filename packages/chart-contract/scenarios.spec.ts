@@ -117,6 +117,13 @@ test("forwards the legend position", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
+test("draws a time axis", async ({ page }) => {
+  const day = [0, 6, 12, 18, 24].map((h) => Date.UTC(2026, 0, 1, h));
+  await drawn(page, { series: [{ type: "line", x: day, y: [2, 6, 3, 8, 4] }], xAxis: { type: "time" } });
+  expect((await look(page)).label).toBe("line chart");
+  expect(await errors(page)).toEqual([]);
+});
+
 test("draws a bar chart", async ({ page }) => {
   await drawn(page, bar);
   expect((await look(page)).label).toBe("bar chart");

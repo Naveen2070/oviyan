@@ -39,9 +39,13 @@ export interface YAxis {
   max?: number;
 }
 
+export type TimeTier = 'year' | 'month' | 'day' | 'hour' | 'minute' | 'second';
+
 export interface XAxis {
-  type?: 'category' | 'value'; // default 'value'; 'time' is added in step 2d
+  type?: 'category' | 'value' | 'time'; // default 'value'; 'time' is for lines
   categories?: string[];
+  offset?: (utcMs: number) => number; // time axis: ms to add to UTC for local time; UTC when absent
+  formatTick?: (utcMs: number, tier: TimeTier) => string; // time axis: replaces a tick's label
 }
 
 export interface Legend {
@@ -129,6 +133,27 @@ createChart(box, {
 - `min` and `max` fix an end. With both given on one of several axes, the range is cut into equal parts, so the labels may not be round. Data outside the range is clipped.
 - An axis with no visible data shows 0 to 1, unless `min` or `max` says otherwise.
 - A bar chart takes neither `yAxis` nor `colorAxisUnits` (error 1002).
+
+## Time axis
+
+`xAxis: { type: 'time' }` makes x a time axis on a line chart. x values are epoch milliseconds. A bar chart refuses it. Ticks sit on calendar boundaries of the local time; local time is UTC unless `offset` is given (time zones from `Intl` come in step 2e).
+
+- `offset(utcMs)` returns the milliseconds to add to a UTC instant to get local time, for example `19_800_000` for India. It is called for the instants the axis needs, up to 512 times per axis per layout; after that the last answer is reused. The answer is clamped to plus or minus 26 hours, and NaN, a throw or a non-number counts as 0.
+- A local time inside a daylight saving gap draws at the first valid instant. A repeated local time draws at its first occurrence. Weeks start on Monday.
+- The step is the one closest to the span divided by the tick count (6 unless the core is told otherwise): seconds 1, 5, 15, 30; minutes 1, 5, 15, 30; hours 1, 3, 6, 12; days 1, 2; one week; months 1, 3; years 1, 2, 5, 10, 20, 50, 100 and on in 1-2-5 steps. Years align to multiples of the step, three-month steps start in January, April, July and October, and two-day steps align to an even local day number.
+- Each tick has a tier, the largest boundary its local time sits on: `year` (January 1 at midnight), `month` (the 1st at midnight), `day` (midnight), `hour`, `minute` or `second`.
+
+| Tier             | English label | Example    |
+| ---------------- | ------------- | ---------- |
+| `year`           | year          | `2026`     |
+| `month`          | month name    | `Mar`      |
+| `day`            | weekday, day  | `Mon 3`    |
+| `hour`, `minute` | 24 hour time  | `10:00`    |
+| `second`         | with seconds  | `10:00:15` |
+
+- `formatTick(utcMs, tier)` may replace a label. A throw, a value that is not a string, an empty string or one over 64 bytes of UTF-8 keeps the English label for that tick. A throw from `offset` or `formatTick` is reported once per draw with code 1000.
+- `offset` and `formatTick` need `type: 'time'`, and must be functions.
+- Neighbouring labels that would overlap are dropped, as on any x axis.
 
 ## Legend
 
@@ -317,14 +342,15 @@ TypeScript writes it and `oviyan-ffi` decodes it. Each record is:
 
 Little-endian, no padding. An empty blob is valid.
 
-| Tag | Option                                | Value                                                                                                                                                                                                | When absent                                                                                                     |
-| --- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                                                                                                                                      | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour |
-| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar, 4 names an axis), `u32` colour (0 when absent), with flag 4 a `u8` axis index, then the name in UTF-8. The web package sets flag 4 only for an index above 0 | no series, axis 0                                                                                               |
-| 3   | Point limit                           | `u32`, length 4                                                                                                                                                                                      | 10,000,000                                                                                                      |
-| 4   | One y axis; repeated, in axis order   | `u8` flags (1 has a min, 2 has a max, 4 right side), `f32` min, `f32` max (0 when absent), then the unit in UTF-8                                                                                    | one left axis                                                                                                   |
-| 5   | Coloured units                        | `u8`, 0 or 1, length 1                                                                                                                                                                               | 0                                                                                                               |
-| 6   | Legend                                | `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32` size (grid height or side width, 0 for the default), length 6                                                         | no legend. The web package writes it when its rules above show one                                              |
+| Tag | Option                                | Value                                                                                                                                                                                                | When absent                                                                                                                          |
+| --- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                                                                                                                                      | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour                      |
+| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar, 4 names an axis), `u32` colour (0 when absent), with flag 4 a `u8` axis index, then the name in UTF-8. The web package sets flag 4 only for an index above 0 | no series, axis 0                                                                                                                    |
+| 3   | Point limit                           | `u32`, length 4                                                                                                                                                                                      | 10,000,000                                                                                                                           |
+| 4   | One y axis; repeated, in axis order   | `u8` flags (1 has a min, 2 has a max, 4 right side), `f32` min, `f32` max (0 when absent), then the unit in UTF-8                                                                                    | one left axis                                                                                                                        |
+| 5   | Coloured units                        | `u8`, 0 or 1, length 1                                                                                                                                                                               | 0                                                                                                                                    |
+| 6   | Legend                                | `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32` size (grid height or side width, 0 for the default), length 6                                                         | no legend. The web package writes it when its rules above show one                                                                   |
+| 7   | Time axis                             | `u8`, 1, length 1                                                                                                                                                                                    | a linear x axis. The host callbacks `offset` and `formatTick` cross as `WasmChart.set_offset` and `set_format_tick`, not in the blob |
 
 Example, one unnamed line series coloured `#2C5282`:
 
@@ -336,7 +362,7 @@ Rules:
 
 - Decoding is all or nothing: on any error no record is applied.
 - A header shorter than 6 bytes, or a length past the end, returns `OptionsTruncated`.
-- A known tag with the wrong length, unknown series or axis flags, a name or unit that is not UTF-8, a tag 5 value above 1, or an unknown tag 6 position or layout returns `OptionsBadValue`.
+- A known tag with the wrong length, unknown series or axis flags, a name or unit that is not UTF-8, a tag 5 value above 1, an unknown tag 6 position or layout, or a tag 7 value other than 1 returns `OptionsBadValue`.
 - Unknown tags are skipped. A repeated tag keeps the last record, except tags 2 and 4, where each record adds a series or an axis.
 - Tags are never reused or renumbered. A new tag is added to this table before the decoder changes.
 
@@ -347,7 +373,7 @@ What does not cross in the blob:
 - Width, height and DPR are arguments of `build`.
 - The chart kind is the constructor argument: `0` line, `1` bar. A kind change builds a new chart.
 - Bar labels use their own setter.
-- `fontFamily` and `xAxis.type` stay in TypeScript.
+- `fontFamily` stays in TypeScript. `xAxis.type` crosses only as tag 7 (time); `offset` and `formatTick` cross as host callbacks, set before `build`.
 - Every other core setting keeps its default and is not public.
 
 TypeScript accepts a colour only as `#RRGGBB` (alpha `FF`) or `#RRGGBBAA`. Anything else is reported through `onError` and the last good frame stays.

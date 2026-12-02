@@ -1,6 +1,7 @@
 // The orchestrator: owns the canvas, observers, frame scheduling, errors and destroy.
 import { Bridge, initOviyan, isReady, whenLoaded, type BuildData } from "./bridge.ts";
 import { ERRORS, errorMessage } from "./errors.ts";
+import { guard, guardText } from "./host.ts";
 import { LegendView } from "./legend.ts";
 import { createMeasure } from "./measure.ts";
 import {
@@ -13,6 +14,7 @@ import {
   type ChartOptions,
   type Legend,
   type LegendItem,
+  type TimeTier,
 } from "./options.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
@@ -26,6 +28,8 @@ export interface ChartHandle {
 }
 
 const DEFAULT_FONT = "sans-serif";
+/** Tier names by the engine's tier code. */
+const TIERS: TimeTier[] = ["year", "month", "day", "hour", "minute", "second"];
 /** Several y axes or a side legend leaving a plot narrower than this, in CSS pixels, get a warning. */
 const NARROW_PLOT_PX = 120;
 
@@ -46,10 +50,29 @@ function crash(error: unknown): void {
   for (const chart of [...charts]) chart.report(ERRORS.ChartEngineCrashed, String(error));
 }
 
-/** The engine's view of the options, which `checkOptions` has accepted. */
-function toData(options: ChartOptions): BuildData {
+/** The guarded time axis callbacks of a line chart's options, or undefined ones. */
+function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => void) {
+  const time = series[0].type !== "bar" && xAxis?.type === "time";
+  const offset = time && xAxis.offset ? guard(xAxis.offset, () => failed("time offset")) : undefined;
+  const formatTick =
+    time && xAxis.formatTick
+      ? guardText(
+          (ms: number, code: number) => xAxis.formatTick!(ms, TIERS[code]),
+          () => failed("tick labels"),
+        )
+      : undefined;
+  return { offset, formatTick };
+}
+
+/**
+ * The engine's view of the options, which `checkOptions` has accepted. `failed` hears which host
+ * callback threw.
+ */
+function toData(options: ChartOptions, failed: (what: string) => void): BuildData {
   const { series, xAxis, yAxis, colorAxisUnits, maxPoints } = options;
   const bar = series[0].type === "bar";
+  const time = !bar && xAxis?.type === "time";
+  const { offset, formatTick } = timeHooks(options, failed);
   const data = series.map((s) => {
     const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
     const x = bar
@@ -61,8 +84,8 @@ function toData(options: ChartOptions): BuildData {
           : Float64Array.from(s.x);
     return { x, y };
   });
-  const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options));
-  return { series: data, blob, labels: bar ? encodeLabels(xAxis?.categories ?? []) : undefined };
+  const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options), time);
+  return { series: data, blob, labels: bar ? encodeLabels(xAxis?.categories ?? []) : undefined, offset, formatTick };
 }
 
 /**
@@ -111,6 +134,8 @@ class Chart implements ChartHandle {
   #frame: number | null = null;
   #destroyed = false;
   #measureFailed = false;
+  /** The time axis callbacks that threw during this render. */
+  #failed = new Set<string>();
   /**
    * The size last drawn on each axis the container sized (not an option), and the content box right
    * after that draw.
@@ -165,9 +190,22 @@ class Chart implements ChartHandle {
     if (this.#destroyed) throw new Error("oviyan: update called after destroy");
     const font = this.#options?.fontFamily;
     const changes = next ?? {};
+    const before = this.#options?.xAxis;
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
     const data = ["maxPoints", "yAxis", "colorAxisUnits", "legend"].some((key) => key in changes);
-    if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
+    // a new offset or formatter alone does not change what the engine holds: swap it in place
+    const after = this.#options?.xAxis;
+    const hooksOnly =
+      !this.#stale &&
+      before?.type === "time" &&
+      after?.type === "time" &&
+      before.categories === after.categories &&
+      changes.series === undefined &&
+      !data;
+    if (hooksOnly && changes.xAxis !== undefined && this.#options) {
+      const { offset, formatTick } = timeHooks(this.#options, (what) => this.#failed.add(what));
+      this.#bridge?.setTime(offset, formatTick);
+    } else if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
     this.schedule();
   }
@@ -262,6 +300,7 @@ class Chart implements ChartHandle {
     const cssWidth = deviceWidth / dpr;
     const cssHeight = deviceHeight / dpr;
     this.#measureFailed = false;
+    this.#failed.clear();
     try {
       const start = performance.now();
       const kind = options.series[0].type === "bar" ? 1 : 0;
@@ -279,13 +318,14 @@ class Chart implements ChartHandle {
       if (this.#stale) {
         const refused = overBudget(options);
         if (refused) return this.report(refused);
-        const code = this.#bridge.setData(toData(options));
+        const code = this.#bridge.setData(toData(options, (what) => this.#failed.add(what)));
         if (code) return this.report(code);
         this.#stale = false;
       }
       const built = this.#bridge.build(cssWidth, cssHeight, dpr);
       measureSince("oviyan:layout", start);
       if (this.#measureFailed) this.report(ERRORS.HostCallbackFailed, "text measuring");
+      for (const what of this.#failed) this.report(ERRORS.HostCallbackFailed, what);
       if (this.#destroyed) return; // onError may have destroyed the chart
       if (!built.bytes) return this.report(built.code);
       const settings = built.legend ? resolveLegend(options) : undefined;

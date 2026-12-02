@@ -45,7 +45,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 2a          | Several line series                                          | **Done** (CI not yet run) |
 | 2b          | Several Y axes (up to 4)                                     | **Done** (CI not yet run) |
 | 2c          | Core-drawn legend                                            | **Done** (CI not yet run) |
-| 2d          | Time axis (may slip behind steps 3 to 5)                     | Not started               |
+| 2d          | Time axis (may slip behind steps 3 to 5)                     | **Done** (CI not yet run) |
 | 2e          | Time zones (may slip behind steps 3 to 5)                    | Not started               |
 | 3           | Bar unification, zoom and pan                                | Not started               |
 | Mixed chart | Bars and lines together                                      | Not started               |

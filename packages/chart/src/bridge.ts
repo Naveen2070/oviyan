@@ -3,7 +3,7 @@ import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem } from "./options.ts";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/chart.rs. */
-export const WASM_API_VERSION = 4;
+export const WASM_API_VERSION = 5;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -53,6 +53,9 @@ export interface BuildData {
   series: { x: Float64Array; y: Float32Array }[];
   labels?: { joined: string; offsets: Uint32Array };
   blob: Uint8Array;
+  /** Time axis host callbacks, already guarded: a throw never reaches the engine. */
+  offset?: (utcMs: number) => number;
+  formatTick?: (utcMs: number, tierCode: number) => string | undefined;
 }
 
 /** The room a legend takes, in CSS pixels: its box, the scrolling area and the content. */
@@ -88,13 +91,21 @@ export class Bridge {
   }
 
   /** Copies options and data into the engine. 0, or an error code. */
-  setData({ series, labels, blob }: BuildData): number {
+  setData({ series, labels, blob, offset, formatTick }: BuildData): number {
     this.#items = null;
+    this.#chart.set_offset(offset);
+    this.#chart.set_format_tick(formatTick);
     const code = this.#chart.set_options(blob);
     if (code) return code;
     this.#chart.clear_series();
     for (const { x, y } of series) this.#chart.add_series(x, y);
     return labels ? this.#chart.set_labels(labels.joined, labels.offsets) : 0;
+  }
+
+  /** Swaps the time axis callbacks; the data stays where it is. */
+  setTime(offset: BuildData["offset"], formatTick: BuildData["formatTick"]): void {
+    this.#chart.set_offset(offset);
+    this.#chart.set_format_tick(formatTick);
   }
 
   clearMeasureCache(): void {

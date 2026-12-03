@@ -54,6 +54,51 @@ describe("drawing", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("draws a bar chart on a value axis with numeric x labels", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [{ type: "bar", x: [0, 10, 20, 30], y: [1, 2, 3, 4] }], xAxis: { type: "value" }, onError });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 30 }); // the extent of the bar centres
+    const labels = texts(box).filter((t) => t !== "" && !Number.isNaN(Number(t)));
+    expect(labels).toEqual(expect.arrayContaining(["0", "10", "20", "30"]));
+    expect(canvasOf(box).attributes["aria-label"]).toBe("bar chart");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("reports a value-axis bar chart's x length mismatch from the engine, and counts its x against maxPoints", async () => {
+    const { dom, createChart } = await setup();
+    const codes: number[] = [];
+    const onError = (code: number) => codes.push(code);
+    const value = { type: "value" as const };
+    createChart(dom.container(), { series: [{ type: "bar", x: [0, 1, 2], y: [1, 2] }], xAxis: value, onError });
+    dom.tick();
+    createChart(dom.container(), { series: [{ type: "bar", x: [0, 1, 2, 3, 4], y: [1, 2] }], xAxis: value, maxPoints: 3, onError });
+    dom.tick();
+    createChart(dom.container(), { series: [{ type: "bar", x: [0, 1], y: [1, 2] }], xAxis: value, maxPoints: 3, onError });
+    dom.tick();
+    expect(codes).toEqual([9, 9]);
+  });
+
+  it("switches a bar chart between a category and a value axis without stale labels", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [{ type: "bar", y: [1, 2, 3] }], xAxis: { categories: ["red", "green", "blue"] }, onError });
+    dom.tick();
+    expect(texts(box)).toEqual(expect.arrayContaining(["red", "green", "blue"]));
+    let seen = texts(box).length; // the call log keeps every frame
+    chart.update({ series: [{ type: "bar", x: [0, 10, 20], y: [1, 2, 3] }], xAxis: { type: "value" } });
+    dom.tick();
+    const after = texts(box).slice(seen);
+    expect(after).not.toContain("red");
+    expect(after).toEqual(expect.arrayContaining(["0", "10", "20"]));
+    seen = texts(box).length;
+    chart.update({ series: [{ type: "bar", y: [1, 2, 3] }], xAxis: { categories: ["x", "y", "z"] } });
+    dom.tick();
+    expect(texts(box).slice(seen)).toEqual(expect.arrayContaining(["x", "y", "z"]));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("numbers the points when x is omitted", async () => {
     const { dom, createChart, onError } = await setup();
     const box = dom.container();

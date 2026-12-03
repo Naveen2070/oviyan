@@ -14,8 +14,10 @@ import {
   spring,
   timed,
   two,
+  unevenBars,
   unitAxes,
   utcAxis,
+  valueAxis,
   volts,
   wave,
 } from "./demo-data.ts";
@@ -53,6 +55,8 @@ function Demo() {
       <Chart series={timed} xAxis={istAxis} width={600} height={220} />
       <h2>Time axis in New York time, across the daylight saving change</h2>
       <Chart series={spring} xAxis={nyAxis} width={600} height={220} />
+      <h2>Bars on a value axis: x = 0, 1, 4, 5, 9, so the gaps between bars differ</h2>
+      <Chart series={unevenBars} xAxis={valueAxis} width={600} height={220} />
       <h2>Window set by the host</h2>
       <button onClick={() => handle.current?.setViewport(middle)}>Zoom to the middle</button>
       <button onClick={() => handle.current?.clearViewport()}>Reset window</button>

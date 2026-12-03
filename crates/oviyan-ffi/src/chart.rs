@@ -274,6 +274,7 @@ impl WasmChart {
                         let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
                         let bars = Bars {
                             labels: &labels,
+                            x: series.x(),
                             values: series.y(),
                         };
                         let cfg = ChartConfig {

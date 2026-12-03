@@ -136,6 +136,9 @@ describe("shapeOf", () => {
   it("is the index extent for a bar chart, whatever x says", () => {
     expect(shapeOf([{ x: [100, 200], y: [1, 2, 3, 4] }], true)).toEqual({ extent: [0, 3], maxN: 4 });
   });
+  it("is the x extent for a bar chart on a value axis", () => {
+    expect(shapeOf([{ x: [100, 200, 500], y: [1, 2, 3] }], false)).toEqual({ extent: [100, 500], maxN: 3 });
+  });
   it("has no extent without points", () => {
     expect(shapeOf([], false)).toEqual({ extent: null, maxN: 0 });
     expect(shapeOf([{ y: [] }], false).extent).toBeNull();

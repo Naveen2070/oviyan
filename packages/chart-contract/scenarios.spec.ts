@@ -149,6 +149,20 @@ test("draws a bar chart", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
+test("draws a bar chart on a value axis", async ({ page }) => {
+  await drawn(page, { series: [{ type: "bar", x: [0, 1, 4], y: [3, 7, 5] }], xAxis: { type: "value" } });
+  expect((await look(page)).label).toBe("bar chart");
+  expect(await errors(page)).toEqual([]);
+});
+
+test("refuses a value-axis bar chart without x and a time axis for bars", async ({ page }) => {
+  await drawn(page, bar);
+  await set(page, { series: [{ type: "bar", y: [3, 7] }], xAxis: { type: "value" } });
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002]);
+  await set(page, { series: [{ type: "bar", y: [3, 7] }], xAxis: { type: "time" } });
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002, 1002]);
+});
+
 test("changes from a line to a bar chart", async ({ page }) => {
   await drawn(page, line);
   await set(page, bar);

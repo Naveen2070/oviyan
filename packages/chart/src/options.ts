@@ -227,8 +227,16 @@ export function checkOptions(o: ChartOptions): string | null {
     if (o.legend !== undefined && o.legend !== false) return "legend applies to lines only";
     const onAxis = series.findIndex((s) => s.yAxis !== undefined);
     if (onAxis >= 0) return `series[${onAxis}].yAxis applies to lines only`;
-    if (axis !== undefined && axis !== "category") return "xAxis.type must be 'category' for bars";
-    if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) {
+    if (axis === "time") return 'xAxis.type "time" is not supported for bar charts';
+    if (axis !== undefined && axis !== "category" && axis !== "value") return "xAxis.type must be 'category' or 'value' for bars";
+    if (axis === "value") {
+      const x = series[0].x;
+      if (categories !== undefined) return "xAxis.categories applies to a category axis only";
+      if (x === undefined) return "series[0].x is required with a value axis";
+      if (!isNumbers(x) || !Array.from(x).every((v, i, a) => Number.isFinite(v) && (i === 0 || a[i - 1] <= v))) {
+        return "series[0].x must be finite numbers in non-decreasing order with a value axis";
+      }
+    } else if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) {
       return "xAxis.categories must be an array of strings for bars";
     }
   }

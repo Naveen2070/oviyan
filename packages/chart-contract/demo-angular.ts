@@ -16,8 +16,10 @@ import {
   spring,
   timed,
   two,
+  unevenBars,
   unitAxes,
   utcAxis,
+  valueAxis,
   volts,
   wave,
 } from "./demo-data.ts";
@@ -26,6 +28,8 @@ class Demo {
   readonly xAxis = { categories: months }; // a field, so it is never copied again
   // fields too: the template can only read what the class holds
   readonly two = two;
+  readonly unevenBars = unevenBars;
+  readonly valueAxis = valueAxis;
   readonly volts = volts;
   readonly unitAxes = unitAxes;
   readonly many = many;
@@ -73,6 +77,8 @@ Component({
     <oviyan-chart [series]="timed" [xAxis]="istAxis" [width]="600" [height]="220" />
     <h2>Time axis in New York time, across the daylight saving change</h2>
     <oviyan-chart [series]="spring" [xAxis]="nyAxis" [width]="600" [height]="220" />
+    <h2>Bars on a value axis: x = 0, 1, 4, 5, 9, so the gaps between bars differ</h2>
+    <oviyan-chart [series]="unevenBars" [xAxis]="valueAxis" [width]="600" [height]="220" />
     <h2>Window set by the host</h2>
     <button (click)="zoomed.setViewport(middle)">Zoom to the middle</button>
     <button (click)="zoomed.clearViewport()">Reset window</button>

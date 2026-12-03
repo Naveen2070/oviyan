@@ -364,10 +364,14 @@ fn legend_units() {
 }
 
 fn bar_chart(labels: &[&str], values: &[f32]) -> Vec<u8> {
+    bar_chart_x(labels, &[], values)
+}
+
+fn bar_chart_x(labels: &[&str], x: &[f64], values: &[f32]) -> Vec<u8> {
     let mut b = Builder::new();
     build_bar(
         &small(1.0),
-        &Bars { labels, values },
+        &Bars { labels, x, values },
         &FixedWidth::default(),
         &mut b,
     )
@@ -385,4 +389,10 @@ fn bar_basic() {
 fn bar_negative() {
     let out = bar_chart(&["a", "b", "c", "d"], &[-3.0, 4.0, -1.0, 6.0]);
     assert_golden!("bar_negative", out);
+}
+
+#[test]
+fn bar_numeric() {
+    let out = bar_chart_x(&[], &[0.0, 1.0, 4.0, 5.0, 9.0], &[3.0, 7.0, 5.0, 9.0, 1.0]);
+    assert_golden!("bar_numeric", out);
 }

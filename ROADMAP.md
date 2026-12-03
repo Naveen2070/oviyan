@@ -51,7 +51,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 3 gate      | Decision records and name gate (ADR 0017, 0007, 0012, 0014, 0015) | **Done**                  |
 | 3a-1        | One-chart viewport, wasm API 6, handle, events                    | **Done**                  |
 | 3a-2        | Groups, offset cache, frame budget, memory test                   | **Done**                  |
-| 3c-i        | Bars on the numeric x scale                                       | Not started               |
+| 3c-i        | Bars on the numeric x scale                                       | **Done**                  |
 | 3b          | Pointer, keyboard and slider input (lazy entry)                   | Not started               |
 | 3c-ii       | Bar zoom                                                          | Not started               |
 | Mixed chart | Bars and lines together                                           | Not started               |

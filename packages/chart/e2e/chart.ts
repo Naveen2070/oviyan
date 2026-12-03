@@ -32,6 +32,7 @@ const charts = [
   createChart(box("wave"), { series: [wave], onError }),
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
+  createChart(box("bar-value"), { series: [{ type: "bar", x: [0, 1, 4, 5, 9], y: [3, 7, 5, 9, 1] }], xAxis: { type: "value" }, onError }),
   createChart(box("time"), { series: [timed], xAxis: { type: "time" }, onError }),
   createChart(box("time-ist"), { series: [timed], xAxis: { type: "time", offset: () => 19_800_000 }, onError }),
   createChart(box("time-ny"), {

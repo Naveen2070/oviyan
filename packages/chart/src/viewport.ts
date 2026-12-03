@@ -35,9 +35,9 @@ export function parseRequest(v: unknown, name = "viewport"): Request | string {
 
 /**
  * The extent and point count of the data. An omitted x is 0 to n-1 and a non-finite x is skipped.
- * A bar chart has no x on the web side yet, so its extent is the index range of its values.
+ * With `byIndex` (a category bar chart) the extent is the index range of the values.
  */
-export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[], bar: boolean): Shape {
+export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[], byIndex: boolean): Shape {
   let lo = Infinity;
   let hi = -Infinity;
   let maxN = 0;
@@ -45,7 +45,7 @@ export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[
     const n = y.length;
     maxN = Math.max(maxN, n);
     if (n === 0) continue;
-    if (bar || !x) {
+    if (byIndex || !x) {
       lo = Math.min(lo, 0);
       hi = Math.max(hi, n - 1);
       continue;

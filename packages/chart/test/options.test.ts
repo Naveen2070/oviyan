@@ -104,6 +104,8 @@ describe("checkOptions", () => {
     expect(checkOptions(line)).toBeNull();
     expect(checkOptions(bar)).toBeNull();
     expect(checkOptions({ ...bar, xAxis: { type: "category", categories: ["a", "b"] } })).toBeNull();
+    expect(checkOptions({ series: [{ type: "bar", x: [0, 1, 4], y: [1, 2, 3] }], xAxis: { type: "value" } })).toBeNull();
+    expect(checkOptions({ series: [{ type: "bar", x: [1, 2], y: [1, 2] }], xAxis: { categories: ["a", "b"] } })).toBeNull(); // x is ignored
     expect(checkOptions({ ...line, xAxis: { type: "value" }, width: 0, height: 10, mode: "sync" })).toBeNull();
     expect(checkOptions({ series: [line.series[0], { ...line.series[0], name: "b" }] })).toBeNull();
     expect(checkOptions({ ...line, maxPoints: 1 })).toBeNull();
@@ -165,7 +167,12 @@ describe("checkOptions", () => {
     ["BigInt x", series({ x: new BigUint64Array(2) }), "x"],
     ["line with category axis", { ...line, xAxis: { type: "category" } }, "xAxis.type"],
     ["line with categories", { ...line, xAxis: { categories: ["a"] } }, "xAxis.categories"],
-    ["bar with value axis", { ...bar, xAxis: { type: "value", categories: ["a", "b"] } }, "xAxis.type"],
+    ["bar with value axis and categories", { ...bar, xAxis: { type: "value", categories: ["a", "b"] } }, "xAxis.categories applies to a category axis only"],
+    ["bar with value axis and no x", { series: bar.series, xAxis: { type: "value" } }, "series[0].x is required with a value axis"],
+    ["bar value x unsorted", { series: [{ type: "bar", x: [2, 1], y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be finite"],
+    ["bar value x not finite", { series: [{ type: "bar", x: [1, NaN], y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be finite"],
+    ["bar value x not numbers", { series: [{ type: "bar", x: 5, y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be finite"],
+    ["bar with time axis", { series: bar.series, xAxis: { type: "time" } }, 'xAxis.type "time" is not supported for bar charts'],
     ["bar without categories", { series: bar.series }, "xAxis.categories"],
     ["categories not strings", { ...bar, xAxis: { categories: [1, 2] } }, "xAxis.categories"],
     ["negative width", { ...line, width: -1 }, "width"],

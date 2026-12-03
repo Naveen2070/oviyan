@@ -63,6 +63,9 @@ function crash(error: unknown): void {
   for (const chart of [...charts]) chart.report(ERRORS.ChartEngineCrashed, String(error));
 }
 
+/** True when the chart's x is the position of a value (a category bar chart), not data. */
+const indexed = (o: Partial<ChartOptions>) => o.series?.[0]?.type === "bar" && o.xAxis?.type !== "value";
+
 /** The guarded time axis callbacks of a line chart's options, or undefined ones. */
 function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => void) {
   const time = series[0].type !== "bar" && xAxis?.type === "time";
@@ -86,11 +89,12 @@ function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => vo
 function toData(options: ChartOptions, failed: (what: string) => void): BuildData {
   const { series, xAxis, yAxis, colorAxisUnits, maxPoints } = options;
   const bar = series[0].type === "bar";
+  const value = bar && xAxis?.type === "value"; // a value axis sends its x; a category axis has none
   const time = !bar && xAxis?.type === "time";
   const { offset, formatTick } = timeHooks(options, failed);
   const data = series.map((s) => {
     const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
-    const x = bar
+    const x = bar && !value
       ? new Float64Array(0)
       : s.x === undefined
         ? Float64Array.from({ length: y.length }, (_, i) => i)
@@ -107,8 +111,8 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
  * The error code of data too large to copy into the engine, whose memory every chart shares; 0 if
  * it may be copied. A line's x counts too, so a long x beside a short y is refused here.
  */
-function overBudget({ series, maxPoints }: ChartOptions): number {
-  const bar = series[0].type === "bar"; // a bar chart's x is not copied
+function overBudget({ series, maxPoints, xAxis }: ChartOptions): number {
+  const bar = series[0].type === "bar" && xAxis?.type !== "value"; // a category bar chart's x is not copied
   let points = 0;
   let mismatch = false;
   for (const { x, y } of series) {
@@ -231,6 +235,7 @@ class Chart implements ChartHandle, groups.GroupMember {
     const font = this.#options?.fontFamily;
     const changes = next ?? {};
     const before = this.#options?.xAxis;
+    const wasIndexed = indexed(this.#options ?? this.#initial ?? {});
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
     const data = ["maxPoints", "yAxis", "colorAxisUnits", "legend"].some((key) => key in changes);
     // a new offset or formatter alone does not change what the engine holds: swap it in place
@@ -248,7 +253,7 @@ class Chart implements ChartHandle, groups.GroupMember {
     } else if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
     if ("width" in changes || "height" in changes || this.#options?.fontFamily !== font) this.#content = undefined;
-    this.#updateViewport(changes, before);
+    this.#updateViewport(changes, before, wasIndexed);
     this.schedule();
   }
 
@@ -378,8 +383,9 @@ class Chart implements ChartHandle, groups.GroupMember {
   }
 
   /** The first request and the reset target: `viewport` if valid, else `defaultViewport`, else none. */
-  #startViewport({ series, viewport, defaultViewport }: ChartOptions): void {
-    this.#shape = shapeOf(series, series[0].type === "bar");
+  #startViewport(options: ChartOptions): void {
+    const { series, viewport, defaultViewport } = options;
+    this.#shape = shapeOf(series, indexed(options));
     const given = defaultViewport === undefined ? null : this.#parse(defaultViewport, "defaultViewport");
     this.#default = given;
     const first = viewport === undefined ? null : this.#parse(viewport, "viewport");
@@ -406,10 +412,10 @@ class Chart implements ChartHandle, groups.GroupMember {
   }
 
   /** Applies what `update` changed about the window: data, units, limits, `viewport`, `defaultViewport`. */
-  #updateViewport(changes: Partial<ChartOptions>, before: ChartOptions["xAxis"]): void {
+  #updateViewport(changes: Partial<ChartOptions>, before: ChartOptions["xAxis"], wasIndexed: boolean): void {
     const options = this.#options;
     if (!options) return;
-    if (changes.series !== undefined) this.#shape = shapeOf(options.series, options.series[0].type === "bar");
+    if (changes.series !== undefined || indexed(options) !== wasIndexed) this.#shape = shapeOf(options.series, indexed(options));
     // the units changed: a window in one is meaningless in the other
     if (changes.xAxis !== undefined && (before?.type ?? "value") !== (options.xAxis?.type ?? "value")) {
       this.#leave(false);

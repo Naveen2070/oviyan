@@ -6,6 +6,10 @@ export const randomValues = (): number[] => months.map(() => 10 + Math.round(Mat
 // Constants, so the components never copy them into the engine again.
 const base = [1, 5, 3, 8, 2];
 
+/** Bars at uneven x on a value axis: the gaps between bars follow the gaps in x. */
+export const unevenBars = [{ type: "bar" as const, x: [0, 1, 4, 5, 9], y: [3, 7, 5, 9, 1] }];
+export const valueAxis = { type: "value" as const };
+
 /** Several line series: one per step 2a-2c page section. */
 export const two = [
   { type: "line" as const, name: "Inlet", y: [1, 2, 1, 2, 1] },

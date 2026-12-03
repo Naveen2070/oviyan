@@ -173,7 +173,7 @@ _id: `11th-gen-intel-r-core-tm-i3-1125g4-2-00ghz-16gb-win32-x64` · recorded 202
 
 ## Android I2221
 
-_id: `android-i2221` · recorded 2026-11-22_
+_id: `android-i2221` · recorded 2026-12-03_
 
 - **Device:** I2221
 - **User agent:** Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36
@@ -257,6 +257,35 @@ _id: `android-i2221` · recorded 2026-11-22_
 | 5M | 1.30 / 1.90 | 0.10 / 0.20 | 2.00 | 16.60 | 1 / 300 (0.3%) | Yes | 67 |
 
 20x sparklines (50k each): total p50/p95 3.50 / 4.40 ms, rAF p95 16.60 ms, dropped 1 / 300 (0.3%), 60fps: Yes
+
+### Chart path (layout + replay)
+
+`createChart` with unchanged data redrawn for 300 frames. The first frame includes the data copy and the pyramid build.
+
+| Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |
+| --- | --- | --- | --- |
+| 100,000 | 30.7 | 1 / 3.7 | 0.6 / 1.6 |
+| 1,000,000 | 59.6 | 1.9 / 4.9 | 0.6 / 1.3 |
+| 5,000,000 | 272.1 | 2.8 / 7.6 | 0.7 / 1.4 |
+
+### Frame budget (moving window)
+
+A window one tenth of the data wide slides across it for 300 frames through `setViewport`. JS time from the start of the first layout to the end of the last replay (the wait for the frame is not counted); six charts share a group. Only the 1M rows pass or fail (budget: 16 ms for one chart; 16 ms for six on a desktop, 33 ms on the phone). `tz` is a time axis with Asia/Kolkata; the other rows use a value axis.
+
+| Charts | Points each | Axis | p50 (ms) | p95 (ms) | Budget (ms) | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100,000 | value | 2.6 | 4.4 |  |  |
+| 1 | 100,000 | time + tz | 1.9 | 5.4 |  |  |
+| 1 | 1,000,000 | value | 1.9 | 5.1 | 16 | pass |
+| 1 | 1,000,000 | time + tz | 4 | 6.5 | 16 | pass |
+| 1 | 5,000,000 | value | 2.5 | 6.1 |  |  |
+| 1 | 5,000,000 | time + tz | 4.4 | 6.5 |  |  |
+| 6 | 100,000 | value | 4.3 | 5.8 |  |  |
+| 6 | 100,000 | time + tz | 5.2 | 6.6 |  |  |
+| 6 | 1,000,000 | value | 5.3 | 6.2 | 33 | pass |
+| 6 | 1,000,000 | time + tz | 5.8 | 7 | 33 | pass |
+
+Gzipped: WASM 77.4 KB, JavaScript 13.4 KB.
 
 ## 12th Gen Intel(R) Core(TM) i7-1255U / 16 GB / win32
 

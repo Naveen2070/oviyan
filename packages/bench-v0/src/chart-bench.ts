@@ -4,6 +4,7 @@ import { invalidate, recordTimings } from "@oviyan/chart/internal";
 import { generateSeries } from "./data";
 
 const FRAMES = 300;
+const START = Date.UTC(2026, 0, 1);
 const nextFrame = () => new Promise(requestAnimationFrame);
 const durations = (name: string) => performance.getEntriesByName(name).map((e) => e.duration);
 
@@ -12,7 +13,47 @@ function percentile(values: number[], p: number): number {
   return Number((sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] ?? 0).toFixed(2));
 }
 
-/** Results are read by scripts/record-baseline.mjs from `window.__chartResults`. */
+/**
+ * The JS time of one frame of a moving window: from the start of the first chart's layout to the end
+ * of the last chart's replay. (`oviyan:viewport` starts at the `setViewport` call, so it also counts the
+ * wait for the frame, which is always about 16 ms.) `charts` of them are linked; `tz` puts a time axis with a zone on each.
+ */
+async function runViewportCase(stage: HTMLElement, charts: number, points: number, tz: boolean) {
+  const { x, y } = generateSeries(points);
+  const times = tz ? Float64Array.from(x, (v) => START + v * 1000) : x;
+  const { width, height } = stage.getBoundingClientRect();
+  const boxes = Array.from({ length: charts }, () => document.createElement("div"));
+  stage.replaceChildren(...boxes);
+  const handles = boxes.map((box) =>
+    createChart(box, {
+      series: [{ type: "line", x: times, y }],
+      xAxis: tz ? { type: "time", tz: "Asia/Kolkata" } : undefined,
+      group: charts > 1 ? "bench" : undefined,
+      width: width / Math.min(charts, 3),
+      height: height / Math.ceil(charts / 3),
+      mode: "sync",
+    }),
+  );
+  await nextFrame();
+  await nextFrame(); // the first draws copy the data and build the pyramids: not part of the frame
+  const extent = times[points - 1] - times[0];
+  const span = extent / 10;
+  const frames: number[] = [];
+  for (let i = 0; i < FRAMES; i++) {
+    performance.clearMeasures();
+    const min = times[0] + (extent - span) * (i / (FRAMES - 1));
+    handles[0].setViewport({ min, max: min + span });
+    await nextFrame(); // registered after the charts' own frame callbacks, so it runs after their replays
+    const layouts = performance.getEntriesByName("oviyan:layout");
+    const replays = performance.getEntriesByName("oviyan:replay");
+    if (replays.length === 0) continue;
+    frames.push(Math.max(...replays.map((e) => e.startTime + e.duration)) - Math.min(...layouts.map((e) => e.startTime)));
+  }
+  for (const h of handles) h.destroy();
+  return { charts, points, tz, frames: frames.length, p50: percentile(frames, 50), p95: percentile(frames, 95) };
+}
+
+/** Results are read by scripts/record-baseline.mjs from `window.__chartResults` and `__viewportResults`. */
 export async function runChartBench(stage: HTMLElement): Promise<void> {
   await initOviyan();
   recordTimings(true);
@@ -48,5 +89,11 @@ export async function runChartBench(stage: HTMLElement): Promise<void> {
     chart.destroy();
   }
   console.table(results);
-  (window as unknown as { __chartResults: unknown }).__chartResults = results;
+  // the frame budget: one chart at three sizes, six linked charts at two, each without and with a zone
+  const viewport = [];
+  for (const [charts, points] of [[1, 100_000], [1, 1_000_000], [1, 5_000_000], [6, 100_000], [6, 1_000_000]]) {
+    for (const tz of [false, true]) viewport.push(await runViewportCase(stage, charts, points, tz));
+  }
+  console.table(viewport);
+  Object.assign(window, { __viewportResults: viewport, __chartResults: results });
 }

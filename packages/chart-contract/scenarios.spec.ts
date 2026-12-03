@@ -361,3 +361,59 @@ test("a bad window reports 1002 and keeps the previous one", async ({ page }) =>
   await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002]);
   expect(await view(page)).toMatchObject({ min: 40, max: 60 });
 });
+
+// --- linked charts: one window for every chart that shares a group id ---
+
+const grouped = (extra: Partial<Props> = {}): Props => ({
+  series: [{ type: "line", x: ramp, y: ramp.map((i) => (i * 7) % 13) }],
+  group: "g",
+  width: 160,
+  height: 90,
+  ...extra,
+});
+const many = (page: Page, list: Props[], handler = 1) =>
+  page.evaluate(([l, h]) => window.contract.mountMany(l, h), [list, handler] as const);
+const windows = (page: Page, count: number) =>
+  page.evaluate((n) => Array.from({ length: n }, (_, i) => window.contract.viewAt(i)), count);
+const same = (min: number, max: number, n: number) => Array.from({ length: n }, () => expect.objectContaining({ min, max }));
+
+test("six charts of one group end on the window set on one of them", async ({ page }) => {
+  await many(page, Array.from({ length: 6 }, () => grouped()));
+  await page.evaluate(() => window.contract.setViewportAt(2, { min: 20, max: 60 }));
+  await expect.poll(() => windows(page, 6)).toEqual(same(20, 60, 6));
+  expect(await errors(page)).toEqual([]);
+});
+
+test("a chart that would mix time and non-time in a group is refused, and goes on alone", async ({ page }) => {
+  const day = 86_400_000;
+  const start = Date.UTC(2026, 0, 1);
+  const time = (extra: Partial<Props> = {}): Props =>
+    grouped({
+      series: [{ type: "line", x: ramp.map((i) => start + i * day), y: ramp }],
+      xAxis: { type: "time" },
+      ...extra,
+    });
+  await many(page, [time(), time(), grouped({ viewport: { min: 5, max: 10 } })]);
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002]);
+  const [from, to] = [start + 10 * day, start + 20 * day];
+  await page.evaluate(([a, b]) => window.contract.setViewportAt(0, { min: a, max: b }), [from, to]);
+  await expect.poll(async () => (await windows(page, 3)).slice(0, 2)).toEqual(same(from, to, 2));
+  expect((await windows(page, 3))[2]).toMatchObject({ min: 5, max: 10 });
+});
+
+test("a chart that leaves its group keeps its window and stops following", async ({ page }) => {
+  await many(page, [grouped(), grouped(), grouped()]);
+  await page.evaluate(() => window.contract.setViewportAt(0, { min: 20, max: 60 }));
+  await expect.poll(() => windows(page, 3)).toEqual(same(20, 60, 3));
+  await many(page, [grouped(), grouped(), grouped({ group: undefined })]);
+  await page.evaluate(() => window.contract.setViewportAt(0, { min: 30, max: 70 }));
+  await expect.poll(async () => (await windows(page, 3)).map((w) => w.min)).toEqual([30, 30, 20]);
+});
+
+test("clearing the window on one chart clears it on the whole group", async ({ page }) => {
+  await many(page, [grouped(), grouped()]);
+  await page.evaluate(() => window.contract.setViewportAt(0, { min: 20, max: 60 }));
+  await expect.poll(() => windows(page, 2)).toEqual(same(20, 60, 2));
+  await page.evaluate(() => window.contract.clearViewportAt(1));
+  await expect.poll(() => windows(page, 2)).toEqual(same(0, 99, 2));
+});

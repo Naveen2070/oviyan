@@ -1033,41 +1033,124 @@
         "Browser": "Chromium 159.0.8154.6"
       }
     },
-    "date": "2026-11-27",
+    "date": "2026-12-03",
     "suites": {},
     "chart": {
       "results": [
         {
           "points": 100000,
           "frames": 300,
-          "firstMs": 21.3,
-          "layoutP50": 1.1,
-          "layoutP95": 1.8,
-          "replayP50": 0.4,
-          "replayP95": 0.7
+          "firstMs": 13.9,
+          "layoutP50": 0.8,
+          "layoutP95": 1.2,
+          "replayP50": 0.2,
+          "replayP95": 0.4
         },
         {
           "points": 1000000,
           "frames": 300,
-          "firstMs": 33.6,
-          "layoutP50": 1.2,
-          "layoutP95": 2.1,
+          "firstMs": 33.2,
+          "layoutP50": 0.9,
+          "layoutP95": 1.5,
           "replayP50": 0.2,
           "replayP95": 0.4
         },
         {
           "points": 5000000,
           "frames": 300,
-          "firstMs": 157.8,
-          "layoutP50": 1.4,
-          "layoutP95": 2.5,
+          "firstMs": 165.1,
+          "layoutP50": 1.2,
+          "layoutP95": 1.9,
           "replayP50": 0.2,
           "replayP95": 0.3
         }
       ],
+      "viewport": [
+        {
+          "charts": 1,
+          "points": 100000,
+          "tz": false,
+          "frames": 300,
+          "p50": 0.5,
+          "p95": 0.8
+        },
+        {
+          "charts": 1,
+          "points": 100000,
+          "tz": true,
+          "frames": 300,
+          "p50": 0.5,
+          "p95": 0.9
+        },
+        {
+          "charts": 1,
+          "points": 1000000,
+          "tz": false,
+          "frames": 300,
+          "p50": 0.6,
+          "p95": 1
+        },
+        {
+          "charts": 1,
+          "points": 1000000,
+          "tz": true,
+          "frames": 300,
+          "p50": 0.7,
+          "p95": 1.1
+        },
+        {
+          "charts": 1,
+          "points": 5000000,
+          "tz": false,
+          "frames": 300,
+          "p50": 1.1,
+          "p95": 1.4
+        },
+        {
+          "charts": 1,
+          "points": 5000000,
+          "tz": true,
+          "frames": 300,
+          "p50": 1.2,
+          "p95": 1.5
+        },
+        {
+          "charts": 6,
+          "points": 100000,
+          "tz": false,
+          "frames": 300,
+          "p50": 0.9,
+          "p95": 1.6
+        },
+        {
+          "charts": 6,
+          "points": 100000,
+          "tz": true,
+          "frames": 300,
+          "p50": 1.2,
+          "p95": 2
+        },
+        {
+          "charts": 6,
+          "points": 1000000,
+          "tz": false,
+          "frames": 300,
+          "p50": 1.7,
+          "p95": 2.4
+        },
+        {
+          "charts": 6,
+          "points": 1000000,
+          "tz": true,
+          "frames": 300,
+          "p50": 1.7,
+          "p95": 2.4
+        }
+      ],
+      "phone": false,
       "sizes": {
-        "wasmGzip": 45891,
-        "jsGzip": 7046
+        "wasmGzip": 79228,
+        "jsGzip": 13715
       }
     }
   }

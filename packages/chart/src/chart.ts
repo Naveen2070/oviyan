@@ -19,6 +19,7 @@ import {
   type ViewportEvent,
   type ViewportRange,
 } from "./options.ts";
+import * as groups from "./groups.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
 import { clamp, parseRequest, shapeOf, type Limits, type Request, type Shape } from "./viewport.ts";
@@ -132,7 +133,7 @@ function contentBox(element: HTMLElement): [width: number, height: number] {
   ];
 }
 
-class Chart implements ChartHandle {
+class Chart implements ChartHandle, groups.GroupMember {
   readonly ready: Promise<void>;
   #container: HTMLElement;
   /** What the host passed first, used until something valid arrives. */
@@ -182,6 +183,14 @@ class Chart implements ChartHandle {
   #viewStart: number | undefined;
   /** The last `getViewport` before `destroy`. */
   #last: { min: number; max: number; seq: number } | undefined;
+  /** The group id last asked for, joined or refused. */
+  #wanted: string | undefined;
+  /** The group this chart is in; its request lives in the registry. */
+  #group: string | undefined;
+  /** The container's content box, read again after a resize, an option or a ratio or font change. */
+  #content: [number, number] | undefined;
+  /** A failed draw was reported and no draw has succeeded since. */
+  #drawFailed = false;
 
   constructor(container: HTMLElement, options: ChartOptions) {
     this.#container = container;
@@ -193,8 +202,9 @@ class Chart implements ChartHandle {
     this.#canvas.height = 0;
     this.#context = this.#canvas.getContext("2d");
     if (this.#accept(options)) this.#startViewport(options);
+    this.#regroup();
     // without ResizeObserver (some test DOMs) the chart draws but does not follow its container
-    this.#resize = globalThis.ResizeObserver ? new ResizeObserver(() => this.schedule()) : undefined;
+    this.#resize = globalThis.ResizeObserver ? new ResizeObserver(() => ((this.#content = undefined), this.schedule())) : undefined;
     this.#resize?.observe(container);
     this.#watchRatio();
     document.fonts?.addEventListener("loadingdone", this.#onFonts);
@@ -237,6 +247,7 @@ class Chart implements ChartHandle {
       this.#bridge?.setTime(offset, formatTick);
     } else if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
+    if ("width" in changes || "height" in changes || this.#options?.fontFamily !== font) this.#content = undefined;
     this.#updateViewport(changes, before);
     this.schedule();
   }
@@ -251,10 +262,7 @@ class Chart implements ChartHandle {
   }
 
   clearViewport(): void {
-    if (this.#destroyed || !this.#request) return;
-    this.#request = null;
-    this.#viewStart = performance.now();
-    this.schedule();
+    if (!this.#destroyed && this.#req) this.#setReq(null);
   }
 
   subscribe(fn: (event: ViewportEvent) => void): () => void {
@@ -266,6 +274,7 @@ class Chart implements ChartHandle {
   destroy(): void {
     if (this.#destroyed) return;
     this.#last = this.getViewport();
+    this.#leave(false);
     this.#subs.clear();
     this.#destroyed = true;
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
@@ -324,6 +333,50 @@ class Chart implements ChartHandle {
     return true;
   }
 
+  isTime(): boolean {
+    const o = this.#options ?? this.#initial;
+    return o.series[0].type !== "bar" && o.xAxis?.type === "time";
+  }
+
+  /** The group's request changed, or this chart's own: draw again on the next frame. */
+  changed(): void {
+    this.#viewStart = performance.now();
+    this.schedule();
+  }
+
+  /** The request: the group's when in one. */
+  get #req(): Request | null {
+    return this.#group === undefined ? this.#request : groups.get(this.#group);
+  }
+
+  #setReq(request: Request | null): void {
+    if (this.#group === undefined) {
+      this.#request = request;
+      this.changed();
+    } else groups.set(this.#group, request);
+  }
+
+  /** Leaves the group. A chart that stays keeps the group's window as its own request. */
+  #leave(keep: boolean): void {
+    if (this.#group === undefined) return;
+    if (keep) this.#request = groups.get(this.#group);
+    groups.leave(this);
+    this.#group = undefined;
+  }
+
+  /** Joins the group the options name, leaving the one it was in. A refused join draws standalone. */
+  #regroup(): void {
+    const id = this.#options?.group;
+    if (id === this.#wanted) return;
+    this.#leave(true);
+    this.#wanted = id;
+    if (id === undefined) return;
+    if (groups.join(id, this) !== "ok") return this.report(ERRORS.InvalidOption, `group "${id}" cannot mix time and non-time charts`);
+    this.#group = id;
+    // the first member sets the group's window; a later one adopts it
+    if (this.#request && !groups.get(id)) groups.set(id, this.#request);
+  }
+
   /** The first request and the reset target: `viewport` if valid, else `defaultViewport`, else none. */
   #startViewport({ series, viewport, defaultViewport }: ChartOptions): void {
     this.#shape = shapeOf(series, series[0].type === "bar");
@@ -346,11 +399,10 @@ class Chart implements ChartHandle {
   /** Stores a new request from the host; an invalid or equal one changes nothing. */
   #ask(value: unknown): void {
     const request = this.#parse(value, "viewport");
-    if (!request || (request.min === this.#request?.min && request.max === this.#request?.max)) return;
+    const old = this.#req;
+    if (!request || (request.min === old?.min && request.max === old?.max)) return;
     // the window is derived on demand from the request, so no `current` is passed: a gesture (3b) stores its own clamped result as the request
-    this.#request = request;
-    this.#viewStart = performance.now();
-    this.schedule();
+    this.#setReq(request);
   }
 
   /** Applies what `update` changed about the window: data, units, limits, `viewport`, `defaultViewport`. */
@@ -360,22 +412,26 @@ class Chart implements ChartHandle {
     if (changes.series !== undefined) this.#shape = shapeOf(options.series, options.series[0].type === "bar");
     // the units changed: a window in one is meaningless in the other
     if (changes.xAxis !== undefined && (before?.type ?? "value") !== (options.xAxis?.type ?? "value")) {
+      this.#leave(false);
       this.#request = null;
+      this.#wanted = undefined; // the join check runs again
     }
+    this.#regroup();
     if (changes.defaultViewport !== undefined) this.#default = this.#parse(changes.defaultViewport, "defaultViewport") ?? this.#default;
     if (changes.viewport !== undefined) this.#ask(changes.viewport);
   }
 
   #limits(): Limits {
-    const { xAxis, series } = this.#options ?? this.#initial ?? ({} as ChartOptions);
-    return { minRange: xAxis?.minRange, maxRange: xAxis?.maxRange, time: series?.[0]?.type !== "bar" && xAxis?.type === "time" };
+    const { xAxis } = this.#options ?? this.#initial ?? ({} as ChartOptions);
+    return { minRange: xAxis?.minRange, maxRange: xAxis?.maxRange, time: this.isTime() };
   }
 
   /** The window drawn: the request limited by the data, or the whole data. Bars always show all bars. */
   #used(): Request {
-    if (!this.#request && !this.#drawn) return { min: 0, max: 1 };
+    const request = this.#req;
+    if (!request && !this.#drawn) return { min: 0, max: 1 };
     const bar = this.#options?.series[0].type === "bar";
-    return clamp(bar ? null : this.#request, "set", this.#limits(), this.#shape);
+    return clamp(bar ? null : request, "set", this.#limits(), this.#shape);
   }
 
   /** After a draw: tells the host when the window changed since the last one told. */
@@ -397,7 +453,7 @@ class Chart implements ChartHandle {
   /** Gives the engine the window to draw, or tells it to draw all the data. Returns the window. */
   #sendWindow(bridge: Bridge): Request {
     const used = this.#used();
-    if (this.#request) bridge.setViewport(used.min, used.max);
+    if (this.#req) bridge.setViewport(used.min, used.max);
     else bridge.clearViewport();
     return used;
   }
@@ -414,7 +470,7 @@ class Chart implements ChartHandle {
     if (!context) return this.report(ERRORS.ChartEngineCrashed, "no 2d canvas context");
     // a box that changed only because of our own canvas keeps the drawn size, or a box sized by
     // its content would grow on every frame
-    const box = contentBox(this.#container).map((v, i) => (v === this.#own?.box[i] ? (this.#own.drawn[i] ?? v) : v));
+    const box = (this.#content ??= contentBox(this.#container)).map((v, i) => (v === this.#own?.box[i] ? (this.#own.drawn[i] ?? v) : v));
     const width = options.width ?? box[0];
     let height = options.height ?? box[1];
     // a width but no height anywhere: not hidden, just never given one
@@ -505,10 +561,14 @@ class Chart implements ChartHandle {
       this.#label(options);
       measureSince("oviyan:replay", replayStart);
       measureSince("oviyan:viewport", viewStart);
+      this.#drawFailed = false;
       if (used && !this.#destroyed) this.#announce(used);
     } catch (error) {
       if (error instanceof WebAssembly.RuntimeError) crash(error);
-      else this.report(ERRORS.ChartEngineCrashed, String(error));
+      else if (!this.#drawFailed) {
+        this.#drawFailed = true;
+        this.report(ERRORS.ChartEngineCrashed, String(error));
+      }
     }
   }
 
@@ -552,6 +612,7 @@ class Chart implements ChartHandle {
   #onFonts = (): void => this.#remeasure();
 
   #remeasure(): void {
+    this.#content = undefined;
     this.#bridge?.clearMeasureCache();
     this.schedule();
   }
@@ -588,4 +649,10 @@ export function setDefaultHeight(handle: ChartHandle, height: number): void {
 /** Internal, for the benchmark: redraws with unchanged data on the next frame. */
 export function invalidate(handle: ChartHandle): void {
   (handle as Chart).schedule();
+}
+
+/** Internal, for the benchmark and tests: the window drawn and how many groups exist. */
+export function debugViewport(handle: ChartHandle): { min: number; max: number; groups: number } {
+  const { min, max } = handle.getViewport();
+  return { min, max, groups: groups.stats().groups };
 }

@@ -35,6 +35,7 @@ const KEYS = Object.keys({
   maxPoints: true,
   viewport: true,
   defaultViewport: true,
+  group: true,
 } satisfies Record<Key, true>) as Key[];
 
 /** The same value: the same object, or for `legend` and the viewports two objects saying the same thing. */

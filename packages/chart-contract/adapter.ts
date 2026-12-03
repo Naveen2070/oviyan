@@ -12,6 +12,7 @@ export type Props = {
   maxPoints?: number;
   viewport?: { min: number; max: number };
   defaultViewport?: { min: number; max: number };
+  group?: string;
 };
 export type View = { min: number; max: number; seq: number };
 export type Event = View & { final: boolean };
@@ -31,6 +32,10 @@ export interface Framework {
   unmount(): Promise<void>;
   /** The mounted component's handle: a ref in React, the instance in Angular. */
   handle(): Handle;
+  /** Renders one chart per props, each in its own small box, updating those already there. */
+  renderMany(props: Props[], onError: OnError): Promise<void>;
+  /** The handles of the charts `renderMany` made, in order. */
+  handles(): Handle[];
   /** What the framework's own channel last said: `useViewport` in React, `viewport$` in Angular. */
   watched(): View | undefined;
 }
@@ -40,6 +45,11 @@ export interface Contract {
   /** "same" re-renders with the very same objects as last time. */
   set(props: Props | "same", handler: number): Promise<void>;
   unmount(): Promise<void>;
+  /** Several charts at once (160x90 each); calling it again updates them, so a prop can go away. */
+  mountMany(props: Props[], handler: number): Promise<void>;
+  viewAt(i: number): View;
+  setViewportAt(i: number, v: { min: number; max: number }): void;
+  clearViewportAt(i: number): void;
   getViewport(): View;
   setViewport(v: { min: number; max: number }): void;
   clearViewport(): void;
@@ -80,6 +90,10 @@ export function install(framework: Framework): void {
     mount: (props, id) => framework.render((last = props), handler(id)),
     set: (props, id) => framework.render(props === "same" ? last : (last = props), handler(id)),
     unmount: () => framework.unmount(),
+    mountMany: (list, id) => framework.renderMany(list, handler(id)),
+    viewAt: (i) => framework.handles()[i].getViewport(),
+    setViewportAt: (i, v) => framework.handles()[i].setViewport(v),
+    clearViewportAt: (i) => framework.handles()[i].clearViewport(),
     getViewport: () => framework.handle().getViewport(),
     setViewport: (v) => framework.handle().setViewport(v),
     clearViewport: () => framework.handle().clearViewport(),

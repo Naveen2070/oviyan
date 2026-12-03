@@ -57,6 +57,8 @@ export class OviyanChartComponent {
   readonly viewport = input<ViewportRange>();
   /** Where a reset goes. */
   readonly defaultViewport = input<ViewportRange>();
+  /** Charts with the same id share one x window. */
+  readonly group = input<string>();
   readonly chartError = output<ChartError>();
   /** The window the chart draws, after it changed. */
   readonly viewportChange = output<ViewportEvent>();
@@ -125,6 +127,7 @@ export class OviyanChartComponent {
       maxPoints: this.maxPoints(),
       viewport: this.viewport(),
       defaultViewport: this.defaultViewport(),
+      group: this.group(),
       onViewportChange: this.announce,
       onError: this.report,
     };

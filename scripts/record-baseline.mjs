@@ -128,7 +128,8 @@ async function runChart(page) {
   console.log("\n=== Chart path ===");
   await page.goto(`${URL}/?engine=chart`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForFunction(() => window.__chartResults, null, { timeout: 600_000 });
-  return { results: await page.evaluate(() => window.__chartResults), sizes: sizes() };
+  const viewport = await page.evaluate(() => window.__viewportResults);
+  return { results: await page.evaluate(() => window.__chartResults), viewport, phone: IS_ANDROID, sizes: sizes() };
 }
 
 const DATA_PATH = path.resolve("docs/baseline-data.json");
@@ -171,6 +172,15 @@ function renderMarkdown(data) {
       out.push("### Chart path (layout + replay)", "", "`createChart` with unchanged data redrawn for 300 frames. The first frame includes the data copy and the pyramid build.", "", "| Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |", "| --- | --- | --- | --- |");
       for (const c of m.chart.results)
         out.push(`| ${c.points.toLocaleString("en-US")} | ${c.firstMs} | ${c.layoutP50} / ${c.layoutP95} | ${c.replayP50} / ${c.replayP95} |`);
+      if (m.chart.viewport) {
+        // D15: p95 of the JS time from a viewport change to the end of the replay, at 1M points per chart
+        const budget = (c) => (c.charts === 1 ? 16 : m.chart.phone ? 33 : 16);
+        out.push("", "### Frame budget (moving window)", "", "A window one tenth of the data wide slides across it for 300 frames through `setViewport`. JS time from the start of the first layout to the end of the last replay (the wait for the frame is not counted); six charts share a group. Only the 1M rows pass or fail (budget: 16 ms for one chart; 16 ms for six on a desktop, 33 ms on the phone). `tz` is a time axis with Asia/Kolkata; the other rows use a value axis.", "", "| Charts | Points each | Axis | p50 (ms) | p95 (ms) | Budget (ms) | Result |", "| --- | --- | --- | --- | --- | --- | --- |");
+        for (const c of m.chart.viewport) {
+          const gated = c.points === 1_000_000;
+          out.push(`| ${c.charts} | ${c.points.toLocaleString("en-US")} | ${c.tz ? "time + tz" : "value"} | ${c.p50} | ${c.p95} | ${gated ? budget(c) : ""} | ${gated ? (c.p95 <= budget(c) ? "pass" : "**miss**") : ""} |`);
+        }
+      }
       out.push("", `Gzipped: WASM ${kb(m.chart.sizes.wasmGzip)} KB, JavaScript ${kb(m.chart.sizes.jsGzip)} KB.`, "");
     }
   }

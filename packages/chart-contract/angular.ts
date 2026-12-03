@@ -31,6 +31,8 @@ let chart: ComponentRef<OviyanChartComponent> | null = null;
 let current: OnError = () => {};
 let recording = false;
 let watched: View | undefined;
+const many: ComponentRef<OviyanChartComponent>[] = [];
+const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport", "group"] as const;
 
 /** An ordinary parent whose template binds the chart's error, starting with invalid options. */
 class Parent {
@@ -68,7 +70,6 @@ install({
         current(code, message);
       });
     }
-    const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport"] as const;
     for (const name of inputs) chart.setInput(name, props[name]);
     if (!recording) {
       recording = true;
@@ -86,9 +87,31 @@ install({
     });
     await frames();
   },
+  async renderMany(list, onError) {
+    current = onError;
+    list.forEach((props, i) => {
+      if (!many[i]) {
+        const element = document.body.appendChild(document.createElement("oviyan-chart"));
+        element.style.cssText = "display: block; width: 160px; height: 90px";
+        many[i] = createComponent(OviyanChartComponent, { environmentInjector: app.injector, hostElement: element });
+        many[i].instance.chartError.subscribe(({ code, message }) => current(code, message));
+      }
+      for (const name of inputs) many[i].setInput(name, props[name]);
+    });
+    app.injector.get(NgZone).run(() => {
+      for (const ref of many) if (!ref.hostView.destroyed) app.attachView(ref.hostView);
+      app.tick();
+    });
+    await frames();
+  },
+  handles: () => many.map((ref) => ref.instance),
   handle: () => chart!.instance,
   watched: () => watched,
   async unmount() {
+    for (const ref of many.splice(0)) {
+      ref.location.nativeElement.remove();
+      ref.destroy();
+    }
     chart?.destroy();
     chart = null;
     watched = undefined;

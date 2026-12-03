@@ -40,6 +40,7 @@ export const Chart = forwardRef<ChartViewportHandle, ChartProps>(function Chart(
     maxPoints,
     viewport,
     defaultViewport,
+    group,
     onViewportChange,
     onError,
     style,
@@ -57,6 +58,7 @@ export const Chart = forwardRef<ChartViewportHandle, ChartProps>(function Chart(
     maxPoints,
     viewport,
     defaultViewport,
+    group,
     onViewportChange,
     onError,
   };

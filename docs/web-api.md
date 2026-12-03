@@ -90,6 +90,7 @@ export interface ChartOptions {
   maxPoints?: number; // points over all series; default 10,000,000, at most 20,000,000
   viewport?: ViewportRange; // the visible x window, in x units; see Viewport
   defaultViewport?: ViewportRange; // where a reset goes; the whole data when absent
+  group?: string; // charts with the same id share one x window; see Linked charts
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
   onViewportChange?: (event: ViewportEvent) => void;
@@ -196,7 +197,7 @@ chart.clearViewport(); // the whole data again
 - **Props.** `viewport` is a setpoint: the chart derives its window from it and does not write back. Feeding an event back into `viewport` is not supported. A `viewport` or `defaultViewport` object with equal numbers does not re-apply; call `setViewport` to set the same value again after the window moved. Removing the `viewport` prop keeps the request; `clearViewport()` unsets it. `defaultViewport` is where a reset goes: the chart starts there when no valid `viewport` is given, and a host resets with `setViewport(defaultViewport)` or `clearViewport()`.
 - **Data and axis changes.** `update({ series })` keeps the request and fits the window to the new data. Changing `xAxis.type` clears the request, because its units changed; other `xAxis` changes keep it. `update({ yAxis })` does not move the window. A `viewport` change copies no data.
 - **Bar charts.** A bar chart stores a request but draws every bar for now, `getViewport` returns `{ min: 0, max: n - 1 }` and no event is sent.
-- **Time cost.** With `tz`, each frame asks the browser for the offsets it needs; measure panning with your zone before relying on it at a million points.
+- **Time cost.** With `tz`, each frame asks the browser for the offsets it needs, and the cache of them keeps the newest three quarters when it fills. The desktop run in `docs/BASELINE.md` shows a panning frame with a zone costing at most 0.1 ms more than one without at 1M points; measure with your zone on a phone before relying on it.
 
 An invalid request reports `InvalidOption` (1002) through `onError` and changes nothing else. The message names the cause:
 
@@ -204,8 +205,27 @@ An invalid request reports `InvalidOption` (1002) through `onError` and changes 
 | ------------------------------------------------------------------------------------------ | -------------------------------------------- | ---------------------------------- |
 | `viewport` or `defaultViewport` is NaN, infinite or beyond plus or minus 1e17              | `setViewport`, a prop, `update`, first mount | 1002; the previous request stays   |
 | `minRange` or `maxRange` is not a finite number above 0, or `minRange` is above `maxRange` | the options check                            | 1002; the whole update is rejected |
+| `group` is not a string of 1 to 256 characters                                             | the options check                            | 1002; the whole update is rejected |
+| a time chart joins a group of non-time charts, or the reverse                              | when the chart joins                         | 1002; the chart draws alone        |
 
 On first mount an invalid `viewport` reports once and the chart starts from `defaultViewport`, or from the whole data.
+
+### Linked charts
+
+Charts with the same `group` id share one x window. A set, clear or reset on any member moves all of them, and they redraw in the same animation frame.
+
+```ts
+const a = createChart(boxA, { series: cpu, group: "dashboard" });
+const b = createChart(boxB, { series: memory, group: "dashboard" });
+a.setViewport({ min: 100, max: 200 }); // b shows the same x window
+```
+
+- **One request.** The group holds one request, and the last one set wins. Each chart derives its own window from it with its own data and limits, and fits its own y. Linked charts can therefore draw slightly different windows. A chart never writes its window back.
+- **Joining and leaving.** A chart joins when it is created with `group`, or when the option is set later, and leaves when it is destroyed or the option is removed. A chart that joins a group that has a window shows that window; the first member of a group sets it from its own window. A chart that leaves keeps the window it had.
+- **Units.** Only a time chart against a non-time group, or the reverse, is refused: the chart reports `InvalidOption` (1002) through `onError` and draws alone with its own `viewport`, else its `defaultViewport`. Other differences, such as the zone or a value axis against a category axis, are the host's to keep consistent. Changing `xAxis.type` on a member checks the join again.
+- **Clear.** `clearViewport()` on one member clears the whole group.
+- **Events.** Each member whose window changed emits its own event with its own `seq`. `seq` never resets, not when a chart joins or leaves.
+- **Cost.** Each member keeps its own copy of its series, so six charts of 1.4M points each held about 199 MB of wasm memory at the peak on the desktop run (see ADR 0017). A page of linked charts should stay around 10M points in total.
 
 ## Legend
 
@@ -293,7 +313,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 A ref gives the viewport calls (`getViewport`, `setViewport`, `clearViewport`, `subscribe`), and `useViewport(ref)` returns the window as `{ min, max, seq }`, or `undefined` until the first event, re-rendering on each event:
 
@@ -324,7 +344,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`. Outputs: `chartError` with `{ code, message }` and `viewportChange` with a `ViewportEvent`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`. Outputs: `chartError` with `{ code, message }` and `viewportChange` with a `ViewportEvent`. Errors are also written to `console.warn`.
 
 The component instance has `getViewport()`, `setViewport()`, `clearViewport()` and `subscribe()`, and `viewport$`, an RxJS `Observable<ViewportEvent>` of the same events (hot, with no replay). `rxjs` 7 is a peer dependency. The chart is created after the first render, so a call made before then is kept and applied when it exists.
 

@@ -57,3 +57,15 @@ it('"local" falls back to UTC when the zone cannot be resolved', () => {
   expect(offsetFor("local")(Date.UTC(2026, 6, 1))).toBe(0);
   expect(isZone("local")).toBe(true); // the check must not reject it either
 });
+
+it("forgets only the oldest quarter of its cached offsets when full", () => {
+  const parts = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+  const utc = offsetFor("UTC");
+  const t = (i: number) => Date.UTC(2026, 0, 1) + i * 1000;
+  for (let i = 0; i <= 512; i++) utc(t(i)); // 513 distinct seconds: the 513th finds the cache full
+  const asked = parts.mock.calls.length;
+  utc(t(500)); // recent: still cached
+  expect(parts.mock.calls.length).toBe(asked);
+  utc(t(0)); // the oldest: evicted
+  expect(parts.mock.calls.length).toBe(asked + 1);
+});

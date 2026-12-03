@@ -80,6 +80,7 @@ export interface ChartOptions {
   maxPoints?: number; // points over all series; default 10,000,000, at most 20,000,000
   viewport?: ViewportRange; // the visible x window; the chart derives what it draws from it
   defaultViewport?: ViewportRange; // where a reset goes; no window when absent
+  group?: string; // charts with the same id share one x window
   onViewportChange?: (event: ViewportEvent) => void;
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
@@ -183,6 +184,10 @@ export function checkOptions(o: ChartOptions): string | null {
   for (const [i, s] of series.entries()) {
     const problem = checkSeries(s);
     if (problem) return `series[${i}]${problem}`;
+  }
+  const { group } = o;
+  if (group !== undefined && (typeof group !== "string" || group === "" || group.length > 256)) {
+    return "group must be a string of 1 to 256 characters";
   }
   const bar = series[0].type === "bar";
   const axis = xAxis?.type;

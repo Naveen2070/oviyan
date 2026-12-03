@@ -260,7 +260,7 @@ _id: `android-i2221` · recorded 2026-11-22_
 
 ## 12th Gen Intel(R) Core(TM) i7-1255U / 16 GB / win32
 
-_id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-11-27_
+_id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-12-03_
 
 - **CPU:** 12th Gen Intel(R) Core(TM) i7-1255U (12 threads)
 - **RAM:** 16 GB
@@ -274,11 +274,28 @@ _id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-11-27_
 
 | Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |
 | --- | --- | --- | --- |
-| 100,000 | 21.3 | 1.1 / 1.8 | 0.4 / 0.7 |
-| 1,000,000 | 33.6 | 1.2 / 2.1 | 0.2 / 0.4 |
-| 5,000,000 | 157.8 | 1.4 / 2.5 | 0.2 / 0.3 |
+| 100,000 | 13.9 | 0.8 / 1.2 | 0.2 / 0.4 |
+| 1,000,000 | 33.2 | 0.9 / 1.5 | 0.2 / 0.4 |
+| 5,000,000 | 165.1 | 1.2 / 1.9 | 0.2 / 0.3 |
 
-Gzipped: WASM 44.8 KB, JavaScript 6.9 KB.
+### Frame budget (moving window)
+
+A window one tenth of the data wide slides across it for 300 frames through `setViewport`. JS time from the start of the first layout to the end of the last replay (the wait for the frame is not counted); six charts share a group. Only the 1M rows pass or fail (budget: 16 ms for one chart; 16 ms for six on a desktop, 33 ms on the phone). `tz` is a time axis with Asia/Kolkata; the other rows use a value axis.
+
+| Charts | Points each | Axis | p50 (ms) | p95 (ms) | Budget (ms) | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100,000 | value | 0.5 | 0.8 |  |  |
+| 1 | 100,000 | time + tz | 0.5 | 0.9 |  |  |
+| 1 | 1,000,000 | value | 0.6 | 1 | 16 | pass |
+| 1 | 1,000,000 | time + tz | 0.7 | 1.1 | 16 | pass |
+| 1 | 5,000,000 | value | 1.1 | 1.4 |  |  |
+| 1 | 5,000,000 | time + tz | 1.2 | 1.5 |  |  |
+| 6 | 100,000 | value | 0.9 | 1.6 |  |  |
+| 6 | 100,000 | time + tz | 1.2 | 2 |  |  |
+| 6 | 1,000,000 | value | 1.7 | 2.4 | 16 | pass |
+| 6 | 1,000,000 | time + tz | 1.7 | 2.4 | 16 | pass |
+
+Gzipped: WASM 77.4 KB, JavaScript 13.4 KB.
 
 ## Decisions Locked for v0.1
 

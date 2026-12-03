@@ -59,7 +59,8 @@ export function offsetFor(name: string): (utcMs: number) => number {
       } catch {
         return NaN;
       }
-      if (seen.size >= 512) seen.clear();
+      // the oldest quarter goes, so a pan keeps the offsets it just used
+      if (seen.size >= 512) for (const k of [...seen.keys()].slice(0, 128)) seen.delete(k);
       seen.set(s, offset);
     }
     return offset;

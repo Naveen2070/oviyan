@@ -225,6 +225,19 @@ describe("mountChart viewport", () => {
     expect(chart.getViewport()).toMatchObject({ min: 50, max: 70 });
   });
 
+  it("passes group on, so charts that share an id follow one window", async () => {
+    const { dom, mountChart } = await setup();
+    const [one, two] = [dom.container(), dom.container()].map((box) => mountChart(box, { series: wide, group: "dash" }));
+    dom.tick();
+    one.setViewport({ min: 10, max: 30 });
+    dom.tick();
+    expect(two.getViewport()).toMatchObject({ min: 10, max: 30 });
+    two.set({ series: wide }); // the group prop went away: it leaves with its window
+    one.setViewport({ min: 50, max: 70 });
+    dom.tick();
+    expect(two.getViewport()).toMatchObject({ min: 10, max: 30 });
+  });
+
   it("compares defaultViewport by value too", async () => {
     const { dom, mountChart } = await setup();
     const chart = mountChart(dom.container(), { series: wide, defaultViewport: { min: 40, max: 60 } });

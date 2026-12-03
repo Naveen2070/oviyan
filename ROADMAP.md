@@ -50,7 +50,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 3           | Bar unification, zoom and pan (sub-steps below)                   | In progress               |
 | 3 gate      | Decision records and name gate (ADR 0017, 0007, 0012, 0014, 0015) | **Done**                  |
 | 3a-1        | One-chart viewport, wasm API 6, handle, events                    | **Done**                  |
-| 3a-2        | Groups, offset cache, frame budget, memory test                   | Not started               |
+| 3a-2        | Groups, offset cache, frame budget, memory test                   | In progress               |
 | 3c-i        | Bars on the numeric x scale                                       | Not started               |
 | 3b          | Pointer, keyboard and slider input (lazy entry)                   | Not started               |
 | 3c-ii       | Bar zoom                                                          | Not started               |
@@ -72,7 +72,7 @@ Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Key
 | Limits (minimum window, maximum window, data edges) | 3a-1     | **Done**    |
 | Y rescale to the visible window                     | 3a-1     | **Done**    |
 | Navigator or slider strip                           | 3b, last | Not started |
-| Linked charts                                       | 3a-2     | Not started |
+| Linked charts                                       | 3a-2     | **Done**    |
 | Keyboard (not counted)                              | 3b       | Not started |
 
 ## v0.1 exit criteria

@@ -248,6 +248,13 @@ describe("x axis limits and the viewport options", () => {
   ])("rejects a limit that is %s", (_name, xAxis, text) => {
     expect(checkOptions(withAxis(xAxis))).toContain(text);
   });
+  it("accepts a group id and rejects a bad one", () => {
+    expect(checkOptions({ ...line, group: "dash" })).toBeNull();
+    expect(checkOptions({ ...line, group: undefined })).toBeNull();
+    for (const group of ["", 5, null, "x".repeat(257)]) {
+      expect(checkOptions({ ...line, group } as unknown as ChartOptions)).toContain("group must be");
+    }
+  });
   it("leaves viewport and defaultViewport to the viewport check", () => {
     for (const viewport of [{ min: 1, max: 2 }, { min: NaN, max: 1 }, null, "x"]) {
       expect(checkOptions({ ...line, viewport, defaultViewport: viewport } as unknown as ChartOptions)).toBeNull();

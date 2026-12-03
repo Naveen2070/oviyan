@@ -1,8 +1,8 @@
 # Web API
 
-> Experimental, `0.x`. Implemented in `packages/chart`, not published. Later steps add only optional fields and methods.
+> Experimental, `0.x`. Implemented in `packages/chart`, not published.
 
-Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0015.
+Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0017.
 
 ## Words used
 
@@ -47,6 +47,20 @@ export interface XAxis {
   offset?: (utcMs: number) => number; // time axis: ms to add to UTC for local time; UTC when absent
   tz?: string; // time axis: an IANA zone name or 'local' (the viewer's zone); excludes offset
   formatTick?: (utcMs: number, tier: TimeTier) => string; // time axis: replaces a tick's label
+  minRange?: number; // narrowest visible window, in x units (epoch ms on a time axis), above 0
+  maxRange?: number; // widest visible window, same units, not below minRange
+}
+
+export interface ViewportRange {
+  min: number;
+  max: number;
+}
+
+export interface ViewportEvent {
+  min: number; // the window the chart now draws
+  max: number;
+  seq: number; // rises by one in each frame whose window changed; never resets
+  final: boolean; // always true for now
 }
 
 export interface Legend {
@@ -74,14 +88,21 @@ export interface ChartOptions {
   height?: number; // CSS pixels
   fontFamily?: string;
   maxPoints?: number; // points over all series; default 10,000,000, at most 20,000,000
+  viewport?: ViewportRange; // the visible x window, in x units; see Viewport
+  defaultViewport?: ViewportRange; // where a reset goes; the whole data when absent
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
+  onViewportChange?: (event: ViewportEvent) => void;
 }
 
 export interface ChartHandle {
   readonly ready: Promise<void>;
   update(options: Partial<Omit<ChartOptions, 'mode'>>): void;
   getLegendItems(): LegendItem[];
+  getViewport(): { min: number; max: number; seq: number };
+  setViewport(viewport: ViewportRange): void;
+  clearViewport(): void;
+  subscribe(fn: (event: ViewportEvent) => void): () => void; // returns the unsubscribe function
   destroy(): void;
 }
 
@@ -155,6 +176,36 @@ createChart(box, {
 - `formatTick(utcMs, tier)` may replace a label. A throw, a value that is not a string, an empty string or one over 64 bytes of UTF-8 keeps the English label for that tick. A throw from `offset` or `formatTick` is reported once per draw with code 1000.
 - `offset`, `formatTick` and `tz` need `type: 'time'`; the callbacks must be functions and `tz` a string. An unknown zone name, or `tz` together with `offset`, is an `InvalidOption` error (1002); nothing falls back to UTC silently. `offset` stays for hosts without `Intl`.
 - Neighbouring labels that would overlap are dropped, as on any x axis.
+
+## Viewport
+
+The viewport is the visible part of the x axis, `{ min, max }`, in the units of x: epoch milliseconds on a time axis, the value on a value axis. The chart owns it. By default it shows all of its data.
+
+```ts
+const chart = createChart(box, { series, xAxis: { minRange: 10 }, onViewportChange: (e) => console.log(e.min, e.max) });
+chart.setViewport({ min: 100, max: 200 });
+chart.getViewport(); // { min: 100, max: 200, seq: 0 }
+chart.clearViewport(); // the whole data again
+```
+
+- **Request and window.** What you pass is the request. It is kept as given. The chart draws the window it derives from the request, its data and its limits, and `getViewport` and every event report that window. The chart never changes the request. Reversed input is swapped.
+- **Limits.** The window is never wider than `xAxis.maxRange` or than the data, and never narrower than the largest of: about 5 points (5 times the mean point spacing of the data), `xAxis.minRange`, and 1 second on a time axis. If the limits conflict the minimum wins; if the data is narrower than the minimum the whole data is shown. A window that would leave the data is moved back inside it, not shrunk. `maxRange` limits requests, not the unzoomed view.
+- **Y.** The y axis always fits the visible window. An explicit `yAxis.min` and `max` win. A window with no data, or only gaps, uses the 0 to 1 rule. The fit ignores the sample the line is drawn from at the left edge, so a line can be clipped there.
+- **Calls.** `setViewport` and `clearViewport` take effect on the next frame, and `getViewport` answers at once. A request equal to the current one does nothing. Before the engine is ready the calls are kept and applied at the first draw. After `destroy` they do nothing, `subscribe` returns a function that does nothing, and `getViewport` returns the last value. Before the first draw of a chart with no request, `getViewport` returns `{ min: 0, max: 1, seq: 0 }`.
+- **Events.** `onViewportChange` and each `subscribe` listener get `{ min, max, seq, final }` after the chart has drawn a window that differs from the last one reported. At most one event per chart per frame, however many calls the frame held. The first draw reports nothing. A request that gives the same window, a resize and a data update that leaves the window alone report nothing and leave `seq`. A listener that throws is logged and does not stop the others.
+- **Props.** `viewport` is a setpoint: the chart derives its window from it and does not write back. Feeding an event back into `viewport` is not supported. A `viewport` or `defaultViewport` object with equal numbers does not re-apply; call `setViewport` to set the same value again after the window moved. Removing the `viewport` prop keeps the request; `clearViewport()` unsets it. `defaultViewport` is where a reset goes: the chart starts there when no valid `viewport` is given, and a host resets with `setViewport(defaultViewport)` or `clearViewport()`.
+- **Data and axis changes.** `update({ series })` keeps the request and fits the window to the new data. Changing `xAxis.type` clears the request, because its units changed; other `xAxis` changes keep it. `update({ yAxis })` does not move the window. A `viewport` change copies no data.
+- **Bar charts.** A bar chart stores a request but draws every bar for now, `getViewport` returns `{ min: 0, max: n - 1 }` and no event is sent.
+- **Time cost.** With `tz`, each frame asks the browser for the offsets it needs; measure panning with your zone before relying on it at a million points.
+
+An invalid request reports `InvalidOption` (1002) through `onError` and changes nothing else. The message names the cause:
+
+| Cause                                                                                      | Where it is checked                          | Result                             |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------- | ---------------------------------- |
+| `viewport` or `defaultViewport` is NaN, infinite or beyond plus or minus 1e17              | `setViewport`, a prop, `update`, first mount | 1002; the previous request stays   |
+| `minRange` or `maxRange` is not a finite number above 0, or `minRange` is above `maxRange` | the options check                            | 1002; the whole update is rejected |
+
+On first mount an invalid `viewport` reports once and the chart starts from `defaultViewport`, or from the whole data.
 
 ## Legend
 
@@ -242,7 +293,15 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+
+A ref gives the viewport calls (`getViewport`, `setViewport`, `clearViewport`, `subscribe`), and `useViewport(ref)` returns the window as `{ min, max, seq }`, or `undefined` until the first event, re-rendering on each event:
+
+```tsx
+const chart = useRef<ChartViewportHandle>(null);
+const view = useViewport(chart);
+// <Chart ref={chart} series={series} /> ... chart.current?.setViewport({ min: 100, max: 200 });
+```
 
 ## Angular
 
@@ -265,7 +324,9 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`. Output: `chartError` with `{ code, message }`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`. Outputs: `chartError` with `{ code, message }` and `viewportChange` with a `ViewportEvent`. Errors are also written to `console.warn`.
+
+The component instance has `getViewport()`, `setViewport()`, `clearViewport()` and `subscribe()`, and `viewport$`, an RxJS `Observable<ViewportEvent>` of the same events (hot, with no replay). `rxjs` 7 is a peer dependency. The chart is created after the first render, so a call made before then is kept and applied when it exists.
 
 ### Setting up the engine file
 
@@ -297,7 +358,8 @@ Without the entry the build still succeeds, but the chart stays blank and report
 - `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.
 - **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
 - Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values. Changing an array in place is not seen.
-- There is no ready event or access to the chart handle yet, so no `getLegendItems()`.
+- `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` is attached once and never causes an update.
+- There is no ready event yet, so no `getLegendItems()` on a component.
 
 ## Errors
 
@@ -327,7 +389,7 @@ Without the entry the build still succeeds, but the chart stays blank and report
 | 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                                                                  |
 | 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                              |
 | 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
-| 1002 | `InvalidOption`        | An option has an invalid value; the message names it. Raised by TypeScript.                                       |
+| 1002 | `InvalidOption`        | An option has an invalid value, or a viewport request is invalid; the message names it. Raised by TypeScript.     |
 
 Codes are only added.
 

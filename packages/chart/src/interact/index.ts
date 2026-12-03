@@ -28,7 +28,9 @@ export function attachInteraction(chart: ChartHandle, options: InteractionOption
   const control = (chart as unknown as Record<symbol, (() => Control) | undefined>)[CONTROL]?.();
   if (!control) return () => {};
   const { canvas, container } = control;
-  const saved = { touchAction: canvas.style.touchAction, tabIndex: canvas.tabIndex };
+  const saved = { touchAction: canvas.style.touchAction, tabIndex: canvas.tabIndex, position: container.style.position };
+  // the slider, reset button, live region and selection are absolute: they need the chart's box as their frame
+  if (globalThis.getComputedStyle?.(container).position === "static") container.style.position = "relative";
   canvas.style.touchAction = "pan-y"; // a horizontal drag pans the chart, a vertical one still scrolls the page
   canvas.tabIndex = 0;
   const unmountA11y = mountA11y(chart, control);
@@ -178,5 +180,6 @@ export function attachInteraction(chart: ChartHandle, options: InteractionOption
     unmountA11y();
     canvas.style.touchAction = saved.touchAction;
     canvas.tabIndex = saved.tabIndex;
+    container.style.position = saved.position;
   };
 }

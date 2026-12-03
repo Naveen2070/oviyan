@@ -184,6 +184,22 @@ describe("attaching", () => {
     expect(chart.getViewport()).toMatchObject({ min: 0, max: 99 });
   });
 
+  it("positions a static container for the overlays and gives it back, leaving a positioned one alone", async () => {
+    vi.stubGlobal("getComputedStyle", (el: FakeElement) => ({ position: el.style.position || "static" }));
+    const a = await started();
+    expect(a.box.style.position).toBe("relative");
+    a.detach();
+    expect(a.box.style.position).toBeUndefined();
+    vi.resetModules();
+    const t = await setup();
+    const box = t.dom.container();
+    box.style.position = "absolute";
+    const chart = t.createChart(box, { series: data() });
+    t.flush();
+    t.attachInteraction(chart)();
+    expect(box.style.position).toBe("absolute");
+  });
+
   it("closes a gesture still open when turned off", async () => {
     const { canvas, flush, log, detach, at } = await started();
     pointer(canvas, "pointerdown", at(0.5));

@@ -62,3 +62,17 @@ test("the live region says the range when the gesture ends", async ({ page }) =>
   await page.mouse.wheel(0, -400);
   await expect(page.locator("#live [role=status]")).toHaveText(/^Showing .+ to .+$/);
 });
+
+test("the slider strip stays inside a box that has no position of its own", async ({ page }) => {
+  const box = page.locator("#slid");
+  await box.scrollIntoViewIfNeeded();
+  const inputs = box.getByRole("slider");
+  await expect(inputs).toHaveCount(2);
+  const frame = (await box.boundingBox())!;
+  for (const input of await inputs.all()) {
+    const b = (await input.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(frame.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(b.y + b.height).toBeLessThanOrEqual(frame.y + frame.height);
+  }
+});

@@ -70,4 +70,5 @@ await Promise.all(charts.map((c) => c.ready));
 for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
 const live = createChart(box("live"), { series: [wave], onError });
 attachInteraction(live);
+attachInteraction(createChart(box("slid"), { series: [wave], onError }), { slider: true });
 Object.assign(window, { __errors: errors, __ready: true, __zoomed: zoomed, __live: live });

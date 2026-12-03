@@ -10,13 +10,29 @@ export type Props = {
   width?: number;
   height?: number;
   maxPoints?: number;
+  viewport?: { min: number; max: number };
+  defaultViewport?: { min: number; max: number };
 };
+export type View = { min: number; max: number; seq: number };
+export type Event = View & { final: boolean };
 export type OnError = (code: number, message: string) => void;
+
+/** The viewport calls of the mounted component, however its framework exposes them. */
+export interface Handle {
+  getViewport(): View;
+  setViewport(v: { min: number; max: number }): void;
+  clearViewport(): void;
+  subscribe(fn: (event: Event) => void): () => void;
+}
 
 export interface Framework {
   /** Renders the component with these props, re-rendering when already mounted. */
   render(props: Props, onError: OnError): Promise<void>;
   unmount(): Promise<void>;
+  /** The mounted component's handle: a ref in React, the instance in Angular. */
+  handle(): Handle;
+  /** What the framework's own channel last said: `useViewport` in React, `viewport$` in Angular. */
+  watched(): View | undefined;
 }
 
 export interface Contract {
@@ -24,6 +40,14 @@ export interface Contract {
   /** "same" re-renders with the very same objects as last time. */
   set(props: Props | "same", handler: number): Promise<void>;
   unmount(): Promise<void>;
+  getViewport(): View;
+  setViewport(v: { min: number; max: number }): void;
+  clearViewport(): void;
+  /** Starts recording events into `events`; returns an id for `unlisten`. */
+  listen(): number;
+  unlisten(id: number): void;
+  events: (Event & { id: number })[];
+  watched(): View | undefined;
   errors: { handler: number; code: number }[];
   /** How many times any chart canvas was cleared for a redraw. */
   draws(): number;
@@ -49,10 +73,24 @@ export function install(framework: Framework): void {
     return f;
   };
   let last: Props;
+  const events: Contract["events"] = [];
+  const listeners = new Map<number, () => void>();
+  let listenerId = 0;
   const contract: Contract = {
     mount: (props, id) => framework.render((last = props), handler(id)),
     set: (props, id) => framework.render(props === "same" ? last : (last = props), handler(id)),
     unmount: () => framework.unmount(),
+    getViewport: () => framework.handle().getViewport(),
+    setViewport: (v) => framework.handle().setViewport(v),
+    clearViewport: () => framework.handle().clearViewport(),
+    listen() {
+      const id = ++listenerId;
+      listeners.set(id, framework.handle().subscribe((e) => events.push({ id, ...e })));
+      return id;
+    },
+    unlisten: (id) => (listeners.get(id)?.(), void listeners.delete(id)),
+    events,
+    watched: () => framework.watched(),
     errors,
     draws: () => draws,
     memory: memoryBytes,

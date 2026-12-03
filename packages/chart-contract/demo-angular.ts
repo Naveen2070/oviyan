@@ -6,6 +6,7 @@ import { bootstrapApplication } from "@angular/platform-browser";
 import { OviyanChartComponent, type Series } from "@oviyan/angular";
 import {
   istAxis,
+  middle,
   nyAxis,
   lineLegend,
   many,
@@ -18,6 +19,7 @@ import {
   unitAxes,
   utcAxis,
   volts,
+  wave,
 } from "./demo-data.ts";
 
 class Demo {
@@ -34,6 +36,8 @@ class Demo {
   readonly istAxis = istAxis;
   readonly spring = spring;
   readonly nyAxis = nyAxis;
+  readonly wave = wave;
+  readonly middle = middle;
   private readonly values = signal(randomValues());
   // computed: a new series object copies the data into the engine again
   readonly line = computed<Series[]>(() => [{ type: "line", y: this.values() }]);
@@ -69,6 +73,10 @@ Component({
     <oviyan-chart [series]="timed" [xAxis]="istAxis" [width]="600" [height]="220" />
     <h2>Time axis in New York time, across the daylight saving change</h2>
     <oviyan-chart [series]="spring" [xAxis]="nyAxis" [width]="600" [height]="220" />
+    <h2>Window set by the host</h2>
+    <button (click)="zoomed.setViewport(middle)">Zoom to the middle</button>
+    <button (click)="zoomed.clearViewport()">Reset window</button>
+    <oviyan-chart #zoomed [series]="wave" [width]="600" [height]="220" />
   `,
 })(Demo);
 

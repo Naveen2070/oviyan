@@ -1,9 +1,10 @@
 // `pnpm demo:react`: the React component, to look at by eye.
-import { Chart, type Series } from "@oviyan/react";
-import { StrictMode, useMemo, useState } from "react";
+import { Chart, useViewport, type ChartViewportHandle, type Series } from "@oviyan/react";
+import { StrictMode, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   istAxis,
+  middle,
   nyAxis,
   lineLegend,
   many,
@@ -16,6 +17,7 @@ import {
   unitAxes,
   utcAxis,
   volts,
+  wave,
 } from "./demo-data.ts";
 
 const xAxis = { categories: months }; // a constant, so it is never copied again
@@ -24,6 +26,8 @@ function Demo() {
   const [values, setValues] = useState(randomValues);
   // memoised: a new series object copies the data into the engine again
   const line = useMemo<Series[]>(() => [{ type: "line", y: values }], [values]);
+  const handle = useRef<ChartViewportHandle>(null);
+  const view = useViewport(handle);
   const bar = useMemo<Series[]>(() => [{ type: "bar", y: values, color: "#2F855A" }], [values]);
 
   return (
@@ -49,6 +53,11 @@ function Demo() {
       <Chart series={timed} xAxis={istAxis} width={600} height={220} />
       <h2>Time axis in New York time, across the daylight saving change</h2>
       <Chart series={spring} xAxis={nyAxis} width={600} height={220} />
+      <h2>Window set by the host</h2>
+      <button onClick={() => handle.current?.setViewport(middle)}>Zoom to the middle</button>
+      <button onClick={() => handle.current?.clearViewport()}>Reset window</button>
+      <p>{view ? `Window ${view.min.toFixed(0)} to ${view.max.toFixed(0)}` : "Whole data"}</p>
+      <Chart ref={handle} series={wave} width={600} height={220} />
     </main>
   );
 }

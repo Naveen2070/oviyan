@@ -243,3 +243,121 @@ test("frees everything over 30 mount cycles", async ({ page }) => {
   expect(got.late).toBe(got.early);
   expect(got.canvases).toBe(0);
 });
+
+// --- viewport: the same calls and the same final windows in every wrapper ---
+
+const ramp = Array.from({ length: 100 }, (_, i) => i);
+const wide = (extra: Partial<Props> = {}): Props => ({ series: [{ type: "line", x: ramp, y: ramp }], ...extra });
+const view = (page: Page) => page.evaluate(() => window.contract.getViewport());
+const setView = (page: Page, v: { min: number; max: number }) => page.evaluate((w) => window.contract.setViewport(w), v);
+const widthOf = async (page: Page) => {
+  const { min, max } = await view(page);
+  return max - min;
+};
+
+/** The vertical extent in pixels of the series colour (#2C5282), the first palette colour. */
+const lineSpan = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#host canvas")!;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (let i = 0; i < data.length; i += 4) {
+      if (Math.abs(data[i] - 0x2c) + Math.abs(data[i + 1] - 0x52) + Math.abs(data[i + 2] - 0x82) < 40 && data[i + 3] > 200) {
+        const y = Math.floor(i / 4 / canvas.width);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    return bottom - top;
+  });
+
+test("shows the whole data until a window is set, and reads a window back", async ({ page }) => {
+  await drawn(page, wide());
+  expect(await view(page)).toMatchObject({ min: 0, max: 99 });
+  await setView(page, { min: 40, max: 60 });
+  await expect.poll(() => view(page)).toMatchObject({ min: 40, max: 60 });
+  expect(await errors(page)).toEqual([]);
+});
+
+test("clears the window", async ({ page }) => {
+  await drawn(page, wide());
+  await setView(page, { min: 40, max: 60 });
+  await expect.poll(async () => (await view(page)).min).toBe(40);
+  await page.evaluate(() => window.contract.clearViewport());
+  await expect.poll(() => view(page)).toMatchObject({ min: 0, max: 99 });
+});
+
+test("reports the final window to a subscriber until it unsubscribes", async ({ page }) => {
+  await drawn(page, wide());
+  const id = await page.evaluate(() => window.contract.listen());
+  await setView(page, { min: 40, max: 60 });
+  await expect
+    .poll(() => page.evaluate(() => window.contract.events.at(-1)))
+    .toMatchObject({ id, min: 40, max: 60, final: true });
+  await page.evaluate((n) => window.contract.unlisten(n), id);
+  const heard = await page.evaluate(() => window.contract.events.length);
+  await setView(page, { min: 10, max: 30 });
+  await expect.poll(async () => (await view(page)).min).toBe(10);
+  expect(await page.evaluate(() => window.contract.events.length)).toBe(heard);
+});
+
+test("limits the window to minRange and maxRange", async ({ page }) => {
+  await drawn(page, wide({ xAxis: { maxRange: 20 } }));
+  await setView(page, { min: 0, max: 99 });
+  await expect.poll(() => widthOf(page)).toBeCloseTo(20, 5);
+  await set(page, wide({ xAxis: { minRange: 30 } }));
+  await setView(page, { min: 50, max: 52 });
+  await expect.poll(() => widthOf(page)).toBeCloseTo(30, 5);
+});
+
+test("an explicit y range wins over the fit to the window", async ({ page }) => {
+  await drawn(page, wide());
+  await setView(page, { min: 40, max: 60 });
+  await expect.poll(async () => (await view(page)).min).toBe(40);
+  await expect.poll(() => lineSpan(page)).toBeGreaterThan(100); // y fits the window: the ramp fills the plot
+  await set(page, wide({ yAxis: [{ min: 0, max: 100 }] }));
+  await expect.poll(() => lineSpan(page)).toBeLessThan(60); // 20 of 100 units of the plot
+});
+
+test("starts at defaultViewport, and a host reset goes back to it", async ({ page }) => {
+  await drawn(page, wide({ defaultViewport: { min: 20, max: 40 } }));
+  await expect.poll(() => view(page)).toMatchObject({ min: 20, max: 40 });
+  await setView(page, { min: 60, max: 80 });
+  await expect.poll(async () => (await view(page)).min).toBe(60);
+  await setView(page, { min: 20, max: 40 });
+  await expect.poll(() => view(page)).toMatchObject({ min: 20, max: 40 });
+});
+
+test("an equal request changes neither the window nor seq", async ({ page }) => {
+  await drawn(page, wide());
+  await setView(page, { min: 40, max: 60 });
+  await expect.poll(() => view(page)).toMatchObject({ min: 40, max: 60, seq: 1 });
+  await setView(page, { min: 40, max: 60 });
+  await page.waitForTimeout(200);
+  expect(await view(page)).toMatchObject({ min: 40, max: 60, seq: 1 });
+});
+
+test("the framework's own channel carries the window (useViewport, viewport$)", async ({ page }) => {
+  await drawn(page, wide());
+  expect(await page.evaluate(() => window.contract.watched())).toBeUndefined();
+  await setView(page, { min: 40, max: 60 });
+  await expect.poll(() => page.evaluate(() => window.contract.watched())).toEqual({ min: 40, max: 60, seq: 1 });
+});
+
+test("takes a window set right after mount, before the engine may be ready", async ({ page }) => {
+  await page.evaluate(async (props) => {
+    await window.contract.mount(props, 1);
+    window.contract.setViewport({ min: 30, max: 50 });
+  }, wide());
+  await expect.poll(() => view(page)).toMatchObject({ min: 30, max: 50 });
+  await expect.poll(async () => (await look(page)).painted).toBeGreaterThan(500);
+});
+
+test("a bad window reports 1002 and keeps the previous one", async ({ page }) => {
+  await drawn(page, wide({ viewport: { min: 40, max: 60 } }));
+  await expect.poll(() => view(page)).toMatchObject({ min: 40, max: 60 });
+  await set(page, wide({ viewport: { min: Number.NaN, max: 60 } }));
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002]);
+  expect(await view(page)).toMatchObject({ min: 40, max: 60 });
+});

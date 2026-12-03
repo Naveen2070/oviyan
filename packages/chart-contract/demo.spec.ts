@@ -30,3 +30,14 @@ test("the demo page draws its charts and follows new data", async ({ page }, inf
   expect((await canvases(page))[1].ink).not.toBe(before[1].ink);
   expect(problems).toEqual([]);
 });
+
+test("the host sets the window and resets it", async ({ page }, info) => {
+  await page.goto(info.project.metadata.demo as string);
+  await expect.poll(async () => ((await canvases(page)).at(-1)?.painted ?? 0) > 500).toBe(true);
+  const last = async () => (await canvases(page)).at(-1)!.ink;
+  const whole = await last();
+  await page.getByRole("button", { name: "Zoom to the middle" }).click();
+  await expect.poll(last).not.toBe(whole);
+  await page.getByRole("button", { name: "Reset window" }).click();
+  await expect.poll(last).toBe(whole);
+});

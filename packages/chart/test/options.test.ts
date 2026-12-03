@@ -231,3 +231,26 @@ describe("time axis options", () => {
     expect(Array.from(full.slice(-7))).toEqual([7, 0, 1, 0, 0, 0, 1]);
   });
 });
+
+describe("x axis limits and the viewport options", () => {
+  const withAxis = (xAxis: object) => ({ ...line, xAxis }) as ChartOptions;
+  it("accepts valid limits", () => {
+    expect(checkOptions(withAxis({ minRange: 1, maxRange: 10 }))).toBeNull();
+    expect(checkOptions(withAxis({ minRange: 5, maxRange: 5 }))).toBeNull();
+  });
+  it.each([
+    ["zero", { minRange: 0 }, "xAxis.minRange must be a finite number above 0"],
+    ["negative", { maxRange: -1 }, "xAxis.maxRange must be a finite number above 0"],
+    ["NaN", { minRange: NaN }, "xAxis.minRange"],
+    ["infinite", { maxRange: Infinity }, "xAxis.maxRange"],
+    ["a string", { minRange: "1" }, "xAxis.minRange"],
+    ["reversed", { minRange: 9, maxRange: 2 }, "xAxis.minRange must not be above xAxis.maxRange"],
+  ])("rejects a limit that is %s", (_name, xAxis, text) => {
+    expect(checkOptions(withAxis(xAxis))).toContain(text);
+  });
+  it("leaves viewport and defaultViewport to the viewport check", () => {
+    for (const viewport of [{ min: 1, max: 2 }, { min: NaN, max: 1 }, null, "x"]) {
+      expect(checkOptions({ ...line, viewport, defaultViewport: viewport } as unknown as ChartOptions)).toBeNull();
+    }
+  });
+});

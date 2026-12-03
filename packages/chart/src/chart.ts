@@ -16,15 +16,26 @@ import {
   type Legend,
   type LegendItem,
   type TimeTier,
+  type ViewportEvent,
+  type ViewportRange,
 } from "./options.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
+import { clamp, parseRequest, shapeOf, type Limits, type Request, type Shape } from "./viewport.ts";
 
 export interface ChartHandle {
   readonly ready: Promise<void>;
   update(options: Partial<Omit<ChartOptions, "mode">>): void;
   /** One per series of the last drawn line chart, with or without a legend. */
   getLegendItems(): LegendItem[];
+  /** The window the chart draws, with the `seq` of the last event; before the first draw with no request, 0 to 1. */
+  getViewport(): { min: number; max: number; seq: number };
+  /** Asks for a window; the chart draws the nearest one its data and limits allow. */
+  setViewport(viewport: ViewportRange): void;
+  /** Back to the whole data. */
+  clearViewport(): void;
+  /** Calls `fn` with each viewport event, after the draw. Returns the unsubscribe function. */
+  subscribe(fn: (event: ViewportEvent) => void): () => void;
   destroy(): void;
 }
 
@@ -155,6 +166,22 @@ class Chart implements ChartHandle {
   /** Present while a legend is shown. */
   #legend: LegendView | undefined;
   #items: LegendItem[] = [];
+  /** The window as the host asked for it, after swapping; never clamped. */
+  #request: Request | null = null;
+  /** Where a reset goes. */
+  #default: Request | null = null;
+  #shape: Shape = { extent: null, maxN: 0 };
+  /** A first draw has happened, so a chart without a request shows its data. */
+  #drawn = false;
+  /** Rises by one in each frame whose window changed. */
+  #seq = 0;
+  /** The window last reported, or the first one drawn. */
+  #reported: Request | undefined;
+  #subs = new Set<(event: ViewportEvent) => void>();
+  /** Where the viewport timing starts. */
+  #viewStart: number | undefined;
+  /** The last `getViewport` before `destroy`. */
+  #last: { min: number; max: number; seq: number } | undefined;
 
   constructor(container: HTMLElement, options: ChartOptions) {
     this.#container = container;
@@ -165,7 +192,7 @@ class Chart implements ChartHandle {
     this.#canvas.width = 0; // the default 300x150 would size an empty auto-height box
     this.#canvas.height = 0;
     this.#context = this.#canvas.getContext("2d");
-    this.#accept(options);
+    if (this.#accept(options)) this.#startViewport(options);
     // without ResizeObserver (some test DOMs) the chart draws but does not follow its container
     this.#resize = globalThis.ResizeObserver ? new ResizeObserver(() => this.schedule()) : undefined;
     this.#resize?.observe(container);
@@ -210,11 +237,36 @@ class Chart implements ChartHandle {
       this.#bridge?.setTime(offset, formatTick);
     } else if (changes.series !== undefined || changes.xAxis !== undefined || data) this.#stale = true;
     if (this.#options?.fontFamily !== font) this.#bridge?.clearMeasureCache();
+    this.#updateViewport(changes, before);
     this.schedule();
+  }
+
+  getViewport(): { min: number; max: number; seq: number } {
+    return this.#last ?? { ...this.#used(), seq: this.#seq };
+  }
+
+  setViewport(viewport: ViewportRange): void {
+    if (this.#destroyed) return;
+    this.#ask(viewport);
+  }
+
+  clearViewport(): void {
+    if (this.#destroyed || !this.#request) return;
+    this.#request = null;
+    this.#viewStart = performance.now();
+    this.schedule();
+  }
+
+  subscribe(fn: (event: ViewportEvent) => void): () => void {
+    if (this.#destroyed) return () => {};
+    this.#subs.add(fn);
+    return () => void this.#subs.delete(fn);
   }
 
   destroy(): void {
     if (this.#destroyed) return;
+    this.#last = this.getViewport();
+    this.#subs.clear();
     this.#destroyed = true;
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
     this.#frame = null;
@@ -240,6 +292,7 @@ class Chart implements ChartHandle {
   /** Queues one redraw for the next frame. */
   schedule(): void {
     if (this.#destroyed || trapped || this.#frame !== null || !isReady()) return;
+    this.#viewStart ??= performance.now();
     this.#frame = requestAnimationFrame(() => {
       this.#frame = null;
       this.#render();
@@ -269,6 +322,84 @@ class Chart implements ChartHandle {
     // until something is drawn, the canvas is named after what was asked for
     if (!this.#own) this.#label(options);
     return true;
+  }
+
+  /** The first request and the reset target: `viewport` if valid, else `defaultViewport`, else none. */
+  #startViewport({ series, viewport, defaultViewport }: ChartOptions): void {
+    this.#shape = shapeOf(series, series[0].type === "bar");
+    const given = defaultViewport === undefined ? null : this.#parse(defaultViewport, "defaultViewport");
+    this.#default = given;
+    const first = viewport === undefined ? null : this.#parse(viewport, "viewport");
+    this.#request = first ?? given;
+  }
+
+  /** The request, or null after telling the host (1002) why it is not one. */
+  #parse(value: unknown, name: string): Request | null {
+    const parsed = parseRequest(value, name);
+    if (typeof parsed === "string") {
+      this.report(ERRORS.InvalidOption, parsed);
+      return null;
+    }
+    return parsed;
+  }
+
+  /** Stores a new request from the host; an invalid or equal one changes nothing. */
+  #ask(value: unknown): void {
+    const request = this.#parse(value, "viewport");
+    if (!request || (request.min === this.#request?.min && request.max === this.#request?.max)) return;
+    // the window is derived on demand from the request, so no `current` is passed: a gesture (3b) stores its own clamped result as the request
+    this.#request = request;
+    this.#viewStart = performance.now();
+    this.schedule();
+  }
+
+  /** Applies what `update` changed about the window: data, units, limits, `viewport`, `defaultViewport`. */
+  #updateViewport(changes: Partial<ChartOptions>, before: ChartOptions["xAxis"]): void {
+    const options = this.#options;
+    if (!options) return;
+    if (changes.series !== undefined) this.#shape = shapeOf(options.series, options.series[0].type === "bar");
+    // the units changed: a window in one is meaningless in the other
+    if (changes.xAxis !== undefined && (before?.type ?? "value") !== (options.xAxis?.type ?? "value")) {
+      this.#request = null;
+    }
+    if (changes.defaultViewport !== undefined) this.#default = this.#parse(changes.defaultViewport, "defaultViewport") ?? this.#default;
+    if (changes.viewport !== undefined) this.#ask(changes.viewport);
+  }
+
+  #limits(): Limits {
+    const { xAxis, series } = this.#options ?? this.#initial ?? ({} as ChartOptions);
+    return { minRange: xAxis?.minRange, maxRange: xAxis?.maxRange, time: series?.[0]?.type !== "bar" && xAxis?.type === "time" };
+  }
+
+  /** The window drawn: the request limited by the data, or the whole data. Bars always show all bars. */
+  #used(): Request {
+    if (!this.#request && !this.#drawn) return { min: 0, max: 1 };
+    const bar = this.#options?.series[0].type === "bar";
+    return clamp(bar ? null : this.#request, "set", this.#limits(), this.#shape);
+  }
+
+  /** After a draw: tells the host when the window changed since the last one told. */
+  #announce(used: Request): void {
+    const last = this.#reported;
+    this.#reported = used;
+    if (!last || (last.min === used.min && last.max === used.max)) return;
+    const event = { min: used.min, max: used.max, seq: ++this.#seq, final: true };
+    const listeners = [this.#options?.onViewportChange, ...this.#subs];
+    for (const fn of listeners) {
+      try {
+        fn?.(event);
+      } catch (error) {
+        console.warn("oviyan: a viewport listener threw", error);
+      }
+    }
+  }
+
+  /** Gives the engine the window to draw, or tells it to draw all the data. Returns the window. */
+  #sendWindow(bridge: Bridge): Request {
+    const used = this.#used();
+    if (this.#request) bridge.setViewport(used.min, used.max);
+    else bridge.clearViewport();
+    return used;
   }
 
   #label({ series }: ChartOptions): void {
@@ -306,6 +437,8 @@ class Chart implements ChartHandle {
     this.#failed.clear();
     try {
       const start = performance.now();
+      const viewStart = this.#viewStart ?? start;
+      this.#viewStart = undefined;
       const kind = options.series[0].type === "bar" ? 1 : 0;
       if (this.#bridge && this.#kind !== kind) this.#free();
       if (!this.#bridge) {
@@ -325,6 +458,9 @@ class Chart implements ChartHandle {
         if (code) return this.report(code);
         this.#stale = false;
       }
+      // lines only: bars draw all their data until bar zoom
+      this.#drawn = true;
+      const used = kind === 0 ? this.#sendWindow(this.#bridge) : undefined;
       const built = this.#bridge.build(cssWidth, cssHeight, dpr);
       measureSince("oviyan:layout", start);
       if (this.#measureFailed) this.report(ERRORS.HostCallbackFailed, "text measuring");
@@ -368,6 +504,8 @@ class Chart implements ChartHandle {
       draw(context, list, dpr, fontFamily);
       this.#label(options);
       measureSince("oviyan:replay", replayStart);
+      measureSince("oviyan:viewport", viewStart);
+      if (used && !this.#destroyed) this.#announce(used);
     } catch (error) {
       if (error instanceof WebAssembly.RuntimeError) crash(error);
       else this.report(ERRORS.ChartEngineCrashed, String(error));

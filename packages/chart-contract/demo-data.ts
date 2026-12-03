@@ -38,3 +38,13 @@ export const istAxis = { type: "time" as const, offset: () => 19_800_000 };
 /** Two days across New York's daylight saving change (2026-03-08), in New York time. */
 export const spring = [{ type: "line" as const, x: [0, 12, 24, 36, 48].map((h) => Date.UTC(2026, 2, 7, 12 + h)), y: [2, 6, 3, 8, 4] }];
 export const nyAxis = { type: "time" as const, tz: "America/New_York" };
+
+/** 200 points to zoom into, and the window the demo buttons ask for. */
+export const wave = [
+  {
+    type: "line" as const,
+    x: Array.from({ length: 200 }, (_, i) => i),
+    y: Array.from({ length: 200 }, (_, i) => 50 + 40 * Math.sin(i / 12)),
+  },
+];
+export const middle = { min: 80, max: 120 };

@@ -1,7 +1,7 @@
 // The behaviour every framework wrapper shares (ADR 0015): mount, pass new options, destroy.
 import { createChart, setDefaultHeight } from "./chart.ts";
 import { ERRORS } from "./errors.ts";
-import type { ChartOptions, Legend } from "./options.ts";
+import type { ChartOptions, Legend, ViewportEvent, ViewportRange } from "./options.ts";
 
 /** What a component takes: every option except the creation mode, which is always 'deferred'. */
 export type ComponentOptions = Omit<ChartOptions, "mode">;
@@ -9,13 +9,19 @@ export type ComponentOptions = Omit<ChartOptions, "mode">;
 export interface Mounted {
   /** The component's full current options. Only what changed reaches the chart: compared by reference, `legend` by its values. */
   set(options: ComponentOptions): void;
+  /** The window the chart draws, with the `seq` of the last event. */
+  getViewport(): { min: number; max: number; seq: number };
+  setViewport(viewport: ViewportRange): void;
+  clearViewport(): void;
+  /** Returns the unsubscribe function; after `destroy` it does nothing. */
+  subscribe(fn: (event: ViewportEvent) => void): () => void;
   destroy(): void;
 }
 
 /** How tall a component draws when neither a prop nor CSS gives its element a height. */
 const DEFAULT_HEIGHT = 300;
 
-type Key = Exclude<keyof ComponentOptions, "onError">;
+type Key = Exclude<keyof ComponentOptions, "onError" | "onViewportChange">;
 // `satisfies` fails the type check when an option is added and not listed here
 const KEYS = Object.keys({
   series: true,
@@ -27,12 +33,19 @@ const KEYS = Object.keys({
   height: true,
   fontFamily: true,
   maxPoints: true,
+  viewport: true,
+  defaultViewport: true,
 } satisfies Record<Key, true>) as Key[];
 
-/** The same value: the same object, or for `legend` two objects saying the same thing. */
+/** The same value: the same object, or for `legend` and the viewports two objects saying the same thing. */
 function same(key: Key, a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
-  if (key !== "legend" || !a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (key === "viewport" || key === "defaultViewport") {
+    const [v, w] = [a as ViewportRange, b as ViewportRange];
+    return v.min === w.min && v.max === w.max;
+  }
+  if (key !== "legend") return false;
   const [x, y] = [a as Legend, b as Legend];
   return x.position === y.position && x.layout === y.layout && x.height === y.height && x.width === y.width;
 }
@@ -53,7 +66,9 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
     if (latest.onError) latest.onError(code, message);
     else console.warn(`oviyan: ${message}`);
   };
-  const chart = createChart(container, { ...accepted, onError });
+  // like onError: attached once, so a new callback never causes an update
+  const onViewportChange = (event: ViewportEvent) => latest.onViewportChange?.(event);
+  const chart = createChart(container, { ...accepted, onError, onViewportChange });
   setDefaultHeight(chart, DEFAULT_HEIGHT);
 
   return {
@@ -69,6 +84,10 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
       // called set() meanwhile, that newer call has the last word.
       if (update === updates && !rejected) accepted = pick(next);
     },
+    getViewport: () => chart.getViewport(),
+    setViewport: (viewport) => chart.setViewport(viewport),
+    clearViewport: () => chart.clearViewport(),
+    subscribe: (fn) => chart.subscribe(fn),
     destroy() {
       destroyed = true;
       chart.destroy();

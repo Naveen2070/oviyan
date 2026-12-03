@@ -19,7 +19,17 @@ const timed = { type: "line" as const, x: day, y: [2, 6, 3, 8, 4] };
 /** Two days across New York's daylight saving change (2026-03-08). */
 const spring = [0, 12, 24, 36, 48].map((h) => Date.UTC(2026, 2, 7, 12 + h));
 
+/** 200 points, to show whole and to show a window of. */
+const wave = {
+  type: "line" as const,
+  x: Array.from({ length: 200 }, (_, i) => i),
+  y: Array.from({ length: 200 }, (_, i) => 50 + 40 * Math.sin(i / 12)),
+};
+const zoomed = createChart(box("wave-zoom"), { series: [wave], viewport: { min: 80, max: 120 }, onError });
+
 const charts = [
+  zoomed,
+  createChart(box("wave"), { series: [wave], onError }),
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
   createChart(box("time"), { series: [timed], xAxis: { type: "time" }, onError }),
@@ -56,4 +66,4 @@ const charts = [
 await Promise.all(charts.map((c) => c.ready));
 // let several frames and resize observations run
 for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
-Object.assign(window, { __errors: errors, __ready: true });
+Object.assign(window, { __errors: errors, __ready: true, __zoomed: zoomed });

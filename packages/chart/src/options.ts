@@ -31,6 +31,25 @@ export interface XAxis {
   formatTick?: (utcMs: number, tier: TimeTier) => string;
   /** Time axis: an IANA zone name or "local" (the viewer's zone). UTC when absent. Excludes offset. */
   tz?: string;
+  /** The narrowest and widest visible window, in x units (epoch milliseconds on a time axis). */
+  minRange?: number;
+  maxRange?: number;
+}
+
+/** A visible x window, in x units. */
+export interface ViewportRange {
+  min: number;
+  max: number;
+}
+
+/** What a chart reports when the window it draws changes. */
+export interface ViewportEvent {
+  min: number;
+  max: number;
+  /** Rises by one in each frame whose window changed; never resets. */
+  seq: number;
+  /** Always true until gestures exist. */
+  final: boolean;
 }
 
 export interface Legend {
@@ -59,6 +78,9 @@ export interface ChartOptions {
   height?: number; // CSS pixels
   fontFamily?: string;
   maxPoints?: number; // points over all series; default 10,000,000, at most 20,000,000
+  viewport?: ViewportRange; // the visible x window; the chart derives what it draws from it
+  defaultViewport?: ViewportRange; // where a reset goes; no window when absent
+  onViewportChange?: (event: ViewportEvent) => void;
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
 }
@@ -177,6 +199,15 @@ export function checkOptions(o: ChartOptions): string | null {
     if (axis !== "time") return "xAxis.tz applies to a time axis only";
     if (xAxis?.offset !== undefined) return "xAxis.tz and xAxis.offset cannot both be set";
     if (!isZone(tz)) return `xAxis.tz is not a known time zone: ${tz}`;
+  }
+  for (const key of ["minRange", "maxRange"] as const) {
+    const v = xAxis?.[key];
+    if (v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v > 0)) {
+      return `xAxis.${key} must be a finite number above 0`;
+    }
+  }
+  if (xAxis?.minRange !== undefined && xAxis.maxRange !== undefined && xAxis.minRange > xAxis.maxRange) {
+    return "xAxis.minRange must not be above xAxis.maxRange";
   }
   if (!bar) {
     if (axis !== undefined && axis !== "value" && axis !== "time") return "xAxis.type must be 'time' or 'value' for a line";

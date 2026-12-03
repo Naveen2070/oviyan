@@ -205,3 +205,68 @@ describe("mountChart", () => {
     expect(() => chart.destroy()).not.toThrow();
   });
 });
+
+describe("mountChart viewport", () => {
+  const wide: ComponentOptions["series"] = [
+    { type: "line", x: Array.from({ length: 100 }, (_, i) => i), y: Array.from({ length: 100 }, (_, i) => i % 9) },
+  ];
+
+  it("applies a viewport by value: a new object with equal numbers does nothing", async () => {
+    const { dom, mountChart } = await setup();
+    const chart = mountChart(dom.container(), { series: wide, viewport: { min: 40, max: 60 } });
+    dom.tick();
+    chart.setViewport({ min: 10, max: 30 }); // the host moved the window through the handle
+    dom.tick();
+    chart.set({ series: wide, viewport: { min: 40, max: 60 } }); // equal to what the props said before
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 10, max: 30 });
+    chart.set({ series: wide, viewport: { min: 50, max: 70 } });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 50, max: 70 });
+  });
+
+  it("compares defaultViewport by value too", async () => {
+    const { dom, mountChart } = await setup();
+    const chart = mountChart(dom.container(), { series: wide, defaultViewport: { min: 40, max: 60 } });
+    dom.tick();
+    const frames = dom.pendingFrames();
+    chart.set({ series: wide, defaultViewport: { min: 40, max: 60 } });
+    expect(dom.pendingFrames()).toBe(frames);
+  });
+
+  it("attaches onViewportChange once and calls the latest callback", async () => {
+    const { dom, mountChart } = await setup();
+    const first = vi.fn();
+    const second = vi.fn();
+    const chart = mountChart(dom.container(), { series: wide, onViewportChange: first });
+    dom.tick();
+    chart.set({ series: wide, onViewportChange: second }); // only the callback changed: no update
+    expect(dom.pendingFrames()).toBe(0);
+    chart.setViewport({ min: 20, max: 60 });
+    dom.tick();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith({ min: 20, max: 60, seq: 1, final: true });
+  });
+
+  it("forwards the handle calls, and does nothing after destroy", async () => {
+    const { dom, mountChart } = await setup();
+    const chart = mountChart(dom.container(), { series: wide });
+    dom.tick();
+    const seen: number[] = [];
+    const off = chart.subscribe((e) => seen.push(e.seq));
+    chart.setViewport({ min: 20, max: 60 });
+    dom.tick();
+    expect(chart.getViewport()).toEqual({ min: 20, max: 60, seq: 1 });
+    chart.clearViewport();
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 99, seq: 2 });
+    off();
+    chart.setViewport({ min: 30, max: 70 });
+    dom.tick();
+    expect(seen).toEqual([1, 2]);
+    chart.destroy();
+    chart.setViewport({ min: 1, max: 2 });
+    expect(chart.getViewport()).toMatchObject({ min: 30, max: 70 });
+    expect(chart.subscribe(() => seen.push(0))()).toBeUndefined();
+  });
+});

@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import { createApplication } from "@angular/platform-browser";
 import { OviyanChartComponent } from "@oviyan/angular";
-import { frames, install, type OnError } from "./adapter.ts";
+import { frames, install, type OnError, type View } from "./adapter.ts";
 
 declare const Zone: { current: { name: string } };
 
@@ -30,6 +30,7 @@ const host = document.getElementById("host")!;
 let chart: ComponentRef<OviyanChartComponent> | null = null;
 let current: OnError = () => {};
 let recording = false;
+let watched: View | undefined;
 
 /** An ordinary parent whose template binds the chart's error, starting with invalid options. */
 class Parent {
@@ -61,12 +62,13 @@ install({
     if (!chart) {
       const element = host.appendChild(document.createElement("oviyan-chart"));
       chart = createComponent(OviyanChartComponent, { environmentInjector: app.injector, hostElement: element });
+      chart.instance.viewport$.subscribe(({ min, max, seq }) => (watched = { min, max, seq }));
       chart.instance.chartError.subscribe(({ code, message }) => {
         errorsInZone.push(NgZone.isInAngularZone());
         current(code, message);
       });
     }
-    const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints"] as const;
+    const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport"] as const;
     for (const name of inputs) chart.setInput(name, props[name]);
     if (!recording) {
       recording = true;
@@ -84,9 +86,12 @@ install({
     });
     await frames();
   },
+  handle: () => chart!.instance,
+  watched: () => watched,
   async unmount() {
     chart?.destroy();
     chart = null;
+    watched = undefined;
     host.replaceChildren();
     await frames();
   },

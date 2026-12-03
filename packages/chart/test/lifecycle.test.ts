@@ -1050,3 +1050,184 @@ describe("time axis", () => {
     expect(after).not.toContain("2026");
   });
 });
+
+describe("viewport", () => {
+  /** The text of the last draw only: the double keeps every call. */
+  const drawn = (box: FakeContainer) => {
+    const list = calls(box);
+    const from = list.map((c) => c[0]).lastIndexOf("clearRect");
+    return named(list.slice(from), "fillText").map((c) => c[1]).join();
+  };
+  const wide = (n = 100) => ({
+    series: [
+      { type: "line" as const, x: Array.from({ length: n }, (_, i) => i), y: Array.from({ length: n }, (_, i) => (i * 7) % 13) },
+    ],
+  });
+
+  it("is 0 to 1 before the first draw, then the whole data", async () => {
+    const { dom, createChart } = await setup();
+    const chart = createChart(dom.container(), line());
+    expect(chart.getViewport()).toEqual({ min: 0, max: 1, seq: 0 });
+    dom.tick();
+    expect(chart.getViewport()).toEqual({ min: 0, max: 2, seq: 0 });
+  });
+
+  it("sends the window to the engine, and clearViewport sends it back", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { ...wide(), onError });
+    dom.tick();
+    const whole = drawn(box);
+    chart.setViewport({ min: 40, max: 60 });
+    dom.tick();
+    expect(drawn(box)).not.toBe(whole);
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+    chart.clearViewport();
+    dom.tick();
+    expect(drawn(box)).toBe(whole);
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 99 });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("reports an invalid request (1002, naming the cause) and keeps the previous one", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), { ...wide(), onError });
+    dom.tick();
+    chart.setViewport({ min: 40, max: 60 });
+    chart.setViewport({ min: NaN, max: 60 });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("viewport.min must be a finite number"));
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+  });
+
+  it("starts from defaultViewport, and from it again when viewport is invalid (one 1002)", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), {
+      ...wide(),
+      defaultViewport: { min: 10, max: 30 },
+      viewport: { min: Infinity, max: 1 },
+      onError,
+    });
+    dom.tick();
+    dom.tick();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toBe(1002);
+    expect(chart.getViewport()).toMatchObject({ min: 10, max: 30 });
+  });
+
+  it("applies a valid first viewport and ignores an invalid defaultViewport", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), {
+      ...wide(),
+      viewport: { min: 40, max: 60 },
+      defaultViewport: { min: 0, max: Number.NaN },
+      onError,
+    });
+    dom.tick();
+    expect(onError).toHaveBeenCalledWith(1002, expect.stringContaining("defaultViewport.max"));
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+  });
+
+  it("queues a request made before the engine is ready and applies it at the first draw", async () => {
+    const { dom, bridge, createChart } = await setup({ init: false });
+    const chart = createChart(dom.container(), wide());
+    chart.setViewport({ min: 40, max: 60 });
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+    bridge.initFromBytes(wasm());
+    dom.tick();
+    expect(chart.getViewport()).toEqual({ min: 40, max: 60, seq: 0 });
+  });
+
+  it("keeps the request on update({ viewport: undefined }) and on an unrelated update", async () => {
+    const { dom, createChart } = await setup();
+    const chart = createChart(dom.container(), wide());
+    chart.setViewport({ min: 40, max: 60 });
+    chart.update({ viewport: undefined, width: 250 });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+  });
+
+  it("takes viewport and defaultViewport from update, and applies the rest of an update with a bad one", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { ...wide(), onError });
+    dom.tick();
+    chart.update({ viewport: { min: 40, max: 60 } });
+    chart.update({ viewport: { min: 5, max: Number.POSITIVE_INFINITY } as never, width: 200, defaultViewport: { min: 1, max: 9 } });
+    dom.tick();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(canvasOf(box).width).toBe(200);
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+  });
+
+  it("clears a standalone request when the x axis type changes, and keeps it for other xAxis changes", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), { ...wide(), onError });
+    chart.setViewport({ min: 40, max: 60 });
+    dom.tick();
+    chart.update({ xAxis: { minRange: 2 } });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+    chart.update({ xAxis: { type: "time" } });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 99 });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("does not move the window when only y changes", async () => {
+    const { dom, createChart } = await setup();
+    const chart = createChart(dom.container(), wide());
+    chart.setViewport({ min: 40, max: 60 });
+    dom.tick();
+    chart.update({ yAxis: [{ min: 0, max: 20 }] });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+  });
+
+  it("never copies data for a viewport change", async () => {
+    const { dom, bridge, createChart } = await setup();
+    const chart = createChart(dom.container(), wide());
+    dom.tick();
+    const setData = vi.spyOn(bridge.Bridge.prototype, "setData");
+    chart.setViewport({ min: 40, max: 60 });
+    dom.tick();
+    chart.update({ viewport: { min: 10, max: 30 } });
+    dom.tick();
+    chart.clearViewport();
+    dom.tick();
+    expect(setData).not.toHaveBeenCalled();
+  });
+
+  it("sends the window before the build on a new engine after a kind switch", async () => {
+    const { dom, bridge, createChart } = await setup();
+    const chart = createChart(dom.container(), wide());
+    chart.setViewport({ min: 40, max: 60 });
+    dom.tick();
+    chart.update({ series: [{ type: "bar", y: [1, 2] }], xAxis: { categories: ["a", "b"] } });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 1 }); // a bar chart shows all its bars
+    const set = vi.spyOn(bridge.Bridge.prototype, "setViewport");
+    const build = vi.spyOn(bridge.Bridge.prototype, "build");
+    chart.update({ series: wide().series, xAxis: {} });
+    dom.tick();
+    expect(set).toHaveBeenCalledWith(40, 60);
+    expect(set.mock.invocationCallOrder[0]).toBeLessThan(build.mock.invocationCallOrder[0]);
+    expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
+  });
+
+  it("accepts a request on a bar chart but draws every bar", async () => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const box = dom.container();
+    const bar = { series: [{ type: "bar" as const, y: [1, 2, 3] }], xAxis: { categories: ["a", "b", "c"] }, onError };
+    const chart = createChart(box, bar);
+    dom.tick();
+    const before = drawn(box);
+    const set = vi.spyOn(bridge.Bridge.prototype, "setViewport");
+    chart.setViewport({ min: 0.5, max: 1.5 });
+    dom.tick();
+    expect(drawn(box)).toBe(before);
+    expect(set).not.toHaveBeenCalled();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 2 });
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

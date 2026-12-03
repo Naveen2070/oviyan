@@ -12,8 +12,9 @@ import {
   output,
   PLATFORM_ID,
 } from "@angular/core";
-import type { Legend, Series, XAxis, YAxis } from "@oviyan/chart";
+import type { Legend, Series, ViewportEvent, ViewportRange, XAxis, YAxis } from "@oviyan/chart";
 import { mountChart, type ComponentOptions, type Mounted } from "@oviyan/chart/internal";
+import { Subject, type Observable } from "rxjs";
 
 export interface ChartError {
   code: number;
@@ -24,7 +25,9 @@ export interface ChartError {
  * An Oviyan chart. It fills its element: give it `[width]` and `[height]`, or size it with CSS.
  * With no height from either, it is drawn 300px tall and warns on the console.
  * Keep `series`, `xAxis` and `yAxis` stable (a signal or a field): a new object copies the data
- * again. `legend` is compared by its values.
+ * again. `legend` is compared by its values. `viewport` and `defaultViewport` are compared by value.
+ * The window is read and set through `getViewport`, `setViewport`, `clearViewport`, `subscribe`,
+ * the `viewportChange` output and the `viewport$` Observable.
  */
 @Component({
   selector: "oviyan-chart",
@@ -50,7 +53,18 @@ export class OviyanChartComponent {
   readonly fontFamily = input<string>();
   /** Points allowed over all series: 10,000,000 unless set, at most 20,000,000. */
   readonly maxPoints = input<number>();
+  /** The visible x window the chart should draw, in x units; the chart derives what it draws from it. */
+  readonly viewport = input<ViewportRange>();
+  /** Where a reset goes. */
+  readonly defaultViewport = input<ViewportRange>();
   readonly chartError = output<ChartError>();
+  /** The window the chart draws, after it changed. */
+  readonly viewportChange = output<ViewportEvent>();
+  private readonly events = new Subject<ViewportEvent>();
+  /** The same events as `viewportChange`: hot, with no replay. */
+  readonly viewport$: Observable<ViewportEvent> = this.events.asObservable();
+  /** A call made before the chart is mounted, applied when it is. */
+  private pending: ViewportRange | null | undefined;
 
   private chart: Mounted | undefined;
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -68,9 +82,34 @@ export class OviyanChartComponent {
     afterNextRender(() => {
       // frames, resize observers and listeners must not trigger change detection
       this.zone.runOutsideAngular(() => {
-        this.chart = mountChart(this.element.nativeElement, this.options());
+        const chart = mountChart(this.element.nativeElement, this.options());
+        this.chart = chart;
+        if (this.pending) chart.setViewport(this.pending);
+        else if (this.pending === null) chart.clearViewport();
+        this.pending = undefined;
       });
     });
+  }
+
+  /** The window the chart draws, with the `seq` of the last change. */
+  getViewport(): { min: number; max: number; seq: number } {
+    return this.chart?.getViewport() ?? { min: 0, max: 1, seq: 0 };
+  }
+
+  setViewport(viewport: ViewportRange): void {
+    if (this.chart) this.chart.setViewport(viewport);
+    else this.pending = viewport;
+  }
+
+  clearViewport(): void {
+    if (this.chart) this.chart.clearViewport();
+    else this.pending = null;
+  }
+
+  /** Returns the unsubscribe function. */
+  subscribe(fn: (event: ViewportEvent) => void): () => void {
+    const subscription = this.events.subscribe(fn);
+    return () => subscription.unsubscribe();
   }
 
   private options(): ComponentOptions {
@@ -84,9 +123,19 @@ export class OviyanChartComponent {
       height: this.height(),
       fontFamily: this.fontFamily(),
       maxPoints: this.maxPoints(),
+      viewport: this.viewport(),
+      defaultViewport: this.defaultViewport(),
+      onViewportChange: this.announce,
       onError: this.report,
     };
   }
+
+  private readonly announce = (event: ViewportEvent): void => {
+    this.zone.run(() => {
+      this.viewportChange.emit(event);
+      this.events.next(event);
+    });
+  };
 
   // it cannot tell whether anyone listens to chartError, so it always logs as well
   private readonly report = (code: number, message: string): void => {

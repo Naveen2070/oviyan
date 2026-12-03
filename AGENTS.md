@@ -55,7 +55,7 @@ oviyan/
     ├── web-toolchain.md          version pins for the web layer
     ├── web-draw-semantics.md     how the web player draws a display list
     └── adr/  0001-display-list-v0.md   decisions for the display list
-              0002 to 0016              decisions for the web layer
+              0002 to 0017              decisions for the web layer
 ```
 
 ## Where to look
@@ -66,7 +66,7 @@ oviyan/
 | Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`             |
 | Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                  |
 | Web API, error codes, options blob                     | `docs/web-api.md`                              |
-| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0016-*.md`            |
+| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0017-*.md`            |
 | Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                             |
 | Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs` |
 

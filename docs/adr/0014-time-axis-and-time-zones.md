@@ -42,3 +42,12 @@ Two-line labels, locales, per-zoom format strings, sub-second ticks, week number
 The offset is read by formatting the instant in the zone and rebuilding the local time from its parts (`Intl.DateTimeFormat`, `formatToParts`), exact to the second. Rejected: reading the `longOffset` zone name (needs newer browsers, loses odd historical offsets) and a per-zone transition table (more code and an invalidation story; the upgrade if panning makes per-frame cost matter). Cost: about 18 microseconds per call, cached per second.
 
 Not promised: dates before 1970, whose zone history differs between browsers.
+
+## Addendum: zoom and pan (step 3)
+
+Added 2026-12-03. Zoom and pan recompute the ticks on every frame, which makes the offset cost matter.
+
+- **Minimum span.** A time axis never shows less than 1 second (1000 ms), the finest step above.
+- **Offset cache.** The per-second cache inside `offsetFor` is not rebuilt by a viewport change. A data update rebuilds it, which is accepted. At the existing 512-entry cap it evicts the oldest quarter instead of clearing the whole cache.
+- **Ladder.** A cold `tz` frame is estimated at about 9 ms per axis (an estimate, not a measurement). Each rung below is built only after the previous one still misses the frame budget on the phone: first a per-zone cache of offset validity intervals, then the per-zone transition table, with a probe spacing of at most about one day.
+- Viewport rules are in [ADR 0017](0017-viewport-and-groups.md).

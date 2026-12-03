@@ -23,19 +23,14 @@ const LIMIT = 1e17;
 const FLOOR_POINTS = 5;
 const TIME_MIN_MS = 1000;
 
-const unit = (time: boolean) => (time ? TIME_MIN_MS : 1);
-
 /** A request with reversed input swapped, or the 1002 message that names the cause. */
 export function parseRequest(v: unknown, name = "viewport"): Request | string {
   if (!v || typeof v !== "object") return `${name} must be an object with numeric min and max`;
-  const { min, max } = v as Record<string, unknown>;
-  for (const [key, n] of [["min", min], ["max", max]] as const) {
-    if (typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > LIMIT) {
-      return `${name}.${key} must be a finite number within ±1e17`;
-    }
+  const r = v as Record<string, number>;
+  for (const key of ["min", "max"]) {
+    if (typeof r[key] !== "number" || !(Math.abs(r[key]) <= LIMIT)) return `${name}.${key} must be a finite number within ±1e17`; // the negated test is true for NaN
   }
-  const [a, b] = [min as number, max as number];
-  return a <= b ? { min: a, max: b } : { min: b, max: a };
+  return { min: Math.min(r.min, r.max), max: Math.max(r.min, r.max) };
 }
 
 /**
@@ -76,7 +71,7 @@ function place(centre: number, w: number, e0: number, e1: number): Request {
 export function clamp(request: Request | null, op: Op, limits: Limits, shape: Shape, current?: Request): Request {
   const [e0, e1] = shape.extent ?? [NaN, NaN];
   const usable = shape.extent !== null && e1 > e0;
-  const one = unit(limits.time);
+  const tmin = limits.time ? TIME_MIN_MS : 0; // the least width the unit allows
 
   // 0. no request: the whole data
   if (!request) {
@@ -95,8 +90,7 @@ export function clamp(request: Request | null, op: Op, limits: Limits, shape: Sh
   // 1. a request but no usable extent: the request, limited, then raised; the minimum wins
   if (!usable) {
     let w = Math.min(b - a, maxRange);
-    w = Math.max(w, minRange, limits.time ? TIME_MIN_MS : 0);
-    if (w === 0) w = one;
+    w = Math.max(w, minRange, tmin) || 1;
     return place((a + b) / 2, w, -Infinity, Infinity);
   }
 
@@ -109,14 +103,13 @@ export function clamp(request: Request | null, op: Op, limits: Limits, shape: Sh
   } else {
     // 3. floor width
     const floor5 = shape.maxN >= 2 ? (FLOOR_POINTS * (e1 - e0)) / (shape.maxN - 1) : 0;
-    const wmin = Math.max(floor5, minRange, limits.time ? TIME_MIN_MS : 0);
+    const wmin = Math.max(floor5, minRange, tmin);
     const zoomIn = current !== undefined && b - a < current.max - current.min;
     const wfloor = zoomIn ? Math.min(wmin, current.max - current.min) : wmin;
     // 4. cap
     const wmax = Math.min(maxRange, e1 - e0);
     // 5. width
-    w = Math.max(Math.min(b - a, wmax), wfloor);
-    if (w === 0) w = one;
+    w = Math.max(Math.min(b - a, wmax), wfloor) || 1; // time is already at least a second
     whole = w >= e1 - e0 || e1 - e0 < wmin;
   }
   if (whole) return { min: e0, max: e1 };

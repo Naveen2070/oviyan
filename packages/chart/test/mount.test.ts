@@ -238,6 +238,34 @@ describe("mountChart viewport", () => {
     expect(two.getViewport()).toMatchObject({ min: 10, max: 30 });
   });
 
+  it("loads the input entry only for an interactive chart, and follows the option", async () => {
+    const { dom, mountChart } = await setup();
+    const plain = dom.container();
+    mountChart(plain, { series: wide });
+    dom.tick();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(canvasOf(plain).tabIndex).not.toBe(0);
+    const box = dom.container();
+    const chart = mountChart(box, { series: wide, interactive: true });
+    dom.tick();
+    await vi.waitFor(() => expect(canvasOf(box).tabIndex).toBe(0));
+    chart.set({ series: wide, interactive: false });
+    expect(canvasOf(box).tabIndex).not.toBe(0);
+    chart.set({ series: wide, interactive: true, slider: true });
+    await vi.waitFor(() => expect(canvasOf(box).tabIndex).toBe(0));
+    chart.destroy();
+  });
+
+  it("does not attach when destroyed before the input entry arrives", async () => {
+    const { dom, mountChart } = await setup();
+    const box = dom.container();
+    const chart = mountChart(box, { series: wide, interactive: true });
+    const canvas = canvasOf(box); // the chart takes it out of the box on destroy
+    chart.destroy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(canvas.tabIndex).not.toBe(0);
+  });
+
   it("compares defaultViewport by value too", async () => {
     const { dom, mountChart } = await setup();
     const chart = mountChart(dom.container(), { series: wide, defaultViewport: { min: 40, max: 60 } });

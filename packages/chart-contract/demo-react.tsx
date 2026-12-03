@@ -61,7 +61,7 @@ function Demo() {
       <button onClick={() => handle.current?.setViewport(middle)}>Zoom to the middle</button>
       <button onClick={() => handle.current?.clearViewport()}>Reset window</button>
       <p>{view ? `Window ${view.min.toFixed(0)} to ${view.max.toFixed(0)}` : "Whole data"}</p>
-      <Chart ref={handle} series={wave} width={600} height={220} />
+      <Chart ref={handle} series={wave} width={600} height={220} interactive slider />
     </main>
   );
 }

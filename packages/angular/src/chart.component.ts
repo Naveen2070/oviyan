@@ -59,6 +59,12 @@ export class OviyanChartComponent {
   readonly defaultViewport = input<ViewportRange>();
   /** Charts with the same id share one x window. */
   readonly group = input<string>();
+  /** Turn on wheel, drag, pinch and key input. */
+  readonly interactive = input<boolean>();
+  /** What a plain mouse drag does: pan (default) or draw a zoom box. */
+  readonly drag = input<"pan" | "zoom">();
+  /** A slider strip under the chart. */
+  readonly slider = input<boolean>();
   readonly chartError = output<ChartError>();
   /** The window the chart draws, after it changed. */
   readonly viewportChange = output<ViewportEvent>();
@@ -128,6 +134,9 @@ export class OviyanChartComponent {
       viewport: this.viewport(),
       defaultViewport: this.defaultViewport(),
       group: this.group(),
+      interactive: this.interactive(),
+      drag: this.drag(),
+      slider: this.slider(),
       onViewportChange: this.announce,
       onError: this.report,
     };

@@ -44,13 +44,23 @@ export interface FakeElement {
   scrollTop: number;
   scrollLeft: number;
   listeners: Record<string, Set<(event?: unknown) => void>>;
+  /** The options each listener type was added with, last one wins. */
+  listenerOptions: Record<string, unknown>;
+  /** What getBoundingClientRect reports; tests set it. */
+  rect: { left: number; top: number; width: number; height: number };
+  /** Pointer ids captured through setPointerCapture. */
+  captured: Set<number>;
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number; right: number; bottom: number };
+  setPointerCapture(id: number): void;
+  releasePointerCapture(id: number): void;
+  focus(): void;
   setAttribute(name: string, value: string): void;
   getContext(): CanvasRenderingContext2D;
   appendChild(child: FakeElement): void;
   insertBefore(child: FakeElement, before: FakeElement): void;
   replaceWith(other: FakeElement): void;
   remove(): void;
-  addEventListener(type: string, listener: (event?: unknown) => void): void;
+  addEventListener(type: string, listener: (event?: unknown) => void, options?: unknown): void;
   removeEventListener(type: string, listener: (event?: unknown) => void): void;
   /** Runs the listeners of `type` with `event`. */
   fire(type: string, event?: unknown): void;
@@ -115,6 +125,22 @@ export function fakeDom() {
       scrollTop: 0,
       scrollLeft: 0,
       listeners: {},
+      listenerOptions: {},
+      rect: { left: 0, top: 0, width: 0, height: 0 },
+      captured: new Set<number>(),
+      getBoundingClientRect() {
+        const r = e.rect;
+        return { ...r, right: r.left + r.width, bottom: r.top + r.height };
+      },
+      setPointerCapture(id: number) {
+        e.captured.add(id);
+      },
+      releasePointerCapture(id: number) {
+        e.captured.delete(id);
+      },
+      focus() {
+        e.fire("focus");
+      },
       setAttribute(name: string, value: string) {
         e.attributes[name] = value;
       },
@@ -137,8 +163,9 @@ export function fakeDom() {
         [other.parent, e.parent] = [parent, null];
       },
       remove: () => detach(e),
-      addEventListener(type: string, listener: (event?: unknown) => void) {
+      addEventListener(type: string, listener: (event?: unknown) => void, options?: unknown) {
         (e.listeners[type] ??= new Set()).add(listener);
+        e.listenerOptions[type] = options;
       },
       removeEventListener(type: string, listener: (event?: unknown) => void) {
         e.listeners[type]?.delete(listener);

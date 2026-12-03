@@ -13,6 +13,9 @@ export type Props = {
   viewport?: { min: number; max: number };
   defaultViewport?: { min: number; max: number };
   group?: string;
+  interactive?: boolean;
+  drag?: "pan" | "zoom";
+  slider?: boolean;
 };
 export type View = { min: number; max: number; seq: number };
 export type Event = View & { final: boolean };

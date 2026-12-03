@@ -4,8 +4,8 @@ import type { Request } from "./viewport.ts";
 /** What a group needs from a chart; `Chart` implements it. */
 export interface GroupMember {
   isTime(): boolean;
-  /** The group's request changed: redraw on the next frame. */
-  changed(): void;
+  /** The group's request changed: redraw on the next frame. `final` is false during a gesture. */
+  changed(final?: boolean): void;
 }
 
 const groups = new Map<string, { request: Request | null; members: Set<GroupMember> }>();
@@ -35,11 +35,11 @@ export function join(id: string, member: GroupMember): "ok" | "time-mismatch" {
 export const get = (id: string): Request | null => groups.get(id)?.request ?? null;
 
 /** Stores the request and tells every member, the caller included. */
-export function set(id: string, request: Request | null): void {
+export function set(id: string, request: Request | null, final = true): void {
   const group = groups.get(id);
   if (!group) return;
   group.request = request;
-  for (const member of group.members) member.changed();
+  for (const member of group.members) member.changed(final);
 }
 
 /** For the debug getter. */

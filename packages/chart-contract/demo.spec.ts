@@ -31,6 +31,17 @@ test("the demo page draws its charts and follows new data", async ({ page }, inf
   expect(problems).toEqual([]);
 });
 
+test("the demo chart answers a wheel turn, with its reset button", async ({ page }, info) => {
+  await page.goto(info.project.metadata.demo as string);
+  const canvas = page.locator("canvas[tabindex=\"0\"]");
+  await expect(canvas).toBeVisible();
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -400);
+  await expect(page.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+});
+
 test("the host sets the window and resets it", async ({ page }, info) => {
   await page.goto(info.project.metadata.demo as string);
   await expect.poll(async () => ((await canvases(page)).at(-1)?.painted ?? 0) > 500).toBe(true);

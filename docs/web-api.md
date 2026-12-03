@@ -91,6 +91,9 @@ export interface ChartOptions {
   viewport?: ViewportRange; // the visible x window, in x units; see Viewport
   defaultViewport?: ViewportRange; // where a reset goes; the whole data when absent
   group?: string; // charts with the same id share one x window; see Linked charts
+  interactive?: boolean; // wheel, drag, pinch and key input, in the components; see Input
+  drag?: "pan" | "zoom"; // what a plain mouse drag does when interactive; default "pan"
+  slider?: boolean; // a slider strip under the chart when interactive
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
   onViewportChange?: (event: ViewportEvent) => void;
@@ -206,7 +209,7 @@ chart.clearViewport(); // the whole data again
 - **Limits.** The window is never wider than `xAxis.maxRange` or than the data, and never narrower than the largest of: about 5 points (5 times the mean point spacing of the data), `xAxis.minRange`, and 1 second on a time axis. If the limits conflict the minimum wins; if the data is narrower than the minimum the whole data is shown. A window that would leave the data is moved back inside it, not shrunk. `maxRange` limits requests, not the unzoomed view.
 - **Y.** The y axis always fits the visible window. An explicit `yAxis.min` and `max` win. A window with no data, or only gaps, uses the 0 to 1 rule. The fit ignores the sample the line is drawn from at the left edge, so a line can be clipped there.
 - **Calls.** `setViewport` and `clearViewport` take effect on the next frame, and `getViewport` answers at once. A request equal to the current one does nothing. Before the engine is ready the calls are kept and applied at the first draw. After `destroy` they do nothing, `subscribe` returns a function that does nothing, and `getViewport` returns the last value. Before the first draw of a chart with no request, `getViewport` returns `{ min: 0, max: 1, seq: 0 }`.
-- **Events.** `onViewportChange` and each `subscribe` listener get `{ min, max, seq, final }` after the chart has drawn a window that differs from the last one reported. At most one event per chart per frame, however many calls the frame held. The first draw reports nothing. A request that gives the same window, a resize and a data update that leaves the window alone report nothing and leave `seq`. A listener that throws is logged and does not stop the others.
+- **Events.** `onViewportChange` and each `subscribe` listener get `{ min, max, seq, final }` after the chart has drawn a window that differs from the last one reported. At most one event per chart per frame, however many calls the frame held. The first draw reports nothing. `final` is `true` for a host call, a reset and a key press, and `false` while a user gesture is still going (wheel, drag, pinch, slider); the gesture then ends with one more event, `final: true`, with the same `min`, `max` and `seq` as the last one. Use `final` to wait for a settled window before fetching data. A request that gives the same window, a resize and a data update that leaves the window alone report nothing and leave `seq`. A listener that throws is logged and does not stop the others.
 - **Props.** `viewport` is a setpoint: the chart derives its window from it and does not write back. Feeding an event back into `viewport` is not supported. A `viewport` or `defaultViewport` object with equal numbers does not re-apply; call `setViewport` to set the same value again after the window moved. Removing the `viewport` prop keeps the request; `clearViewport()` unsets it. `defaultViewport` is where a reset goes: the chart starts there when no valid `viewport` is given, and a host resets with `setViewport(defaultViewport)` or `clearViewport()`.
 - **Data and axis changes.** `update({ series })` keeps the request and fits the window to the new data. Changing `xAxis.type` clears the request, because its units changed; other `xAxis` changes keep it. `update({ yAxis })` does not move the window. A `viewport` change copies no data.
 - **Bar charts.** A bar chart stores a request but draws every bar for now, and no event is sent. `getViewport` returns the range of the bar centres: `{ min: x_first, max: x_last }` on a value axis, `{ min: 0, max: n - 1 }` on a category axis. The drawn range adds half a slot on each side.
@@ -219,6 +222,7 @@ An invalid request reports `InvalidOption` (1002) through `onError` and changes 
 | `viewport` or `defaultViewport` is NaN, infinite or beyond plus or minus 1e17              | `setViewport`, a prop, `update`, first mount | 1002; the previous request stays   |
 | `minRange` or `maxRange` is not a finite number above 0, or `minRange` is above `maxRange` | the options check                            | 1002; the whole update is rejected |
 | `group` is not a string of 1 to 256 characters                                             | the options check                            | 1002; the whole update is rejected |
+| `interactive` or `slider` is not a boolean, or `drag` is not `"pan"` or `"zoom"`           | the options check                            | 1002; the whole update is rejected |
 | a time chart joins a group of non-time charts, or the reverse                              | when the chart joins                         | 1002; the chart draws alone        |
 
 On first mount an invalid `viewport` reports once and the chart starts from `defaultViewport`, or from the whole data.
@@ -239,6 +243,25 @@ a.setViewport({ min: 100, max: 200 }); // b shows the same x window
 - **Clear.** `clearViewport()` on one member clears the whole group.
 - **Events.** Each member whose window changed emits its own event with its own `seq`. `seq` never resets, not when a chart joins or leaves.
 - **Cost.** Each member keeps its own copy of its series, so six charts of 1.4M points each (8.4M points) held 199.3 MB of wasm memory at the peak on the desktop run, about 25 bytes per point including the min/max pyramid (see ADR 0017). At that rate 10M points is about 250 MB, so keep a page of linked charts at or below 10M points in total.
+
+## Input
+
+The React and Angular components take `interactive` (and `drag`, `slider`) and load the input code, a separate entry of about 2.6 kB gzipped, only when it is set. With `createChart` call it yourself: `attachInteraction(chart, { drag, slider })` from `@oviyan/chart/interact` returns the function that turns it off. A bar chart, or a chart with nothing drawn yet, ignores input.
+
+| Input                     | Does                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| Wheel                     | Zooms around the pointer. The page does not scroll over the plot.                               |
+| Drag (mouse)              | Pans; with `drag: "zoom"` draws a box and zooms to it on release. Shift or alt gives the other. |
+| Drag (touch)              | Always pans. A box under 8 px wide does nothing; Escape cancels it.                             |
+| Pinch (two fingers)       | Zooms around the midpoint and follows it as it moves. A third finger is ignored.                |
+| Arrow keys                | Pan a tenth of the window. The chart takes focus when clicked or tabbed to.                     |
+| `+`, `=`, `-`, `_`        | Zoom by 1.25 around the centre.                                                                 |
+| `Home`, `0`, double click | Reset: to `defaultViewport`, else the whole data.                                               |
+
+- **Final events.** Wheel, drag, pinch and slider send events with `final: false`, then one `final: true` when the gesture ends (the wheel after 150 ms with no turn; a pointer when it lifts or is cancelled). Keys, the reset button and a box zoom send `final: true` at once. Linked charts follow with the same finality.
+- **Touch.** The plot sets `touch-action: pan-y`: a horizontal drag pans the chart and a vertical one still scrolls the page.
+- **Added elements.** The container gets a "Reset zoom" button, shown only while the window is not the one a reset gives; a visually hidden `role="status"` region that says `Showing <min> to <max>` when a gesture ends (a time axis as UTC `YYYY-MM-DD HH:MM`, numbers with 6 significant digits); and with `slider`, two range inputs named "Window start" and "Window end" over the data's x extent, laid over the bottom edge of the chart. The strip can cover the x labels; give the chart room or leave it off.
+- **Gutter.** A drag that starts on the y labels or below the plot pans like one on the plot; the labels do not stay fixed during a gesture.
 
 ## Legend
 
@@ -326,7 +349,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `interactive`, `drag`, `slider`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 A ref gives the viewport calls (`getViewport`, `setViewport`, `clearViewport`, `subscribe`), and `useViewport(ref)` returns the window as `{ min, max, seq }`, or `undefined` until the first event, re-rendering on each event:
 

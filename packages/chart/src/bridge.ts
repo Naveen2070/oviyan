@@ -68,11 +68,20 @@ export interface LegendBox {
   contentHeight: number;
 }
 
+/** Where the last line build put its plot and which data ranges it showed, in CSS pixels and data units. */
+export interface View {
+  plot: { left: number; top: number; width: number; height: number };
+  x: { min: number; max: number };
+  y: { min: number; max: number }[];
+}
+
 export interface Built {
   code: number;
   bytes: Uint8Array | null;
   /** The width a line chart leaves for its plot (also when only the height leaves no room), else 0. */
   plotWidth: number;
+  /** Null for a bar, failed or zero-size build. */
+  view: View | null;
   /** The legend's place and its display list, or null without one. */
   legend: { box: LegendBox; bytes: Uint8Array } | null;
   /** One per series of a line chart, with or without a legend. */
@@ -125,8 +134,18 @@ export class Bridge {
   /** Lays the chart out and returns copies of its display lists, or an error code. */
   build(width: number, height: number, dpr: number): Built {
     const code = this.#chart.build(width, height, dpr);
-    if (code || !memory) return { code, bytes: null, plotWidth: 0, legend: null, items: [] };
+    if (code || !memory) return { code, bytes: null, plotWidth: 0, view: null, legend: null, items: [] };
     const plotWidth = this.#chart.plot_width();
+    const axes = this.#chart.y_axis_count();
+    const c = this.#chart;
+    const view =
+      axes > 0 && plotWidth > 0
+        ? {
+            plot: { left: c.plot_left(), top: c.plot_top(), width: plotWidth, height: c.plot_height() },
+            x: { min: c.used_x_min(), max: c.used_x_max() },
+            y: Array.from({ length: axes }, (_, i) => ({ min: c.used_y_min(i), max: c.used_y_max(i) })),
+          }
+        : null;
     const [w, h, viewWidth, viewHeight, contentWidth, contentHeight] = this.#chart.legend_box();
     const items = (this.#items ??= this.#readItems()); // they change with the data only
     // copied last: the calls above allocate, which can move the engine's memory
@@ -139,7 +158,7 @@ export class Bridge {
             box: { width: w, height: h, viewWidth, viewHeight, contentWidth, contentHeight },
             bytes: copy(this.#chart.legend_ptr(), this.#chart.legend_len()),
           };
-    return { code, bytes, plotWidth, legend, items };
+    return { code, bytes, plotWidth, view, legend, items };
   }
 
   #readItems(): LegendItem[] {

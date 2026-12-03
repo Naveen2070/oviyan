@@ -431,3 +431,64 @@ test("clearing the window on one chart clears it on the whole group", async ({ p
   await page.evaluate(() => window.contract.clearViewportAt(1));
   await expect.poll(() => windows(page, 2)).toEqual(same(0, 99, 2));
 });
+
+// input: the same gestures on both components
+const plot = async (page: Page) => {
+  const box = (await page.locator("#host canvas").first().boundingBox())!;
+  return { x: (f: number) => box.x + f * box.width, y: box.y + box.height / 2 };
+};
+const events = (page: Page) => page.evaluate(() => window.contract.events.map((e) => e.final));
+
+test("a wheel turn zooms around the pointer, with one closing final event", async ({ page }) => {
+  await drawn(page, wide({ interactive: true }));
+  await page.evaluate(() => window.contract.listen());
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await events(page)).at(-1)).toBe(true);
+  expect(await widthOf(page)).toBeLessThan(99);
+  const seen = await events(page);
+  expect(seen.filter((f) => f)).toHaveLength(1);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("a drag pans, and the reset button brings the whole data back", async ({ page }) => {
+  await drawn(page, wide({ interactive: true, defaultViewport: { min: 0, max: 99 } }));
+  await setView(page, { min: 40, max: 60 });
+  await expect.poll(async () => (await view(page)).min).toBe(40);
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x(0.7), p.y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await view(page)).min).toBeLessThan(40);
+  await page.getByRole("button", { name: "Reset zoom" }).click();
+  await expect.poll(() => view(page)).toMatchObject({ min: 0, max: 99 });
+});
+
+test("drag: zoom draws a box, and Escape cancels it", async ({ page }) => {
+  await drawn(page, wide({ interactive: true, drag: "zoom" }));
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.4), p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x(0.6), p.y, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect((await view(page)).max).toBe(99);
+  await page.mouse.move(p.x(0.4), p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x(0.6), p.y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await view(page)).max - (await view(page)).min).toBeLessThan(40);
+});
+
+test("the slider strip appears with slider, and the keys move the window", async ({ page }) => {
+  await drawn(page, wide({ interactive: true, slider: true }));
+  await expect(page.getByRole("slider", { name: "Window start" })).toBeVisible();
+  const p = await plot(page);
+  await page.mouse.click(p.x(0.5), p.y);
+  await page.keyboard.press("+");
+  await expect.poll(async () => (await view(page)).max - (await view(page)).min).toBeLessThan(99);
+  await page.keyboard.press("Home");
+  await expect.poll(() => view(page)).toMatchObject({ min: 0, max: 99 });
+});

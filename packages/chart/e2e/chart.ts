@@ -1,5 +1,6 @@
 // The public API in a real browser, including how the bundler finds the .wasm file.
 import { createChart } from "../src/index.ts";
+import { attachInteraction } from "../src/interact/index.ts";
 
 const errors: string[] = [];
 const onError = (code: number, message: string) => void errors.push(`${code} ${message}`);
@@ -67,4 +68,6 @@ const charts = [
 await Promise.all(charts.map((c) => c.ready));
 // let several frames and resize observations run
 for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
-Object.assign(window, { __errors: errors, __ready: true, __zoomed: zoomed });
+const live = createChart(box("live"), { series: [wave], onError });
+attachInteraction(live);
+Object.assign(window, { __errors: errors, __ready: true, __zoomed: zoomed, __live: live });

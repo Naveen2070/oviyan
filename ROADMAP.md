@@ -52,7 +52,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 3a-1        | One-chart viewport, wasm API 6, handle, events                    | **Done**                  |
 | 3a-2        | Groups, offset cache, frame budget, memory test                   | **Done**                  |
 | 3c-i        | Bars on the numeric x scale                                       | **Done**                  |
-| 3b          | Pointer, keyboard and slider input (lazy entry)                   | Not started               |
+| 3b          | Pointer, keyboard and slider input (lazy entry)                   | **Done**                  |
 | 3c-ii       | Bar zoom                                                          | Not started               |
 | Mixed chart | Bars and lines together                                           | Not started               |
 | 4           | Overlay, hit-testing, tooltip                                     | Not started               |
@@ -62,18 +62,18 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 
 Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Keyboard is a differentiator and is not counted. The comparison with Chart.js, Highcharts and ECharts is the author's reading of their docs and is verified before this list becomes a release criterion.
 
-| Behaviour                                           | Step     | State       |
-| --------------------------------------------------- | -------- | ----------- |
-| Wheel zoom around the cursor                        | 3b       | Not started |
-| Drag pan                                            | 3b       | Not started |
-| Drag-box zoom                                       | 3b       | Not started |
-| Pinch zoom                                          | 3b       | Not started |
-| Reset (button, double-click)                        | 3b       | Not started |
-| Limits (minimum window, maximum window, data edges) | 3a-1     | **Done**    |
-| Y rescale to the visible window                     | 3a-1     | **Done**    |
-| Navigator or slider strip                           | 3b, last | Not started |
-| Linked charts                                       | 3a-2     | **Done**    |
-| Keyboard (not counted)                              | 3b       | Not started |
+| Behaviour                                           | Step     | State    |
+| --------------------------------------------------- | -------- | -------- |
+| Wheel zoom around the cursor                        | 3b       | **Done** |
+| Drag pan                                            | 3b       | **Done** |
+| Drag-box zoom                                       | 3b       | **Done** |
+| Pinch zoom                                          | 3b       | **Done** |
+| Reset (button, double-click)                        | 3b       | **Done** |
+| Limits (minimum window, maximum window, data edges) | 3a-1     | **Done** |
+| Y rescale to the visible window                     | 3a-1     | **Done** |
+| Navigator or slider strip                           | 3b, last | **Done** |
+| Linked charts                                       | 3a-2     | **Done** |
+| Keyboard (not counted)                              | 3b       | **Done** |
 
 ## v0.1 exit criteria
 

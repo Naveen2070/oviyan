@@ -36,6 +36,9 @@ const KEYS = Object.keys({
   viewport: true,
   defaultViewport: true,
   group: true,
+  interactive: true,
+  drag: true,
+  slider: true,
 } satisfies Record<Key, true>) as Key[];
 
 /** The same value: the same object, or for `legend` and the viewports two objects saying the same thing. */
@@ -72,6 +75,29 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
   const chart = createChart(container, { ...accepted, onError, onViewportChange });
   setDefaultHeight(chart, DEFAULT_HEIGHT);
 
+  // The input layer is a separate entry, imported only when asked for. `wanted` names the setup
+  // the chart should have ("" for none); a stale import result is dropped by comparing it.
+  let detach: (() => void) | undefined;
+  let attachedAs = "";
+  let loading = "";
+  const wanted = () => (accepted.interactive ? `${accepted.drag ?? "pan"}|${!!accepted.slider}` : "");
+  const syncInput = (): void => {
+    const want = wanted();
+    if (want === attachedAs || (want && want === loading)) return;
+    detach?.();
+    detach = undefined;
+    attachedAs = "";
+    loading = want;
+    if (!want) return;
+    void import("./interact/index.ts").then(({ attachInteraction }) => {
+      if (destroyed || loading !== want) return;
+      loading = "";
+      detach = attachInteraction(chart, { drag: accepted.drag, slider: accepted.slider });
+      attachedAs = want;
+    });
+  };
+  syncInput();
+
   return {
     set(next) {
       if (destroyed) return;
@@ -84,6 +110,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
       // a rejected update changed nothing, so its keys must be sent again next time. If onError
       // called set() meanwhile, that newer call has the last word.
       if (update === updates && !rejected) accepted = pick(next);
+      syncInput();
     },
     getViewport: () => chart.getViewport(),
     setViewport: (viewport) => chart.setViewport(viewport),
@@ -91,6 +118,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
     subscribe: (fn) => chart.subscribe(fn),
     destroy() {
       destroyed = true;
+      detach?.();
       chart.destroy();
     },
   };

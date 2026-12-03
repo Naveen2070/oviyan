@@ -241,3 +241,129 @@ describe("viewport timing", () => {
     performance.clearMeasures("oviyan:viewport");
   });
 });
+
+describe("a gesture's events and the view read-back", () => {
+  it("emits a non-final event per frame, then one closing final event with the last seq", async () => {
+    const { chart, flush, log, viewportControl } = await started();
+    const c = viewportControl(chart);
+    c.change({ min: 10, max: 50 }, "set", false);
+    flush();
+    c.change({ min: 20, max: 60 }, "set", false);
+    flush();
+    expect(log.map((e) => [e.min, e.seq, e.final])).toEqual([
+      [10, 1, false],
+      [20, 2, false],
+    ]);
+    c.end();
+    flush();
+    expect(log.at(-1)).toEqual({ min: 20, max: 60, seq: 2, final: true });
+    expect(log).toHaveLength(3);
+  });
+
+  it("closes nothing without a gesture or after a final event", async () => {
+    const { chart, flush, log, viewportControl } = await started();
+    const c = viewportControl(chart);
+    c.end();
+    flush();
+    chart.setViewport({ min: 20, max: 60 });
+    flush();
+    c.end();
+    flush();
+    expect(log).toEqual([{ min: 20, max: 60, seq: 1, final: true }]);
+  });
+
+  it("gives one event for several changes in one frame, and a closing event after the last draw", async () => {
+    const { chart, flush, log, viewportControl } = await started();
+    const c = viewportControl(chart);
+    c.change({ min: 10, max: 50 }, "set", false);
+    c.change({ min: 20, max: 60 }, "set", false);
+    c.end(); // pointer up in the same frame as the last move
+    flush();
+    expect(log).toEqual([
+      { min: 20, max: 60, seq: 1, final: false },
+      { min: 20, max: 60, seq: 1, final: true },
+    ]);
+  });
+
+  it("emits a final event for a change made final", async () => {
+    const { chart, flush, log, viewportControl } = await started();
+    viewportControl(chart).change({ min: 20, max: 60 }, "set", true);
+    flush();
+    expect(log).toEqual([{ min: 20, max: 60, seq: 1, final: true }]);
+  });
+
+  it("pans without changing the width and stops at the data edges", async () => {
+    const { chart, flush, viewportControl } = await started();
+    const c = viewportControl(chart);
+    c.change({ min: 20, max: 60 }, "set", true);
+    flush();
+    c.change({ min: 30, max: 70 }, "pan", false);
+    flush();
+    expect(chart.getViewport()).toMatchObject({ min: 30, max: 70 });
+    c.change({ min: 80, max: 120 }, "pan", false); // past the right edge
+    flush();
+    expect(chart.getViewport()).toMatchObject({ min: 59, max: 99 });
+    c.change({ min: -50, max: -10 }, "pan", false);
+    flush();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 40 });
+  });
+
+  it("does not turn a zoom in into a zoom out at the floor", async () => {
+    const { chart, flush, viewportControl } = await started();
+    const c = viewportControl(chart);
+    c.change({ min: 50, max: 55 }, "set", true); // the floor is 5 points: 5 * 99 / 99
+    flush();
+    const width = chart.getViewport().max - chart.getViewport().min;
+    c.change({ min: 51, max: 52 }, "set", true); // asks for less than the floor
+    flush();
+    const after = chart.getViewport();
+    expect(after.max - after.min).toBeLessThanOrEqual(width);
+  });
+
+  it("moves every chart of a group, and the partners' events are non-final too", async () => {
+    const t = await setup();
+    const logs: ViewportEvent[][] = [[], []];
+    const charts = logs.map((log) =>
+      t.createChart(t.dom.container(), { series: data(), group: "g", onViewportChange: (e) => log.push(e) }),
+    );
+    t.flush();
+    t.viewportControl(charts[0]).change({ min: 20, max: 60 }, "set", false);
+    t.flush();
+    expect(charts[1].getViewport()).toMatchObject({ min: 20, max: 60 });
+    expect(logs.map((l) => l.map((e) => e.final))).toEqual([[false], [false]]);
+  });
+
+  it("reads the view of the last line build and nothing for a bar build", async () => {
+    const { chart, flush, viewportControl } = await started();
+    const c = viewportControl(chart);
+    const view = c.getView();
+    expect(view).not.toBeNull();
+    expect(view!.plot.width).toBeGreaterThan(0);
+    expect(view!.plot.left).toBeGreaterThan(0);
+    expect(view!.x).toEqual({ min: 0, max: 99 });
+    expect(view!.y).toHaveLength(1);
+    c.change({ min: 20, max: 60 }, "set", true);
+    flush();
+    expect(c.getView()!.x).toEqual({ min: 20, max: 60 });
+    chart.update({ series: [{ type: "bar", y: [1, 2] }], xAxis: { categories: ["a", "b"] } });
+    flush();
+    expect(c.getView()).toBeNull();
+  });
+
+  it("has no view before the first draw", async () => {
+    const t = await setup();
+    const chart = t.createChart(t.dom.container(), { series: data() });
+    expect(t.viewportControl(chart).getView()).toBeNull();
+  });
+
+  it("ignores everything after destroy", async () => {
+    const { chart, flush, log, viewportControl } = await started();
+    const c = viewportControl(chart);
+    chart.destroy();
+    c.change({ min: 20, max: 60 }, "set", false);
+    c.end();
+    flush();
+    expect(log).toEqual([]);
+    expect(c.getView()).toBeNull();
+  });
+});

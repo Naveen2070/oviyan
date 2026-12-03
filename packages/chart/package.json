@@ -16,6 +16,10 @@
       "types": "./dist/inline.d.ts",
       "default": "./dist/inline.js"
     },
+    "./interact": {
+      "types": "./dist/interact/index.d.ts",
+      "default": "./dist/interact/index.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"

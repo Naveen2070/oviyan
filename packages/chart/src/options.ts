@@ -81,6 +81,9 @@ export interface ChartOptions {
   viewport?: ViewportRange; // the visible x window; the chart derives what it draws from it
   defaultViewport?: ViewportRange; // where a reset goes; no window when absent
   group?: string; // charts with the same id share one x window
+  interactive?: boolean; // wheel, drag, pinch and key input; loads the interact entry
+  drag?: "pan" | "zoom"; // what a plain mouse drag does when interactive; default pan
+  slider?: boolean; // a slider strip under the chart when interactive
   onViewportChange?: (event: ViewportEvent) => void;
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
@@ -189,6 +192,10 @@ export function checkOptions(o: ChartOptions): string | null {
   if (group !== undefined && (typeof group !== "string" || group === "" || group.length > 256)) {
     return "group must be a string of 1 to 256 characters";
   }
+  for (const key of ["interactive", "slider"] as const) {
+    if (o[key] !== undefined && typeof o[key] !== "boolean") return `${key} must be a boolean`;
+  }
+  if (o.drag !== undefined && o.drag !== "pan" && o.drag !== "zoom") return 'drag must be "pan" or "zoom"';
   const bar = series[0].type === "bar";
   const axis = xAxis?.type;
   const categories = xAxis?.categories;

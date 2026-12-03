@@ -19,6 +19,8 @@ import {
   type ViewportEvent,
   type ViewportRange,
 } from "./options.ts";
+import type { View } from "./bridge.ts";
+import { CONTROL, type Control } from "./control.ts";
 import * as groups from "./groups.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
@@ -182,7 +184,16 @@ class Chart implements ChartHandle, groups.GroupMember {
   #seq = 0;
   /** The window last reported, or the first one drawn. */
   #reported: Request | undefined;
+  /** The last event sent, to close a gesture with the same window. */
+  #lastEvent: ViewportEvent | undefined;
+  /** The next event is final (false while a gesture changes the window). */
+  #final = true;
+  /** A gesture ended: send a closing final event after the next draw. */
+  #closing = false;
+  /** Where the last line build put the plot, for the pointer layer. */
+  #view: View | null = null;
   #subs = new Set<(event: ViewportEvent) => void>();
+  #drawHooks = new Set<() => void>();
   /** Where the viewport timing starts. */
   #viewStart: number | undefined;
   /** The last `getViewport` before `destroy`. */
@@ -270,6 +281,42 @@ class Chart implements ChartHandle, groups.GroupMember {
     if (!this.#destroyed && this.#req) this.#setReq(null);
   }
 
+  /** For the input layer (see control.ts). */
+  [CONTROL](): Control {
+    return {
+      canvas: this.#canvas,
+      container: this.#container,
+      isTime: () => this.isTime(),
+      onDraw: (fn: () => void): (() => void) => {
+        this.#drawHooks.add(fn);
+        return () => void this.#drawHooks.delete(fn);
+      },
+      reset: (): void => {
+        if (this.#destroyed) return;
+        if (this.#default) this.#setReq({ ...this.#default });
+        else if (this.#req) this.#setReq(null);
+      },
+      home: (): Request => clamp(this.#default, "set", this.#limits(), this.#shape),
+      extent: (): [number, number] | null => this.#shape.extent,
+      change: (v: ViewportRange, op: "set" | "pan", final: boolean): void => {
+        if (this.#destroyed || this.#options?.series[0].type === "bar") return;
+        const request = this.#parse(v, "viewport");
+        if (!request) return;
+        // from the window drawn, so a pan keeps its width and a zoom in stays at the floor
+        const next = clamp(request, op, this.#limits(), this.#shape, this.#used());
+        const [old, used] = [this.#req, this.#used()];
+        if ((next.min === old?.min && next.max === old?.max) || (next.min === used.min && next.max === used.max)) return;
+        this.#setReq(next, final);
+      },
+      end: (): void => {
+        if (this.#destroyed || (this.#final && (!this.#lastEvent || this.#lastEvent.final))) return; // no gesture to close
+        this.#closing = true;
+        this.schedule();
+      },
+      getView: (): View | null => (this.#destroyed ? null : this.#view),
+    };
+  }
+
   subscribe(fn: (event: ViewportEvent) => void): () => void {
     if (this.#destroyed) return () => {};
     this.#subs.add(fn);
@@ -344,7 +391,8 @@ class Chart implements ChartHandle, groups.GroupMember {
   }
 
   /** The group's request changed, or this chart's own: draw again on the next frame. */
-  changed(): void {
+  changed(final = true): void {
+    this.#final = final;
     this.#viewStart = performance.now();
     this.schedule();
   }
@@ -354,11 +402,11 @@ class Chart implements ChartHandle, groups.GroupMember {
     return this.#group === undefined ? this.#request : groups.get(this.#group);
   }
 
-  #setReq(request: Request | null): void {
+  #setReq(request: Request | null, final = true): void {
     if (this.#group === undefined) {
       this.#request = request;
-      this.changed();
-    } else groups.set(this.#group, request);
+      this.changed(final);
+    } else groups.set(this.#group, request, final);
   }
 
   /** Leaves the group. A chart that stays keeps the group's window as its own request. */
@@ -444,10 +492,20 @@ class Chart implements ChartHandle, groups.GroupMember {
   #announce(used: Request): void {
     const last = this.#reported;
     this.#reported = used;
-    if (!last || (last.min === used.min && last.max === used.max)) return;
-    const event = { min: used.min, max: used.max, seq: ++this.#seq, final: true };
-    const listeners = [this.#options?.onViewportChange, ...this.#subs];
-    for (const fn of listeners) {
+    if (last && !(last.min === used.min && last.max === used.max)) {
+      this.#emit({ min: used.min, max: used.max, seq: ++this.#seq, final: this.#final });
+    }
+    this.#final = true;
+    if (this.#closing) {
+      this.#closing = false;
+      if (this.#lastEvent && !this.#lastEvent.final) this.#emit({ ...this.#lastEvent, final: true });
+    }
+    for (const fn of [...this.#drawHooks]) fn();
+  }
+
+  #emit(event: ViewportEvent): void {
+    this.#lastEvent = event;
+    for (const fn of [this.#options?.onViewportChange, ...this.#subs]) {
       try {
         fn?.(event);
       } catch (error) {
@@ -524,6 +582,7 @@ class Chart implements ChartHandle, groups.GroupMember {
       this.#drawn = true;
       const used = kind === 0 ? this.#sendWindow(this.#bridge) : undefined;
       const built = this.#bridge.build(cssWidth, cssHeight, dpr);
+      this.#view = built.view;
       measureSince("oviyan:layout", start);
       if (this.#measureFailed) this.report(ERRORS.HostCallbackFailed, "text measuring");
       for (const what of this.#failed) this.report(ERRORS.HostCallbackFailed, what);
@@ -622,6 +681,11 @@ class Chart implements ChartHandle, groups.GroupMember {
     this.#bridge?.clearMeasureCache();
     this.schedule();
   }
+}
+
+/** For the input layer: the way a gesture changes the window of `chart`. Not a public API. */
+export function viewportControl(chart: ChartHandle): Control {
+  return (chart as unknown as Record<symbol, () => Control>)[CONTROL]();
 }
 
 export function createChart(container: HTMLElement, options: ChartOptions & { mode: "async" }): Promise<ChartHandle>;

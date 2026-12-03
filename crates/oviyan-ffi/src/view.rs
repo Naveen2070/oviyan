@@ -1,0 +1,123 @@
+//! What the last line build drew where, for the pointer layer: the plot rectangle and the x and y
+//! domains the layout used. Native, so it is tested without a browser.
+
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+use oviyan_core::layout::line::LineLayout;
+
+/// Zero everywhere, with no axes, for a bar build, a failed build and a zero-size build.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct View {
+    /// The plot rectangle in the plot canvas's own frame, in CSS pixels.
+    pub plot_left: f32,
+    pub plot_top: f32,
+    pub plot_width: f32,
+    pub plot_height: f32,
+    pub x_min: f64,
+    pub x_max: f64,
+    /// One (min, max) per y axis, in the order of the options.
+    pub y: Vec<(f64, f64)>,
+}
+
+impl View {
+    pub fn of(layout: &LineLayout) -> View {
+        // an empty layout (zero size, no room) has no axes, so the axis count is 0 and a reader must
+        // not use its domains; its plot width still tells how much room the height left
+        View {
+            plot_left: layout.plot.x,
+            plot_top: layout.plot.y,
+            plot_width: layout.plot.w,
+            plot_height: layout.plot.h,
+            x_min: layout.x.d0,
+            x_max: layout.x.d1,
+            y: layout.axes.iter().map(|a| (a.y.d0, a.y.d1)).collect(),
+        }
+    }
+
+    pub fn y_axis_count(&self) -> u32 {
+        u32::try_from(self.y.len()).unwrap_or(u32::MAX)
+    }
+
+    /// 0.0 at or beyond `y_axis_count`.
+    pub fn y_min(&self, axis: u32) -> f64 {
+        self.y.get(axis as usize).map_or(0.0, |y| y.0)
+    }
+
+    pub fn y_max(&self, axis: u32) -> f64 {
+        self.y.get(axis as usize).map_or(0.0, |y| y.1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oviyan_core::dl::Builder;
+    use oviyan_core::layout::legend::build_chart;
+    use oviyan_core::layout::line::LineScratch;
+    use oviyan_core::layout::{ChartConfig, Series, SeriesKind, YAxis};
+    use oviyan_core::text::FixedWidth;
+
+    fn layout(cfg: &ChartConfig, axes: &[u8]) -> LineLayout {
+        let (x, y) = ([0.0, 1.0, 2.0, 3.0], [1.0f32, 5.0, 2.0, 8.0]);
+        let series: Vec<Series> = axes
+            .iter()
+            .map(|&axis| Series {
+                x: &x,
+                y: &y,
+                pyr: None,
+                rgba: None,
+                name: "",
+                visible: true,
+                kind: SeriesKind::Line,
+                axis,
+            })
+            .collect();
+        let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
+        build_chart(cfg, &series, &FixedWidth::default(), &mut s, &mut b, &mut l)
+            .unwrap()
+            .lines
+    }
+
+    #[test]
+    fn reports_the_plot_and_the_domains_the_layout_used() {
+        let cfg = ChartConfig::default();
+        let l = layout(&cfg, &[0]);
+        let v = View::of(&l);
+        assert!(v.plot_width > 0.0 && v.plot_height > 0.0);
+        assert!(v.plot_left > 0.0 && v.plot_left + v.plot_width <= cfg.width);
+        assert!(v.plot_top >= 0.0 && v.plot_top + v.plot_height <= cfg.height);
+        assert_eq!((v.x_min, v.x_max), (l.x.d0, l.x.d1));
+        assert!(v.x_min <= 0.0 && v.x_max >= 3.0);
+        assert_eq!(v.y_axis_count(), 1);
+        assert!(v.y_min(0) < v.y_max(0));
+    }
+
+    #[test]
+    fn follows_the_window_and_every_axis() {
+        let cfg = ChartConfig {
+            x_domain: Some((1.0, 2.0)),
+            y_axes: vec![YAxis::default(), YAxis::default()],
+            ..ChartConfig::default()
+        };
+        let v = View::of(&layout(&cfg, &[0, 1]));
+        assert_eq!((v.x_min, v.x_max), (1.0, 2.0));
+        assert_eq!(v.y_axis_count(), 2);
+        assert_eq!(v.y_min(1), v.y.get(1).unwrap().0);
+    }
+
+    #[test]
+    fn nothing_is_reported_without_axes_and_past_the_last_axis() {
+        assert_eq!(View::default().y_axis_count(), 0);
+        let cfg = ChartConfig {
+            width: 0.0,
+            ..ChartConfig::default()
+        };
+        let empty = View::of(&layout(&cfg, &[0]));
+        assert_eq!((empty.y_axis_count(), empty.plot_width), (0, 0.0));
+        let v = View::of(&layout(&ChartConfig::default(), &[0]));
+        assert_eq!((v.y_min(5), v.y_max(5)), (0.0, 0.0));
+        assert_eq!(
+            (View::default().y_min(0), View::default().y_max(0)),
+            (0.0, 0.0)
+        );
+    }
+}

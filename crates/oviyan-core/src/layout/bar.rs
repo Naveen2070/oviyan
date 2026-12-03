@@ -451,7 +451,10 @@ mod tests {
         assert_eq!(l.slot, 0.5);
         assert_eq!((l.x.d0, l.x.d1), (9.75, 12.25));
         let w = f64::from(rects(&d)[0].2);
-        assert!((w - 0.4 * (l.x.map(1.0) - l.x.map(0.0))).abs() < 1e-3, "{w}");
+        assert!(
+            (w - 0.4 * (l.x.map(1.0) - l.x.map(0.0))).abs() < 1e-3,
+            "{w}"
+        );
     }
 
     #[test]
@@ -461,7 +464,10 @@ mod tests {
         let r = rects(&d);
         assert_eq!(r.len(), 2);
         let zero = l.y.map(0.0) as f32;
-        assert!((r[0].3 - (zero - l.y.map(5.0) as f32)).abs() < 1e-3, "{r:?}");
+        assert!(
+            (r[0].3 - (zero - l.y.map(5.0) as f32)).abs() < 1e-3,
+            "{r:?}"
+        );
     }
 
     #[test]

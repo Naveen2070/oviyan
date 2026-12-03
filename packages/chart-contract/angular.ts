@@ -32,7 +32,7 @@ let current: OnError = () => {};
 let recording = false;
 let watched: View | undefined;
 const many: ComponentRef<OviyanChartComponent>[] = [];
-const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport", "group"] as const;
+const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport", "group", "interactive", "drag", "slider"] as const;
 
 /** An ordinary parent whose template binds the chart's error, starting with invalid options. */
 class Parent {

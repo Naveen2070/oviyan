@@ -82,7 +82,7 @@ Component({
     <h2>Window set by the host</h2>
     <button (click)="zoomed.setViewport(middle)">Zoom to the middle</button>
     <button (click)="zoomed.clearViewport()">Reset window</button>
-    <oviyan-chart #zoomed [series]="wave" [width]="600" [height]="220" />
+    <oviyan-chart #zoomed [series]="wave" [width]="600" [height]="220" [interactive]="true" [slider]="true" />
   `,
 })(Demo);
 

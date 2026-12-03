@@ -255,7 +255,15 @@ describe("x axis limits and the viewport options", () => {
   ])("rejects a limit that is %s", (_name, xAxis, text) => {
     expect(checkOptions(withAxis(xAxis))).toContain(text);
   });
-  it("accepts a group id and rejects a bad one", () => {
+  it("accepts the input options and rejects a bad one, naming it", () => {
+  expect(checkOptions({ ...line, interactive: true, drag: "zoom", slider: false })).toBeNull();
+  expect(checkOptions({ ...line, interactive: undefined, drag: "pan" })).toBeNull();
+  for (const [key, value] of [["interactive", 1], ["slider", "yes"], ["drag", "box"], ["drag", true]] as const) {
+    expect(checkOptions({ ...line, [key]: value } as unknown as ChartOptions)).toContain(key);
+  }
+});
+
+it("accepts a group id and rejects a bad one", () => {
     expect(checkOptions({ ...line, group: "dash" })).toBeNull();
     expect(checkOptions({ ...line, group: undefined })).toBeNull();
     for (const group of ["", 5, null, "x".repeat(257)]) {

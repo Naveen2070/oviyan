@@ -4,6 +4,7 @@ use crate::host::{HostFormatter, HostOffset};
 use crate::measure::CachingMeasurer;
 use crate::options::{self, Options, SeriesMeta};
 use crate::series::{split_labels, Series};
+use crate::view::View;
 use oviyan_core::dl::Builder;
 use oviyan_core::layout::bar::{build_bar, Bars};
 use oviyan_core::layout::legend::{build_chart, build_chart_prevalidated, LegendBox, LegendItem};
@@ -52,7 +53,8 @@ fn line_series<'a>(series: &'a [Series], meta: &'a [SeriesMeta]) -> Vec<LineSeri
 /// What a successful build reports besides the chart's display list.
 #[derive(Default)]
 struct Built {
-    plot_width: f32,
+    /// The plot and domains of a line build; empty for any other build.
+    view: View,
     legend: Option<LegendBox>,
     /// One per series of a line chart, with or without a legend.
     items: Vec<LegendItem>,
@@ -263,7 +265,7 @@ impl WasmChart {
                             build_chart(&cfg, &lines, measurer, s, b, l)
                         }
                         .map(|layout| Built {
-                            plot_width: layout.lines.plot.w,
+                            view: View::of(&layout.lines),
                             legend: layout.legend,
                             items: layout.items,
                         })
@@ -306,7 +308,44 @@ impl WasmChart {
 
     /// Width left for the plot by the last built line chart, in CSS pixels; 0 when there is none.
     pub fn plot_width(&self) -> f32 {
-        self.built.plot_width
+        self.built.view.plot_width
+    }
+
+    /// The plot rectangle of the last built line chart in the plot canvas's own frame (a legend does
+    /// not offset it), in CSS pixels; 0 when there is none.
+    pub fn plot_left(&self) -> f32 {
+        self.built.view.plot_left
+    }
+
+    pub fn plot_top(&self) -> f32 {
+        self.built.view.plot_top
+    }
+
+    pub fn plot_height(&self) -> f32 {
+        self.built.view.plot_height
+    }
+
+    /// The x domain the last line build used; 0 when there is none.
+    pub fn used_x_min(&self) -> f64 {
+        self.built.view.x_min
+    }
+
+    pub fn used_x_max(&self) -> f64 {
+        self.built.view.x_max
+    }
+
+    /// How many y axes the last line build drew; 0 when there is none.
+    pub fn y_axis_count(&self) -> u32 {
+        self.built.view.y_axis_count()
+    }
+
+    /// The y domain of axis `axis` in the order of the options; 0.0 at or beyond `y_axis_count`.
+    pub fn used_y_min(&self, axis: u32) -> f64 {
+        self.built.view.y_min(axis)
+    }
+
+    pub fn used_y_max(&self, axis: u32) -> f64 {
+        self.built.view.y_max(axis)
     }
 
     /// The legend of the last built chart: its width and height, the scrolling area's, then the

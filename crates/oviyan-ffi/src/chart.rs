@@ -16,7 +16,7 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// Bumped when this JavaScript-facing surface changes; the web package compares it at init.
-const WASM_API_VERSION: u32 = 5;
+const WASM_API_VERSION: u32 = 6;
 const KIND_LINE: u32 = 0;
 const KIND_BAR: u32 = 1;
 
@@ -70,6 +70,9 @@ pub struct WasmChart {
     /// The host time zone offset and tick labels, used when the options ask for a time axis.
     offset: Option<Rc<dyn OffsetSource>>,
     format_tick: Option<Rc<dyn TickFormatter>>,
+    /// The x window a line chart is laid out in, or the whole data when absent. Kept here, not in
+    /// `options`, because `set_options` replaces the whole options value.
+    view: Option<(f64, f64)>,
     scratch: LineScratch,
     builder: Builder,
     /// Address and length of the last successful display list; zero after a failed build.
@@ -94,6 +97,7 @@ impl WasmChart {
             measurer: None,
             offset: None,
             format_tick: None,
+            view: None,
             scratch: LineScratch::default(),
             builder: Builder::new(),
             list: (0, 0),
@@ -113,6 +117,17 @@ impl WasmChart {
             }
             Err(e) => e.code(),
         }
+    }
+
+    /// Lays line charts out in x window `min` to `max` until `clear_viewport`. The web layer sends
+    /// finite, ordered values; anything else makes `build` fail with `InvalidDomain`. The series
+    /// data and their pyramids are not touched. Bar charts ignore it.
+    pub fn set_viewport(&mut self, min: f64, max: f64) {
+        self.view = Some((min, max));
+    }
+
+    pub fn clear_viewport(&mut self) {
+        self.view = None;
     }
 
     pub fn clear_series(&mut self) {
@@ -231,6 +246,11 @@ impl WasmChart {
             match self.kind {
                 // refused before any pyramid is built: they are most of the memory
                 KIND_LINE => {
+                    // the window applies to lines only; the options keep their own x_domain
+                    let cfg = ChartConfig {
+                        x_domain: self.view.or(cfg.x_domain),
+                        ..cfg.clone()
+                    };
                     validate_lines(&cfg, &line_series(&self.series, meta)).and_then(|()| {
                         self.series.iter_mut().for_each(Series::ensure_pyramid);
                         let lines = line_series(&self.series, meta);

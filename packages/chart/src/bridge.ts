@@ -3,7 +3,7 @@ import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem } from "./options.ts";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/chart.rs. */
-export const WASM_API_VERSION = 5;
+export const WASM_API_VERSION = 6;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -106,6 +106,16 @@ export class Bridge {
   setTime(offset: BuildData["offset"], formatTick: BuildData["formatTick"]): void {
     this.#chart.set_offset(offset);
     this.#chart.set_format_tick(formatTick);
+  }
+
+  /** Lays line charts out in this x window until cleared; no data is copied. Finite, ordered values only. */
+  setViewport(min: number, max: number): void {
+    this.#chart.set_viewport(min, max);
+  }
+
+  /** Back to laying out the whole data. */
+  clearViewport(): void {
+    this.#chart.clear_viewport();
   }
 
   clearMeasureCache(): void {

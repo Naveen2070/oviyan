@@ -98,6 +98,23 @@ fn line_basic() {
     assert_golden!("line_basic", line_chart(&small(1.0), &x, &y));
 }
 
+/// A window of a long series: x_domain narrows the view, y fits the visible points. `libm::sin`
+/// is pure Rust, so every platform gets the same values.
+#[test]
+fn line_zoomed() {
+    let x: Vec<f64> = (0..10_000).map(|i| i as f64).collect();
+    let y: Vec<f32> = (0..10_000)
+        .map(|i| (50.0 + 40.0 * libm::sin(i as f64 / 200.0)) as f32)
+        .collect();
+    let cfg = ChartConfig {
+        width: 640.0,
+        height: 360.0,
+        x_domain: Some((4500.0, 5500.0)),
+        ..Default::default()
+    };
+    assert_golden!("line_zoomed", line_chart(&cfg, &x, &y));
+}
+
 fn time_chart(axis: TimeAxis, x: &[f64], y: &[f32]) -> Vec<u8> {
     let cfg = ChartConfig {
         x_time: Some(axis),

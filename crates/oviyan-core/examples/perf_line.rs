@@ -1,5 +1,7 @@
 //! Perf guard for layout at 5M points. Run in release:
-//! `cargo run --release -p oviyan-core --example perf_line`
+//! `cargo run --release -p oviyan-core --example perf_line` (an optional argument sets the point
+//! count; the 1.5 ms gate applies only to the 5M default). Windowed cases follow: a window of 1% of
+//! the extent, as a zoomed chart draws.
 //! Target: build_line_prevalidated with a pyramid, p50 <= 1.5 ms. build_line (which scans x)
 //! is printed for contrast.
 
@@ -10,12 +12,16 @@ use oviyan_core::layout::ChartConfig;
 use oviyan_core::text::FixedWidth;
 use std::time::Instant;
 
-const N: usize = 5_000_000;
+const DEFAULT_N: usize = 5_000_000;
 const RUNS: usize = 30;
 
 fn main() {
-    let x: Vec<f64> = (0..N).map(|i| i as f64).collect();
-    let y: Vec<f32> = (0..N).map(|i| ((i * 37) % 1009) as f32).collect();
+    let n: usize = std::env::args()
+        .nth(1)
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(DEFAULT_N);
+    let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
+    let y: Vec<f32> = (0..n).map(|i| ((i * 37) % 1009) as f32).collect();
     let pyr = Pyramid::new(&y);
     let cfg = ChartConfig::default();
     let m = FixedWidth::default();
@@ -46,11 +52,25 @@ fn main() {
     p50("build_line+pyr (validates x)", &mut |s, b| {
         build_line(&cfg, &x, &y, Some(&pyr), &m, s, b).unwrap();
     });
+    // a zoomed chart: 1% of the extent in the middle, the same as the viewport does
+    for points in [100_000, 1_000_000, 5_000_000] {
+        let (x, y): (Vec<f64>, Vec<f32>) = (0..points)
+            .map(|i| (i as f64, ((i * 37) % 1009) as f32))
+            .unzip();
+        let pyr = Pyramid::new(&y);
+        let w = ChartConfig {
+            x_domain: Some((points as f64 * 0.495, points as f64 * 0.505)),
+            ..cfg.clone()
+        };
+        p50(&format!("windowed {points}"), &mut |s, b| {
+            build_line_prevalidated(&w, &x, &y, Some(&pyr), &m, s, b).unwrap();
+        });
+    }
     println!(
-        "{N} points, {RUNS} runs; target p50 <= 1.5 ms: {}",
+        "{n} points, {RUNS} runs; target p50 <= 1.5 ms: {}",
         if fast <= 1.5 { "PASS" } else { "FAIL" }
     );
-    if fast > 1.5 {
+    if n == DEFAULT_N && fast > 1.5 {
         std::process::exit(1); // usable as a gate in a script
     }
 }

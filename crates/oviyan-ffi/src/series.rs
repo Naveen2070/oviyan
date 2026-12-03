@@ -183,4 +183,46 @@ mod tests {
         assert_eq!(aligned_len(&[0.0; 3], &[0.0; 5]), 3);
         assert_eq!(aligned_len(&[0.0; 4], &[0.0; 2]), 2);
     }
+
+    #[test]
+    fn a_window_change_leaves_the_series_and_its_pyramid_alone() {
+        use oviyan_core::dl::Builder;
+        use oviyan_core::layout::line::{build_line_prevalidated, LineScratch};
+        use oviyan_core::layout::ChartConfig;
+        use oviyan_core::text::FixedWidth;
+
+        let n = 2_000;
+        let mut s = Series::default();
+        s.set_x(&(0..n).map(f64::from).collect::<Vec<_>>());
+        s.set_y(&(0..n).map(|i| ((i * 37) % 101) as f32).collect::<Vec<_>>());
+        s.ensure_pyramid();
+        let (x, y) = (s.x().to_vec(), s.y().to_vec());
+        let pyramid = s.pyramid().map(|p| p as *const _);
+
+        let (mut scratch, mut b) = (LineScratch::default(), Builder::new());
+        let mut lay = |x_domain| {
+            let cfg = ChartConfig {
+                x_domain,
+                ..Default::default()
+            };
+            build_line_prevalidated(
+                &cfg,
+                s.x(),
+                s.y(),
+                s.pyramid(),
+                &FixedWidth::default(),
+                &mut scratch,
+                &mut b,
+            )
+            .unwrap();
+            b.finish().to_owned()
+        };
+        let whole = lay(None);
+        let window = lay(Some((400.0, 600.0)));
+        assert_ne!(whole, window);
+        assert_eq!(lay(None), whole); // the window left nothing behind
+
+        assert_eq!((s.x(), s.y()), (&x[..], &y[..]));
+        assert_eq!(s.pyramid().map(|p| p as *const _), pyramid);
+    }
 }

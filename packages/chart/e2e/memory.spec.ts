@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-/** The most wasm memory six charts of 1.4M points may hold. Infinity until the author sets it to the first measurement plus 10%. */
-const MEMORY_LIMIT_BYTES = Infinity;
+/** The most wasm memory six charts of 1.4M points may hold. Set by the author at 250 MB; the first measurement was 199.3 MB at the peak. */
+const MEMORY_LIMIT_BYTES = 250 * 1024 * 1024;
 
 test("six linked charts of 1.4M points stay within the memory limit", async ({ page }, info) => {
   test.skip(info.project.name !== "dpr1", "memory does not depend on the pixel ratio");

@@ -225,7 +225,7 @@ a.setViewport({ min: 100, max: 200 }); // b shows the same x window
 - **Units.** Only a time chart against a non-time group, or the reverse, is refused: the chart reports `InvalidOption` (1002) through `onError` and draws alone with its own `viewport`, else its `defaultViewport`. Other differences, such as the zone or a value axis against a category axis, are the host's to keep consistent. Changing `xAxis.type` on a member checks the join again.
 - **Clear.** `clearViewport()` on one member clears the whole group.
 - **Events.** Each member whose window changed emits its own event with its own `seq`. `seq` never resets, not when a chart joins or leaves.
-- **Cost.** Each member keeps its own copy of its series, so six charts of 1.4M points each held about 199 MB of wasm memory at the peak on the desktop run (see ADR 0017). A page of linked charts should stay around 10M points in total.
+- **Cost.** Each member keeps its own copy of its series, so six charts of 1.4M points each (8.4M points) held 199.3 MB of wasm memory at the peak on the desktop run, about 25 bytes per point including the min/max pyramid (see ADR 0017). At that rate 10M points is about 250 MB, so keep a page of linked charts at or below 10M points in total.
 
 ## Legend
 

@@ -36,27 +36,27 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 
 `createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0017 in [`docs/adr/`](docs/adr/). Listed in build order; next is 2d.
 
-| Step        | Scope                                                             | State                        |
-| ----------- | ----------------------------------------------------------------- | ---------------------------- |
-| 0           | Decision records, API signatures, toolchain file                  | **Done**                     |
-| 1a          | Engine path: bridge, reader, player, measurer, `createChart`      | **Done**                     |
-| 1b          | React and Angular wrappers                                        | **Done**                     |
-| 1c          | Packaging proof: Vite, webpack, Next.js, Angular CLI              | **Done** (CI not yet run)    |
-| 2a          | Several line series                                               | **Done** (CI not yet run)    |
-| 2b          | Several Y axes (up to 4)                                          | **Done** (CI not yet run)    |
-| 2c          | Core-drawn legend                                                 | **Done** (CI not yet run)    |
-| 2d          | Time axis (may slip behind steps 3 to 5)                          | **Done** (CI not yet run)    |
-| 2e          | Time zones (may slip behind steps 3 to 5)                         | **Done** (CI not yet run)    |
-| 3           | Bar unification, zoom and pan (sub-steps below)                   | In progress                  |
-| 3 gate      | Decision records and name gate (ADR 0017, 0007, 0012, 0014, 0015) | **Done**                     |
-| 3a-1        | One-chart viewport, wasm API 6, handle, events                    | **Done**                     |
-| 3a-2        | Groups, offset cache, frame budget, memory test                   | **Done**                     |
-| 3c-i        | Bars on the numeric x scale                                       | **Done**                     |
-| 3b          | Pointer, keyboard and slider input (lazy entry)                   | **Done**                     |
-| 3c-ii       | Bar zoom                                                          | **Done** (phone run pending) |
-| Mixed chart | Bars and lines together                                           | Not started                  |
-| 4           | Overlay, hit-testing, tooltip                                     | Not started                  |
-| 5           | Legend toggling                                                   | Not started                  |
+| Step        | Scope                                                             | State                     |
+| ----------- | ----------------------------------------------------------------- | ------------------------- |
+| 0           | Decision records, API signatures, toolchain file                  | **Done**                  |
+| 1a          | Engine path: bridge, reader, player, measurer, `createChart`      | **Done**                  |
+| 1b          | React and Angular wrappers                                        | **Done**                  |
+| 1c          | Packaging proof: Vite, webpack, Next.js, Angular CLI              | **Done** (CI not yet run) |
+| 2a          | Several line series                                               | **Done** (CI not yet run) |
+| 2b          | Several Y axes (up to 4)                                          | **Done** (CI not yet run) |
+| 2c          | Core-drawn legend                                                 | **Done** (CI not yet run) |
+| 2d          | Time axis (may slip behind steps 3 to 5)                          | **Done** (CI not yet run) |
+| 2e          | Time zones (may slip behind steps 3 to 5)                         | **Done** (CI not yet run) |
+| 3           | Bar unification, zoom and pan (sub-steps below)                   | In progress               |
+| 3 gate      | Decision records and name gate (ADR 0017, 0007, 0012, 0014, 0015) | **Done**                  |
+| 3a-1        | One-chart viewport, wasm API 6, handle, events                    | **Done**                  |
+| 3a-2        | Groups, offset cache, frame budget, memory test                   | **Done**                  |
+| 3c-i        | Bars on the numeric x scale                                       | **Done**                  |
+| 3b          | Pointer, keyboard and slider input (lazy entry)                   | **Done**                  |
+| 3c-ii       | Bar zoom                                                          | **Done**                  |
+| Mixed chart | Bars and lines together                                           | Not started               |
+| 4           | Overlay, hit-testing, tooltip                                     | Not started               |
+| 5           | Legend toggling                                                   | Not started               |
 
 ### Step 3 parity checklist
 

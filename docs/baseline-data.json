@@ -829,14 +829,14 @@
         "User agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
       }
     },
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "suites": {
       "isolated": {
         "singleResults": {
           "100k": {
             "ds": "0.20 / 0.50",
-            "draw": "0.10 / 0.10",
-            "totalP50P95": "0.20 / 0.60",
+            "draw": "0.00 / 0.20",
+            "totalP50P95": "0.30 / 0.60",
             "totalP95": "0.60",
             "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
@@ -844,20 +844,20 @@
             "buildMs": 0
           },
           "1M": {
-            "ds": "1.00 / 1.90",
+            "ds": "1.00 / 2.00",
             "draw": "0.00 / 0.10",
-            "totalP50P95": "1.00 / 2.00",
-            "totalP95": "2.00",
+            "totalP50P95": "1.10 / 2.10",
+            "totalP95": "2.10",
             "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
             "buildMs": 0
           },
           "5M": {
-            "ds": "3.40 / 7.60",
+            "ds": "3.80 / 8.40",
             "draw": "0.00 / 0.10",
-            "totalP50P95": "3.40 / 7.80",
-            "totalP95": "7.80",
+            "totalP50P95": "3.80 / 8.50",
+            "totalP95": "8.50",
             "rafP95": "11.10",
             "dropped": "1 / 300 (0.3%)",
             "pass": "Yes",
@@ -865,10 +865,10 @@
           }
         },
         "sparkline": {
-          "ds": "3.20 / 3.90",
+          "ds": "3.30 / 4.50",
           "draw": "0.30 / 0.60",
-          "totalP50P95": "3.50 / 4.40",
-          "totalP95": "4.40",
+          "totalP50P95": "3.70 / 4.90",
+          "totalP95": "4.90",
           "rafP95": "11.10",
           "dropped": "1 / 300 (0.3%)",
           "pass": "Yes",
@@ -878,308 +878,308 @@
       "domStress": {
         "singleResults": {
           "100k": {
-            "ds": "0.20 / 0.70",
+            "ds": "0.30 / 0.70",
             "draw": "0.10 / 0.20",
-            "totalP50P95": "0.30 / 0.70",
-            "totalP95": "0.70",
+            "totalP50P95": "0.30 / 0.80",
+            "totalP95": "0.80",
             "rafP95": "11.10",
-            "dropped": "1 / 300 (0.3%)",
+            "dropped": "2 / 300 (0.7%)",
             "pass": "Yes",
             "buildMs": 0
           },
           "1M": {
-            "ds": "1.40 / 3.20",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "1.50 / 3.20",
-            "totalP95": "3.20",
+            "ds": "1.40 / 3.30",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "1.50 / 3.30",
+            "totalP95": "3.30",
             "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
             "buildMs": 0
           },
           "5M": {
-            "ds": "4.20 / 7.60",
+            "ds": "4.60 / 8.30",
             "draw": "0.00 / 0.10",
-            "totalP50P95": "4.30 / 7.70",
-            "totalP95": "7.70",
+            "totalP50P95": "4.60 / 8.40",
+            "totalP95": "8.40",
             "rafP95": "11.10",
-            "dropped": "1 / 300 (0.3%)",
+            "dropped": "2 / 300 (0.7%)",
             "pass": "Yes",
             "buildMs": 0
           }
         },
         "sparkline": {
-          "ds": "3.10 / 4.20",
+          "ds": "3.20 / 3.60",
           "draw": "0.30 / 0.60",
-          "totalP50P95": "4.10 / 6.50",
-          "totalP95": "6.50",
-          "rafP95": "24.70",
-          "dropped": "39 / 300 (13.0%)",
-          "pass": "No",
+          "totalP50P95": "4.20 / 4.60",
+          "totalP95": "4.60",
+          "rafP95": "11.10",
+          "dropped": "4 / 300 (1.3%)",
+          "pass": "Yes",
           "buildMs": 0
         }
       },
       "wasm:isolated": {
         "singleResults": {
           "100k": {
-            "ds": "0.50 / 1.20",
+            "ds": "1.50 / 3.40",
             "draw": "0.10 / 0.20",
-            "totalP50P95": "0.60 / 1.30",
-            "totalP95": "1.30",
-            "rafP95": "16.60",
-            "dropped": "2 / 300 (0.7%)",
+            "totalP50P95": "1.60 / 3.50",
+            "totalP95": "3.50",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 1
+            "buildMs": 2
           },
           "1M": {
-            "ds": "4.40 / 9.50",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "4.50 / 9.60",
-            "totalP95": "9.60",
-            "rafP95": "16.60",
-            "dropped": "1 / 300 (0.3%)",
-            "pass": "Yes",
+            "ds": "7.20 / 17.00",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "7.20 / 17.00",
+            "totalP95": "17.00",
+            "rafP95": "22.10",
+            "dropped": "42 / 300 (14.0%)",
+            "pass": "No",
             "buildMs": 11
           },
           "5M": {
-            "ds": "10.10 / 20.80",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "10.10 / 20.80",
-            "totalP95": "20.80",
-            "rafP95": "16.70",
-            "dropped": "14 / 300 (4.7%)",
+            "ds": "34.10 / 84.60",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "34.10 / 84.60",
+            "totalP95": "84.60",
+            "rafP95": "88.30",
+            "dropped": "225 / 300 (75.0%)",
             "pass": "No",
-            "buildMs": 46
+            "buildMs": 63
           }
         },
         "sparkline": {
-          "ds": "4.90 / 5.70",
-          "draw": "0.30 / 0.70",
-          "totalP50P95": "5.30 / 6.20",
-          "totalP95": "6.20",
-          "rafP95": "16.60",
-          "dropped": "0 / 300 (0.0%)",
-          "pass": "Yes",
+          "ds": "16.10 / 16.50",
+          "draw": "0.30 / 0.60",
+          "totalP50P95": "16.50 / 16.90",
+          "totalP95": "16.90",
+          "rafP95": "22.10",
+          "dropped": "199 / 300 (66.3%)",
+          "pass": "No",
           "buildMs": 0
         }
       },
       "wasm:domStress": {
         "singleResults": {
           "100k": {
-            "ds": "0.50 / 1.20",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "0.50 / 1.30",
-            "totalP95": "1.30",
-            "rafP95": "16.60",
+            "ds": "1.00 / 2.80",
+            "draw": "0.10 / 0.10",
+            "totalP50P95": "1.10 / 2.80",
+            "totalP95": "2.80",
+            "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 2
+            "buildMs": 1
           },
           "1M": {
-            "ds": "3.70 / 7.20",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "3.70 / 7.30",
-            "totalP95": "7.30",
-            "rafP95": "16.60",
-            "dropped": "1 / 300 (0.3%)",
-            "pass": "Yes",
-            "buildMs": 13
+            "ds": "7.10 / 17.00",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "7.10 / 17.00",
+            "totalP95": "17.00",
+            "rafP95": "22.10",
+            "dropped": "62 / 300 (20.7%)",
+            "pass": "No",
+            "buildMs": 11
           },
           "5M": {
-            "ds": "9.00 / 20.70",
-            "draw": "0.10 / 0.10",
-            "totalP50P95": "9.00 / 20.70",
-            "totalP95": "20.70",
-            "rafP95": "33.10",
-            "dropped": "25 / 300 (8.3%)",
+            "ds": "34.30 / 85.00",
+            "draw": "0.00 / 0.10",
+            "totalP50P95": "34.40 / 85.10",
+            "totalP95": "85.10",
+            "rafP95": "88.30",
+            "dropped": "238 / 300 (79.3%)",
             "pass": "No",
-            "buildMs": 53
+            "buildMs": 55
           }
         },
         "sparkline": {
-          "ds": "4.50 / 5.30",
-          "draw": "0.30 / 0.70",
-          "totalP50P95": "5.50 / 6.40",
-          "totalP95": "6.40",
-          "rafP95": "16.60",
-          "dropped": "1 / 300 (0.3%)",
-          "pass": "Yes",
+          "ds": "15.60 / 16.50",
+          "draw": "0.30 / 0.60",
+          "totalP50P95": "16.80 / 17.50",
+          "totalP95": "17.50",
+          "rafP95": "22.20",
+          "dropped": "162 / 300 (54.0%)",
+          "pass": "No",
           "buildMs": 0
         }
       },
       "pyr:isolated": {
         "singleResults": {
           "100k": {
-            "ds": "0.30 / 0.70",
-            "draw": "0.20 / 0.40",
-            "totalP50P95": "0.50 / 0.90",
+            "ds": "0.40 / 0.80",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.60 / 0.90",
             "totalP95": "0.90",
-            "rafP95": "16.60",
-            "dropped": "0 / 300 (0.0%)",
+            "rafP95": "11.10",
+            "dropped": "1 / 300 (0.3%)",
             "pass": "Yes",
-            "buildMs": 6
+            "buildMs": 8
           },
           "1M": {
-            "ds": "0.90 / 2.10",
-            "draw": "0.20 / 0.30",
-            "totalP50P95": "1.00 / 2.30",
-            "totalP95": "2.30",
-            "rafP95": "16.60",
+            "ds": "1.20 / 1.70",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.30 / 1.90",
+            "totalP95": "1.90",
+            "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 28
+            "buildMs": 53
           },
           "5M": {
-            "ds": "1.40 / 1.90",
-            "draw": "0.20 / 0.30",
-            "totalP50P95": "1.60 / 2.00",
-            "totalP95": "2.00",
-            "rafP95": "16.60",
+            "ds": "1.80 / 2.50",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.90 / 2.60",
+            "totalP95": "2.60",
+            "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 143
+            "buildMs": 270
           }
         },
         "sparkline": {
-          "ds": "2.30 / 2.90",
-          "draw": "0.50 / 0.80",
-          "totalP50P95": "2.90 / 3.50",
-          "totalP95": "3.50",
-          "rafP95": "16.60",
-          "dropped": "2 / 300 (0.7%)",
-          "pass": "Yes",
-          "buildMs": 1
+          "ds": "3.40 / 4.20",
+          "draw": "0.50 / 0.90",
+          "totalP50P95": "3.90 / 4.90",
+          "totalP95": "4.90",
+          "rafP95": "22.10",
+          "dropped": "30 / 300 (10.0%)",
+          "pass": "No",
+          "buildMs": 2
         }
       },
       "pyr:domStress": {
         "singleResults": {
           "100k": {
             "ds": "0.30 / 0.50",
-            "draw": "0.10 / 0.30",
+            "draw": "0.10 / 0.20",
             "totalP50P95": "0.40 / 0.70",
             "totalP95": "0.70",
-            "rafP95": "16.60",
-            "dropped": "1 / 300 (0.3%)",
-            "pass": "Yes",
-            "buildMs": 5
-          },
-          "1M": {
-            "ds": "0.70 / 1.20",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "0.80 / 1.40",
-            "totalP95": "1.40",
-            "rafP95": "16.60",
+            "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 27
+            "buildMs": 9
+          },
+          "1M": {
+            "ds": "0.90 / 1.30",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.00 / 1.40",
+            "totalP95": "1.40",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 48
           },
           "5M": {
-            "ds": "1.20 / 1.80",
+            "ds": "1.40 / 1.90",
             "draw": "0.10 / 0.20",
-            "totalP50P95": "1.30 / 1.90",
-            "totalP95": "1.90",
-            "rafP95": "16.60",
-            "dropped": "1 / 300 (0.3%)",
+            "totalP50P95": "1.50 / 2.10",
+            "totalP95": "2.10",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 143
+            "buildMs": 274
           }
         },
         "sparkline": {
-          "ds": "2.40 / 3.80",
-          "draw": "0.50 / 1.20",
-          "totalP50P95": "3.80 / 6.00",
-          "totalP95": "6.00",
-          "rafP95": "16.60",
-          "dropped": "3 / 300 (1.0%)",
-          "pass": "Yes",
-          "buildMs": 1
+          "ds": "3.30 / 3.80",
+          "draw": "0.50 / 0.90",
+          "totalP50P95": "4.40 / 5.10",
+          "totalP95": "5.10",
+          "rafP95": "22.10",
+          "dropped": "56 / 300 (18.7%)",
+          "pass": "No",
+          "buildMs": 2
         }
       },
       "tspyr:isolated": {
         "singleResults": {
           "100k": {
-            "ds": "0.20 / 0.50",
+            "ds": "0.30 / 0.60",
             "draw": "0.10 / 0.20",
-            "totalP50P95": "0.20 / 0.70",
-            "totalP95": "0.70",
-            "rafP95": "16.60",
-            "dropped": "0 / 300 (0.0%)",
-            "pass": "Yes",
-            "buildMs": 2
-          },
-          "1M": {
-            "ds": "0.50 / 1.70",
-            "draw": "0.10 / 0.30",
-            "totalP50P95": "0.60 / 2.10",
-            "totalP95": "2.10",
-            "rafP95": "19.10",
-            "dropped": "14 / 300 (4.7%)",
-            "pass": "No",
-            "buildMs": 19
-          },
-          "5M": {
-            "ds": "0.80 / 1.50",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "0.90 / 1.60",
-            "totalP95": "1.60",
-            "rafP95": "16.60",
-            "dropped": "2 / 300 (0.7%)",
-            "pass": "Yes",
-            "buildMs": 111
-          }
-        },
-        "sparkline": {
-          "ds": "2.40 / 3.30",
-          "draw": "0.50 / 1.00",
-          "totalP50P95": "3.10 / 4.40",
-          "totalP95": "4.40",
-          "rafP95": "16.60",
-          "dropped": "1 / 300 (0.3%)",
-          "pass": "Yes",
-          "buildMs": 2
-        }
-      },
-      "tspyr:domStress": {
-        "singleResults": {
-          "100k": {
-            "ds": "0.20 / 0.50",
-            "draw": "0.10 / 0.20",
-            "totalP50P95": "0.30 / 0.60",
-            "totalP95": "0.60",
-            "rafP95": "16.60",
+            "totalP50P95": "0.40 / 0.80",
+            "totalP95": "0.80",
+            "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
             "buildMs": 4
           },
           "1M": {
-            "ds": "0.70 / 1.10",
+            "ds": "0.70 / 1.20",
             "draw": "0.10 / 0.20",
-            "totalP50P95": "0.80 / 1.20",
-            "totalP95": "1.20",
-            "rafP95": "16.60",
+            "totalP50P95": "0.80 / 1.30",
+            "totalP95": "1.30",
+            "rafP95": "11.10",
             "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 20
+            "buildMs": 17
           },
           "5M": {
-            "ds": "1.30 / 1.90",
+            "ds": "1.20 / 1.90",
             "draw": "0.10 / 0.20",
-            "totalP50P95": "1.40 / 2.00",
+            "totalP50P95": "1.30 / 2.00",
             "totalP95": "2.00",
-            "rafP95": "16.60",
-            "dropped": "1 / 300 (0.3%)",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
             "pass": "Yes",
-            "buildMs": 67
+            "buildMs": 79
           }
         },
         "sparkline": {
           "ds": "2.30 / 2.90",
-          "draw": "0.50 / 1.00",
-          "totalP50P95": "3.50 / 4.40",
-          "totalP95": "4.40",
-          "rafP95": "16.60",
-          "dropped": "1 / 300 (0.3%)",
-          "pass": "Yes",
+          "draw": "0.50 / 0.80",
+          "totalP50P95": "2.80 / 3.60",
+          "totalP95": "3.60",
+          "rafP95": "11.20",
+          "dropped": "10 / 300 (3.3%)",
+          "pass": "No",
+          "buildMs": 1
+        }
+      },
+      "tspyr:domStress": {
+        "singleResults": {
+          "100k": {
+            "ds": "0.20 / 0.40",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.30 / 0.60",
+            "totalP95": "0.60",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 3
+          },
+          "1M": {
+            "ds": "0.50 / 0.80",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "0.60 / 0.90",
+            "totalP95": "0.90",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 16
+          },
+          "5M": {
+            "ds": "0.90 / 1.30",
+            "draw": "0.10 / 0.20",
+            "totalP50P95": "1.00 / 1.40",
+            "totalP95": "1.40",
+            "rafP95": "11.10",
+            "dropped": "0 / 300 (0.0%)",
+            "pass": "Yes",
+            "buildMs": 79
+          }
+        },
+        "sparkline": {
+          "ds": "2.30 / 2.80",
+          "draw": "0.50 / 0.90",
+          "totalP50P95": "3.40 / 4.00",
+          "totalP95": "4.00",
+          "rafP95": "22.10",
+          "dropped": "46 / 300 (15.3%)",
+          "pass": "No",
           "buildMs": 1
         }
       }
@@ -1189,29 +1189,29 @@
         {
           "points": 100000,
           "frames": 300,
-          "firstMs": 30.7,
+          "firstMs": 32.1,
           "layoutP50": 1,
-          "layoutP95": 3.7,
+          "layoutP95": 2.5,
           "replayP50": 0.6,
-          "replayP95": 1.6
+          "replayP95": 1.5
         },
         {
           "points": 1000000,
           "frames": 300,
-          "firstMs": 59.6,
+          "firstMs": 59,
           "layoutP50": 1.9,
           "layoutP95": 4.9,
           "replayP50": 0.6,
-          "replayP95": 1.3
+          "replayP95": 1.2
         },
         {
           "points": 5000000,
           "frames": 300,
-          "firstMs": 272.1,
-          "layoutP50": 2.8,
-          "layoutP95": 7.6,
-          "replayP50": 0.7,
-          "replayP95": 1.4
+          "firstMs": 306.6,
+          "layoutP50": 2.6,
+          "layoutP95": 6.3,
+          "replayP50": 0.6,
+          "replayP95": 1
         }
       ],
       "viewport": [
@@ -1220,86 +1220,131 @@
           "points": 100000,
           "tz": false,
           "frames": 300,
-          "p50": 2.6,
-          "p95": 4.4
+          "p50": 1.4,
+          "p95": 3.5
         },
         {
           "charts": 1,
           "points": 100000,
           "tz": true,
           "frames": 300,
-          "p50": 1.9,
-          "p95": 5.4
+          "p50": 1.5,
+          "p95": 4.2
         },
         {
           "charts": 1,
           "points": 1000000,
           "tz": false,
           "frames": 300,
-          "p50": 1.9,
-          "p95": 5.1
+          "p50": 1.7,
+          "p95": 3.5
         },
         {
           "charts": 1,
           "points": 1000000,
           "tz": true,
           "frames": 300,
-          "p50": 4,
-          "p95": 6.5
+          "p50": 1.8,
+          "p95": 2.2
         },
         {
           "charts": 1,
           "points": 5000000,
           "tz": false,
           "frames": 300,
-          "p50": 2.5,
-          "p95": 6.1
-        },
-        {
-          "charts": 1,
-          "points": 5000000,
-          "tz": true,
-          "frames": 300,
-          "p50": 4.4,
-          "p95": 6.5
-        },
-        {
-          "charts": 6,
-          "points": 100000,
-          "tz": false,
-          "frames": 300,
-          "p50": 4.3,
-          "p95": 5.8
-        },
-        {
-          "charts": 6,
-          "points": 100000,
-          "tz": true,
-          "frames": 300,
-          "p50": 5.2,
+          "p50": 2.3,
           "p95": 6.6
         },
         {
+          "charts": 1,
+          "points": 5000000,
+          "tz": true,
+          "frames": 300,
+          "p50": 2.4,
+          "p95": 2.9
+        },
+        {
+          "charts": 6,
+          "points": 100000,
+          "tz": false,
+          "frames": 300,
+          "p50": 2.8,
+          "p95": 4.1
+        },
+        {
+          "charts": 6,
+          "points": 100000,
+          "tz": true,
+          "frames": 300,
+          "p50": 3.5,
+          "p95": 5.2
+        },
+        {
           "charts": 6,
           "points": 1000000,
           "tz": false,
           "frames": 300,
-          "p50": 5.3,
-          "p95": 6.2
+          "p50": 3.4,
+          "p95": 5.1
         },
         {
           "charts": 6,
           "points": 1000000,
           "tz": true,
           "frames": 300,
-          "p50": 5.8,
-          "p95": 7
+          "p50": 3.6,
+          "p95": 5.3
+        }
+      ],
+      "bars": [
+        {
+          "bars": 1000,
+          "view": "all bars",
+          "frames": 300,
+          "p50": 2.4,
+          "p95": 2.8
+        },
+        {
+          "bars": 1000,
+          "view": "one tenth",
+          "frames": 300,
+          "p50": 1,
+          "p95": 2.7
+        },
+        {
+          "bars": 10000,
+          "view": "all bars",
+          "frames": 300,
+          "p50": 6.2,
+          "p95": 7.7
+        },
+        {
+          "bars": 10000,
+          "view": "one tenth",
+          "frames": 300,
+          "p50": 2.6,
+          "p95": 3
+        },
+        {
+          "bars": 100000,
+          "view": "all bars",
+          "frames": 300,
+          "p50": 83.1,
+          "p95": 101.5
+        },
+        {
+          "bars": 100000,
+          "view": "one tenth",
+          "frames": 300,
+          "p50": 7.2,
+          "p95": 9.6
         }
       ],
       "phone": true,
       "sizes": {
-        "wasmGzip": 79228,
-        "jsGzip": 13715
+        "wasmGzip": 81155,
+        "jsGzip": 14631,
+        "interactJsGzip": 2676
       }
     }
   },

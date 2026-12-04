@@ -129,7 +129,8 @@ async function runChart(page) {
   await page.goto(`${URL}/?engine=chart`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForFunction(() => window.__chartResults, null, { timeout: 600_000 });
   const viewport = await page.evaluate(() => window.__viewportResults);
-  return { results: await page.evaluate(() => window.__chartResults), viewport, phone: IS_ANDROID, sizes: sizes() };
+  const bars = await page.evaluate(() => window.__barResults);
+  return { results: await page.evaluate(() => window.__chartResults), viewport, bars, phone: IS_ANDROID, sizes: sizes() };
 }
 
 const DATA_PATH = path.resolve("docs/baseline-data.json");
@@ -180,6 +181,10 @@ function renderMarkdown(data) {
           const gated = c.points === 1_000_000;
           out.push(`| ${c.charts} | ${c.points.toLocaleString("en-US")} | ${c.tz ? "time + tz" : "value"} | ${c.p50} | ${c.p95} | ${gated ? budget(c) : ""} | ${gated ? (c.p95 <= budget(c) ? "pass" : "**miss**") : ""} |`);
         }
+      }
+      if (m.chart.bars) {
+        out.push("", "### Frame time of bars", "", "One bar chart on a value axis, 300 frames. JS time from the start of the layout to the end of the replay, as above. `all bars` redraws with every bar in view (the worst frame: every bar is a `FillRect`); `one tenth` slides a window one tenth of the extent wide across the bars. Over 10,000 bars is documented as not recommended. The 16 ms line is a reference, not a gate.", "", "| Bars | View | p50 (ms) | p95 (ms) | Within 16 ms |", "| --- | --- | --- | --- | --- |");
+        for (const c of m.chart.bars) out.push(`| ${c.bars.toLocaleString("en-US")} | ${c.view} | ${c.p50} | ${c.p95} | ${c.p95 <= 16 ? "yes" : "no"} |`);
       }
       out.push("", `Gzipped: WASM ${kb(m.chart.sizes.wasmGzip)} KB, JavaScript ${kb(m.chart.sizes.jsGzip)} KB.`, "");
     }

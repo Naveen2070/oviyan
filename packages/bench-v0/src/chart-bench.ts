@@ -53,7 +53,47 @@ async function runViewportCase(stage: HTMLElement, charts: number, points: numbe
   return { charts, points, tz, frames: frames.length, p50: percentile(frames, 50), p95: percentile(frames, 95) };
 }
 
-/** Results are read by scripts/record-baseline.mjs from `window.__chartResults` and `__viewportResults`. */
+/**
+ * The JS time of one frame of a bar chart on a value axis, as `runViewportCase` times a line: with every
+ * bar in view (all `bars` are drawn: the worst frame) and with a window one tenth of the extent sliding
+ * across them through `setViewport`.
+ */
+async function runBarCase(stage: HTMLElement, bars: number) {
+  const x = Float64Array.from({ length: bars }, (_, i) => i);
+  const y = Float32Array.from({ length: bars }, (_, i) => 20 + ((i * 37) % 61));
+  const { width, height } = stage.getBoundingClientRect();
+  const box = document.createElement("div");
+  stage.replaceChildren(box);
+  const chart = createChart(box, { series: [{ type: "bar", x, y }], xAxis: { type: "value" }, width, height, mode: "sync" });
+  await nextFrame();
+  await nextFrame(); // the first draw copies the data: not part of the frame
+  const frameTimes = async (step: (i: number) => void) => {
+    const frames: number[] = [];
+    for (let i = 0; i < FRAMES; i++) {
+      performance.clearMeasures();
+      step(i);
+      await nextFrame();
+      const layouts = performance.getEntriesByName("oviyan:layout");
+      const replays = performance.getEntriesByName("oviyan:replay");
+      if (replays.length === 0) continue;
+      frames.push(Math.max(...replays.map((e) => e.startTime + e.duration)) - Math.min(...layouts.map((e) => e.startTime)));
+    }
+    return frames;
+  };
+  const whole = await frameTimes(() => invalidate(chart));
+  const span = bars / 10;
+  const slid = await frameTimes((i) => {
+    const min = (bars - span) * (i / (FRAMES - 1));
+    chart.setViewport({ min, max: min + span });
+  });
+  chart.destroy();
+  return [
+    { bars, view: "all bars", frames: whole.length, p50: percentile(whole, 50), p95: percentile(whole, 95) },
+    { bars, view: "one tenth", frames: slid.length, p50: percentile(slid, 50), p95: percentile(slid, 95) },
+  ];
+}
+
+/** Results are read by scripts/record-baseline.mjs from `window.__chartResults`, `__viewportResults` and `__barResults`. */
 export async function runChartBench(stage: HTMLElement): Promise<void> {
   await initOviyan();
   recordTimings(true);
@@ -95,5 +135,8 @@ export async function runChartBench(stage: HTMLElement): Promise<void> {
     for (const tz of [false, true]) viewport.push(await runViewportCase(stage, charts, points, tz));
   }
   console.table(viewport);
-  Object.assign(window, { __viewportResults: viewport, __chartResults: results });
+  const barRows = [];
+  for (const bars of [1_000, 10_000, 100_000]) barRows.push(...(await runBarCase(stage, bars)));
+  console.table(barRows);
+  Object.assign(window, { __viewportResults: viewport, __barResults: barRows, __chartResults: results });
 }

@@ -43,7 +43,7 @@ _id: `12th-gen-intel-r-core-tm-i7-1255u` · recorded 2026-11-22_
 
 ## 11th Gen Intel(R) Core(TM) i3-1125G4 @ 2.00GHz / 16 GB / win32
 
-_id: `11th-gen-intel-r-core-tm-i3-1125g4-2-00ghz-16gb-win32-x64` · recorded 2026-11-22_
+_id: `11th-gen-intel-r-core-tm-i3-1125g4-2-00ghz-16gb-win32-x64` · recorded 2026-12-03_
 
 - **CPU:** 11th Gen Intel(R) Core(TM) i3-1125G4 @ 2.00GHz (8 threads)
 - **RAM:** 16 GB
@@ -170,6 +170,48 @@ _id: `11th-gen-intel-r-core-tm-i3-1125g4-2-00ghz-16gb-win32-x64` · recorded 202
 | 5M | 5.00 / 16.00 | 0.50 / 2.50 | 17.20 | 33.50 | 113 / 300 (37.7%) | No | 1110 |
 
 20x sparklines (50k each): total p50/p95 17.40 / 31.60 ms, rAF p95 50.10 ms, dropped 259 / 300 (86.3%), 60fps: No
+
+### Chart path (layout + replay)
+
+`createChart` with unchanged data redrawn for 300 frames. The first frame includes the data copy and the pyramid build.
+
+| Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |
+| --- | --- | --- | --- |
+| 100,000 | 24.3 | 0.8 / 1.2 | 0.3 / 0.4 |
+| 1,000,000 | 38.3 | 1.4 / 2 | 0.2 / 0.4 |
+| 5,000,000 | 189.4 | 1.8 / 2.2 | 0.2 / 0.3 |
+
+### Frame budget (moving window)
+
+A window one tenth of the data wide slides across it for 300 frames through `setViewport`. JS time from the start of the first layout to the end of the last replay (the wait for the frame is not counted); six charts share a group. Only the 1M rows pass or fail (budget: 16 ms for one chart; 16 ms for six on a desktop, 33 ms on the phone). `tz` is a time axis with Asia/Kolkata; the other rows use a value axis.
+
+| Charts | Points each | Axis | p50 (ms) | p95 (ms) | Budget (ms) | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100,000 | value | 0.6 | 0.9 |  |  |
+| 1 | 100,000 | time + tz | 0.6 | 0.9 |  |  |
+| 1 | 1,000,000 | value | 0.9 | 1.2 | 16 | pass |
+| 1 | 1,000,000 | time + tz | 0.9 | 1.2 | 16 | pass |
+| 1 | 5,000,000 | value | 1.3 | 1.8 |  |  |
+| 1 | 5,000,000 | time + tz | 1.4 | 1.9 |  |  |
+| 6 | 100,000 | value | 1.4 | 2.2 |  |  |
+| 6 | 100,000 | time + tz | 1.5 | 2.1 |  |  |
+| 6 | 1,000,000 | value | 2 | 2.6 | 16 | pass |
+| 6 | 1,000,000 | time + tz | 2.2 | 2.7 | 16 | pass |
+
+### Frame time of bars
+
+One bar chart on a value axis, 300 frames. JS time from the start of the layout to the end of the replay, as above. `all bars` redraws with every bar in view (the worst frame: every bar is a `FillRect`); `one tenth` slides a window one tenth of the extent wide across the bars. Over 10,000 bars is documented as not recommended. The 16 ms line is a reference, not a gate.
+
+| Bars | View | p50 (ms) | p95 (ms) | Within 16 ms |
+| --- | --- | --- | --- | --- |
+| 1,000 | all bars | 0.6 | 0.9 | yes |
+| 1,000 | one tenth | 0.3 | 0.4 | yes |
+| 10,000 | all bars | 3.9 | 4.5 | yes |
+| 10,000 | one tenth | 0.8 | 1.3 | yes |
+| 100,000 | all bars | 44.9 | 55.8 | no |
+| 100,000 | one tenth | 4.8 | 8.6 | yes |
+
+Gzipped: WASM 79.3 KB, JavaScript 14.3 KB.
 
 ## Android I2221
 

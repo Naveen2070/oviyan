@@ -250,7 +250,7 @@ export function checkOptions(o: ChartOptions): string | null {
       return "xAxis.categories must be an array of strings on a category axis";
     }
     // the engine gives every series the index as x, so each needs one value per name
-    const short = series.findIndex((s) => s.type === "line" && s.y.length !== categories.length);
+    const short = series.findIndex((s) => s.y.length !== categories.length);
     if (short >= 0) return `series[${short}] has ${series[short].y.length} values but there are ${categories.length} categories`;
   } else {
     if (categories !== undefined) return "xAxis.categories applies to a category axis only";

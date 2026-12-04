@@ -6,7 +6,7 @@ use oviyan_core::layout::bar::BarLayout;
 use oviyan_core::layout::chart::MixedLayout;
 use oviyan_core::layout::line::LineLayout;
 
-/// Zero everywhere, with no axes, for a bar build, a failed build and a zero-size build.
+/// Zero everywhere, with no axes, for a failed build and a zero-size build.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
     /// The plot rectangle in the plot canvas's own frame, in CSS pixels.

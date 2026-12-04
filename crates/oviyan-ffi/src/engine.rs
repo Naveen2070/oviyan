@@ -117,8 +117,8 @@ impl Engine {
         }
     }
 
-    /// Three words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar). Four words in all.
+    /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
+    /// 1 bar).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.built
             .items

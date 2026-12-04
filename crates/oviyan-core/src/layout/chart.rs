@@ -91,6 +91,10 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
             labels.len()
         }
     };
+    // checked first so that too many names is TooManyItems, not a length mismatch against them
+    if labels.len() > MAX_LABELS {
+        return Err(TooManyItems);
+    }
     for s in series {
         if s.name.len() > MAX_NAME_BYTES {
             return Err(NameTooLong);
@@ -104,9 +108,6 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
         if s.y.len() > MAX_SERIES_LEN {
             return Err(TooManyItems);
         }
-    }
-    if labels.len() > MAX_LABELS {
-        return Err(TooManyItems);
     }
     // grouped bars share one length (and, checked in `build`, one x)
     let mut shown_bars = series
@@ -231,9 +232,10 @@ pub fn build(
                             slot,
                             axes: l.axes,
                             x_ticks: l.x_ticks,
+                            // placeholders: `compose` fills the legend and items in below
                             legend: None,
                             items: Vec::new(),
-                        })
+                        });
                     }
                     Framed::Ready(f) => f,
                 };
@@ -754,6 +756,18 @@ mod tests {
         let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
         let y = vec![1.0f32; n];
         let sr = [s(SeriesKind::Bar, &x, &y), s(SeriesKind::Line, &x, &y)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &labels),
+            ConfigError::TooManyItems
+        );
+    }
+
+    #[test]
+    fn too_many_labels_wins_over_a_length_mismatch() {
+        let n = crate::limits::MAX_LABELS + 1;
+        let names: Vec<String> = (0..n).map(|i| i.to_string()).collect();
+        let labels: Vec<&str> = names.iter().map(String::as_str).collect();
+        let sr = [s(SeriesKind::Line, &X, &Y)];
         assert_eq!(
             err(&ChartConfig::default(), &sr, &labels),
             ConfigError::TooManyItems

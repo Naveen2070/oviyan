@@ -344,6 +344,7 @@ describe("several series", () => {
     ["a name of 257 bytes", { series: [{ ...ys(y), name: "n".repeat(257) }] }, 15],
     ["bar series with different x", { series: [{ type: "bar", x: [0, 1], y }, { type: "bar", x: [0, 2], y }], xAxis: { type: "value" } }, 21],
     ["a line of the wrong length on categories", { series: [{ type: "bar", y }, ys([1, 2, 3])], xAxis: categories }, 1002],
+    ["a bar of the wrong length on categories", { series: [{ type: "bar", y: [1, 2, 3] }], xAxis: categories }, 1002],
   ])("reports the engine's code for %s", async (_name, options, code) => {
     const { dom, createChart, onError } = await setup();
     createChart(dom.container(), { ...options, onError });

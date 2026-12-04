@@ -328,7 +328,8 @@ pub(crate) fn frame(
                     })
                     .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
             };
-            // a bar of this axis in the window: its finite values join the extent and 0 must stay inside
+            // a finite bar of this axis in the window joins the extent and keeps 0 inside; bars that are
+            // all gaps draw nothing, so they leave the fit alone
             let mut bar = false;
             if let Some(bs) = bars.filter(|_| !given) {
                 let seen = bs.window(x0, x1);
@@ -337,10 +338,10 @@ pub(crate) fn frame(
                     .iter()
                     .filter(|m| series.get(m.0).is_some_and(|s| usize::from(s.axis) == i))
                 {
-                    bar |= !seen.is_empty();
                     let ys = series.get(si).map_or(&[][..], |s| s.y);
                     for v in seen.iter().filter_map(|p| ys.get(p.1).copied()) {
                         if v.is_finite() {
+                            bar = true;
                             extent = Some(extent.map_or((v, v), |(a, b)| (a.min(v), b.max(v))));
                         }
                     }

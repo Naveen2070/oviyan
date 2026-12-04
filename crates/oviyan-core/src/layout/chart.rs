@@ -586,6 +586,18 @@ mod tests {
     }
 
     #[test]
+    fn bars_that_are_all_gaps_leave_the_line_fit_alone() {
+        let bx: Vec<f64> = (0..3).map(f64::from).collect();
+        let by = [f32::NAN; 3];
+        let lx = [0.0, 2.0];
+        let ly = [10.0f32, 20.0];
+        let sr = [s(SeriesKind::Bar, &bx, &by), s(SeriesKind::Line, &lx, &ly)];
+        let m = mixed(run(&ChartConfig::default(), &sr, &[]).0);
+        let want = crate::layout::axes::single_domain(Some((10.0, 20.0)), None, None);
+        assert_eq!((m.axes[0].y.d0 as f32, m.axes[0].y.d1 as f32), want);
+    }
+
+    #[test]
     fn line_wider_than_bars_is_not_padded() {
         let bx: Vec<f64> = (0..5).map(f64::from).collect();
         let by = [1.0f32; 5];

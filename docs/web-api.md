@@ -42,7 +42,7 @@ export interface YAxis {
 export type TimeTier = 'year' | 'month' | 'day' | 'hour' | 'minute' | 'second';
 
 export interface XAxis {
-  type?: 'category' | 'value' | 'time'; // default 'value' for lines, 'category' for bars; 'time' is for lines
+  type?: 'category' | 'value' | 'time'; // default 'value' for lines only, 'category' when any series is a bar
   categories?: string[];
   offset?: (utcMs: number) => number; // time axis: ms to add to UTC for local time; UTC when absent
   tz?: string; // time axis: an IANA zone name or 'local' (the viewer's zone); excludes offset
@@ -76,14 +76,15 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
+  kind: 'line' | 'bar'; // the mark: a 12 x 3 line, or a 12 x 8 filled bar
 }
 
 export interface ChartOptions {
-  series: Series[]; // up to 32 line series, or one bar series
+  series: Series[]; // up to 32 series, any mix of line and bar; bar series share one x
   xAxis?: XAxis;
-  yAxis?: YAxis[]; // 1 to 4, line charts only
+  yAxis?: YAxis[]; // 1 to 4
   colorAxisUnits?: boolean; // default false
-  legend?: boolean | Legend; // line charts only; shown for two or more series when absent
+  legend?: boolean | Legend; // shown for two or more series when absent
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -119,30 +120,33 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 ```
 
-- A bar chart takes a category axis (`xAxis.type` omitted or `category`, with `xAxis.categories`, ignoring `x`) or a value axis (`xAxis.type: 'value'`, with a numeric `x` for each bar and no `categories`). See the table below. A line chart takes `xAxis.type` omitted or `value`, and no `categories`.
-- A series without `x` uses 0, 1, 2 and so on.
-- A line chart holds up to 32 series on shared axes, each with its own `x` and length. A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
+- A chart with a bar takes a category axis (`xAxis.type` omitted or `category`, with `xAxis.categories`; every series, lines too, then uses the index of the category as x and ignores its own `x`), a value axis (`xAxis.type: 'value'`, bars with a numeric `x` and no `categories`) or a time axis (`xAxis.type: 'time'`, x in epoch milliseconds). See the table below. A chart of lines only takes `xAxis.type` omitted or `value` (or `time`), and no `categories`.
+- A series without `x` uses 0, 1, 2 and so on, except a bar on a value or time axis and any series on a time axis, which need an `x`.
+- A chart holds up to 32 series, any mix of `line` and `bar`, on shared axes. Lines each have their own `x` and length; bar series share one x (see below). A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
 - A series `name` is at most 256 bytes of UTF-8.
-- A bar chart holds one series, and bars cannot be mixed with lines (error 16).
-- A category bar chart has at most 512 bars (error 10). A value-axis bar chart has no such cap: it draws the bars in its window, and more than 524,288 of them at once is error 10 (zoom in, or thin the data). More than 10,000 bars on a value axis is not recommended: the chart logs one `console.warn` for its lifetime, since drawing and zooming get slower (see [BASELINE](BASELINE.md)).
+- A chart with bars on a category axis has at most 512 categories (error 10). On a value or time axis there is no such cap: the chart draws the bars in its window, and when the bars in the window times the bar series, plus about the chart's width in pixels for each line, exceed 524,288, it is error 10 (zoom in, or thin the data). More than 10,000 bars in total is not recommended: the chart logs one `console.warn` for its lifetime, since drawing and zooming get slower (see [BASELINE](BASELINE.md)).
 
-| `xAxis.type`          | `categories`      | `x`                                        | Result                                                          |
-| --------------------- | ----------------- | ------------------------------------------ | --------------------------------------------------------------- |
-| omitted or `category` | required, strings | ignored                                    | one bar per category, at x = 0, 1, 2 and so on                  |
-| `value`               | given             | any                                        | error 1002: `xAxis.categories applies to a category axis only`  |
-| `value`               | absent            | missing                                    | error 1002: `series[0].x is required with a value axis`         |
-| `value`               | absent            | not finite, or not in non-decreasing order | error 1002 naming `series[0].x`                                 |
-| `value`               | absent            | length differs from `y`                    | error 9                                                         |
-| `time`                | any               | any                                        | error 1002: `xAxis.type "time" is not supported for bar charts` |
+| `xAxis.type`          | `categories`      | `x` of a bar                               | Result                                                                                  |
+| --------------------- | ----------------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| omitted or `category` | required, strings | ignored                                    | one place per category, at x = 0, 1, 2 and so on; every line has one value per category |
+| `value` or `time`     | given             | any                                        | error 1002: `xAxis.categories applies to a category axis only`                          |
+| `value` or `time`     | absent            | missing                                    | error 1002: `series[i].x is required with a value axis` (`time axis` on a time axis)    |
+| `value` or `time`     | absent            | not finite, or not in non-decreasing order | error 1002 naming `series[i].x`                                                         |
+| `value` or `time`     | absent            | length differs from `y`                    | error 9                                                                                 |
+| `value` or `time`     | absent            | differs between two bar series             | error 21 `BarXMismatch`: `bar series of one chart must share one x`                     |
 
-Bars sit on the numeric x scale. The slot is the closest gap between distinct x (1 on a category axis, and for a single bar). A bar is centred on its x and is 80% of a slot wide, the padding lying inside the slot. The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
+- A line on a category axis with a number of values different from the categories is error 1002 from the web layer (`series[i] has N values but there are M categories`); a bar with a different number is error 9 from the engine.
+- Bar series share one x: on a value or time axis every bar series passes the same numbers (an identical array reference is accepted at once). On a category axis they share the categories.
+- A line keeps its own `x` on a value or time axis, drawn at its true position; it may differ from the bars' x and from other lines.
+
+Bars sit on the numeric x scale. The slot is the closest gap between distinct x of the bars (1 on a category axis, and for a single bar). The bars of one slot, one for each bar series, stand side by side with no gap between them: the slot is 80% filled, the padding lying inside the slot, and each bar is the slot width times 0.8 divided by the number of bar series. A bar series keeps its place in the group even when it is hidden (the core does this; the web layer has no way to hide a series yet). The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
 
 - The points of all series together may not exceed `maxPoints`, 10,000,000 unless set. Above it the chart reports error 10 and keeps its last picture. Raising `maxPoints` (at most 20,000,000, about 480 MB of memory) allows more. Earlier versions accepted larger single series without this setting.
 - `width` and `height` win over the container size; a missing one comes from the container. A zero size draws nothing and is not an error.
 - An `update` that fails these checks is rejected as a whole; the previous options stay.
 - With no `onError`, errors go to `console.warn`.
 - The chart fills the container's content box (padding excluded). Give the container its own size and keep only the chart in it: an empty auto-height box draws nothing. Following later size changes needs `ResizeObserver`.
-- `update` replaces data and shallow-merges options ([ADR 0008](adr/0008-update-semantics.md)). Because the merge is shallow, changing a bar chart into a line chart also needs `xAxis: undefined` (the old `categories` would remain), and a line chart into a bar chart needs a new `xAxis`.
+- `update` replaces data and shallow-merges options ([ADR 0008](adr/0008-update-semantics.md)). Because the merge is shallow, changing a chart with bars into a lines-only chart also needs `xAxis: undefined` (the old `categories` would remain), and a lines-only chart into one with bars on a category axis needs a new `xAxis`.
 - If the engine fails to load, `ready` rejects and `onError` reports 1001. A later successful `initOviyan` draws the charts that were waiting.
 - After `destroy`, `onError` is not called.
 - `ready` is already resolved for handles created in `'async'` and `'sync'` modes.
@@ -150,7 +154,7 @@ Bars sit on the numeric x scale. The slot is the closest gap between distinct x 
 
 ## Y axes
 
-A line chart has one y axis on the left unless `yAxis` lists others. Up to 4 are allowed, and each series picks one with `yAxis` (0, the first, when omitted).
+A chart has one y axis on the left unless `yAxis` lists others. Up to 4 are allowed, and each series picks one with `yAxis` (0, the first, when omitted).
 
 ```ts
 createChart(box, {
@@ -166,15 +170,15 @@ createChart(box, {
 
 - `side` defaults to left, right, left, right by position. Any mix is allowed. On each side the first axis listed touches the plot and later ones stand further out.
 - `unit` is written upright above its axis. Axes and their numbers are grey; with `colorAxisUnits`, a unit takes the colour of the first visible series on its axis.
-- With one axis, the ticks are round values inside the data range plus 5%.
-- With two or more, all axes share the same five grid rows: each starts on the bottom line and ends on the top line, on steps of 1, 2, 2.5 or 5 times a power of ten. Rounding can leave part of an axis empty; `min` and `max` narrow it.
+- With one axis, the ticks are round values inside the data range plus 5%. When that axis holds a bar, the range is the data's own, exactly (no 5% added), and always has 0 inside it, so bars grow from the baseline.
+- With two or more, all axes share the same five grid rows: each starts on the bottom line and ends on the top line, on steps of 1, 2, 2.5 or 5 times a power of ten. Rounding can leave part of an axis empty; `min` and `max` narrow it. An axis that holds a bar has 0 added to its range first, so a bar always has its baseline; an axis with lines only is unchanged.
 - `min` and `max` fix an end. With both given on one of several axes, the range is cut into equal parts, so the labels may not be round. Data outside the range is clipped.
 - An axis with no visible data shows 0 to 1, unless `min` or `max` says otherwise.
-- A bar chart takes neither `yAxis` nor `colorAxisUnits` (error 1002).
+- Bars take `yAxis` and `colorAxisUnits` like lines; a bar series names its axis with `yAxis`, so bars and lines can sit on different axes.
 
 ## Time axis
 
-`xAxis: { type: 'time' }` makes x a time axis on a line chart. x values are epoch milliseconds. A bar chart refuses it. Ticks sit on calendar boundaries of the local time; local time is UTC unless `tz` or `offset` is given.
+`xAxis: { type: 'time' }` makes x a time axis. x values are epoch milliseconds, and bars on a time axis need a finite `x` in non-decreasing order, shared by the bar series. Ticks sit on calendar boundaries of the local time; local time is UTC unless `tz` or `offset` is given.
 
 - `offset(utcMs)` returns the milliseconds to add to a UTC instant to get local time, for example `19_800_000` for India. It is called for the instants the axis needs, up to 512 times per axis per layout; after that the last answer is reused. The answer is clamped to plus or minus 26 hours, and NaN, a throw or a non-number counts as 0.
 - `tz` is an IANA zone name (`'Asia/Kolkata'`, `'America/New_York'`) or `'local'`, the viewer's own zone. The offset comes from the browser's `Intl`, exact to the second, so daylight saving and half-hour zones are right; dates before 1970 are not promised, because zone history differs between browsers. Labels stay English. Changing `tz` through `update` redraws without copying the data again.
@@ -212,7 +216,7 @@ chart.clearViewport(); // the whole data again
 - **Events.** `onViewportChange` and each `subscribe` listener get `{ min, max, seq, final }` after the chart has drawn a window that differs from the last one reported. At most one event per chart per frame, however many calls the frame held. The first draw reports nothing. `final` is `true` for a host call, a reset and a key press, and `false` while a user gesture is still going (wheel, drag, pinch, slider); the gesture then ends with one more event, `final: true`, with the same `min`, `max` and `seq` as the last one. Use `final` to wait for a settled window before fetching data. A request that gives the same window, a resize and a data update that leaves the window alone report nothing and leave `seq`. A listener that throws is logged and does not stop the others.
 - **Props.** `viewport` is a setpoint: the chart derives its window from it and does not write back. Feeding an event back into `viewport` is not supported. A `viewport` or `defaultViewport` object with equal numbers does not re-apply; call `setViewport` to set the same value again after the window moved. Removing the `viewport` prop keeps the request; `clearViewport()` unsets it. `defaultViewport` is where a reset goes: the chart starts there when no valid `viewport` is given, and a host resets with `setViewport(defaultViewport)` or `clearViewport()`.
 - **Data and axis changes.** `update({ series })` keeps the request and fits the window to the new data. Changing `xAxis.type` clears the request, because its units changed; other `xAxis` changes keep it. `update({ yAxis })` does not move the window. A `viewport` change copies no data.
-- **Bar charts.** A bar chart zooms and pans like a line chart: the request, the limits, events, groups and the input all apply. The whole extent of a bar chart reaches half a slot past the first and last bar (`{ min: x_first - slot / 2, max: x_last + slot / 2 }` on a value axis, `{ min: -0.5, max: n - 0.5 }` on a category axis), which is what is drawn with no request. A window draws only the bars that reach into it, and a bar cut by the window edge stops at the plot. The bar slot comes from all the data, so bar width in x units stays the same at every zoom and grows on screen as the window narrows. Y fits the visible bars and always includes 0. The narrowest window is five bar spacings, so a chart of five bars or fewer cannot be zoomed in.
+- **Bars.** A chart with bars zooms and pans like a line chart: the request, the limits, events, groups and the input all apply. The whole extent reaches half a slot past the first and last bar (`{ min: x_first - slot / 2, max: x_last + slot / 2 }` on a value or time axis, `{ min: -0.5, max: n - 0.5 }` on a category axis, lines included); on a value or time axis the lines' own x range is united with it. This is what is drawn with no request. A window draws only the bars that reach into it, and a bar cut by the window edge stops at the plot. The bar slot comes from all the data, so bar width in x units stays the same at every zoom and grows on screen as the window narrows. Y fits the visible data; an axis that holds a bar always includes 0 (see Y axes). The narrowest window is five times the extent divided by the point count of the longest series, of any type: on a pure bar chart that is about five bar spacings, so a bar chart of five bars or fewer cannot be zoomed in; on a mixed chart a longer line lowers the floor and a shorter one raises it.
 - **Time cost.** With `tz`, each frame asks the browser for the offsets it needs, and the cache of them keeps the newest three quarters when it fills. The desktop run in `docs/BASELINE.md` shows a panning frame with a zone costing at most 0.1 ms more than one without at 1M points; measure with your zone on a phone before relying on it.
 
 An invalid request reports `InvalidOption` (1002) through `onError` and changes nothing else. The message names the cause:
@@ -265,13 +269,13 @@ The React and Angular components take `interactive` (and `drag`, `slider`) and l
 
 ## Legend
 
-A line chart with two or more series shows a legend below the plot. Each item is a short mark in the series colour and its name.
+A chart with two or more series shows a legend below the plot. Each item is a short mark in the series colour and its name; the mark of a line series is 12 x 3, that of a bar series a filled 12 x 8 mark on the same row.
 
 ```ts
 createChart(box, { series, legend: { position: "right", width: 180 } });
 ```
 
-- `legend: false` never shows one; `true` or an object also shows it for a single series. Bar charts have no legend, and any value other than `false` is error 1002.
+- `legend: false` never shows one; `true` or an object also shows it for a single series, bar charts included.
 - **Changed behaviour:** a chart with two or more series used to have no legend and a taller plot. `legend: false` gives that picture again.
 - `position` is `bottom` (default), `left` or `right`. A side legend is one column. A bottom legend is a `grid` (default: equal columns, filled row by row, scrolling up and down) or a single `line` (scrolling sideways).
 - The legend sits inside the chart's size and takes only what it needs: two short names at the bottom make one row.
@@ -287,7 +291,7 @@ createChart(box, { series, legend: { position: "right", width: 180 } });
 - When the items do not all fit, the legend scrolls and an arrow button stands at each end; the arrow with nothing more in its direction is disabled (it keeps the keyboard focus). Between the arrows only whole rows show, so such a legend can be a little lower than its height. There is no scrollbar. A swipe or wheel that reaches the end of a scrolling legend does not move the page; only a mouse wheel at the end of a `line` legend scrolls the page, up or down. Swiping, the mouse wheel and the keyboard scroll too. The position stays over data updates and returns to the start when the number of series, the position or the layout changes.
 - With two or more y axes, an axis unit follows the name: `L1 current (A)`. An item is at most 200 wide (a side legend: its column); a longer name is cut with `…`, never inside a character, and the unit is never cut: a long one widens its bottom item, or the whole side legend within its limits. A unit wider than that, or than the chart, runs off the edge.
 - A series without a name shows `Series N`, counted from 1.
-- `getLegendItems()` returns one item per series of the last drawn line chart, also with `legend: false`, so a host can build its own. It is empty before the first drawing, for bar charts and after `destroy`.
+- `getLegendItems()` returns one item per series of the last drawn chart, with its `kind`, also with `legend: false`, so a host can build its own. It is empty before the first drawing and after `destroy`.
 - With a legend the container holds one `div` with the chart's canvas and the legend (`role="group"`, `aria-label="legend"`); without one it holds the canvas alone.
 - Clicking an item does nothing yet.
 
@@ -438,11 +442,12 @@ Without the entry the build still succeeds, but the chart stays blank and report
 | 13   | `OptionsBadValue`      | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
 | 14   | `TooManySeries`        | More than 32 series.                                                                                              |
 | 15   | `NameTooLong`          | A series name is above 256 bytes.                                                                                 |
-| 16   | `BarSeriesUnsupported` | A bar chart holds one series, and bars cannot be mixed with lines.                                                |
+| 16   | `BarSeriesUnsupported` | Reserved. Bars and lines can share a chart, so the engine no longer returns it.                                   |
 | 17   | `InvalidPointBudget`   | The point limit is above 20,000,000.                                                                              |
 | 18   | `TooManyAxes`          | More than 4 y axes.                                                                                               |
 | 19   | `InvalidAxisIndex`     | A series names a y axis the chart does not have.                                                                  |
 | 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                                                                  |
+| 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                                                                       |
 | 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                              |
 | 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
 | 1002 | `InvalidOption`        | An option has an invalid value, or a viewport request is invalid; the message names it. Raised by TypeScript.     |
@@ -487,11 +492,13 @@ Rules:
 
 Series data does not cross in the blob: the engine is given one `x` and `y` pair per series record, in the same order, and a count that differs returns `OptionsBadValue`.
 
+The engine's WASM API version is 7 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
+
 What does not cross in the blob:
 
 - Width, height and DPR are arguments of `build`.
-- The chart kind is the constructor argument: `0` line, `1` bar. A kind change builds a new chart.
-- Bar labels use their own setter. A bar chart on a value axis sends its x through `add_series` and no labels; a category axis sends labels and an empty x.
+- A series' kind is flag 2 of its tag 2 record; the chart has no kind of its own, and the constructor takes no argument.
+- Category labels use their own setter, always called (an empty call clears the last labels). A category axis sends labels and no x; a value or time axis sends each series' x through `add_series` and no labels.
 - `fontFamily` stays in TypeScript. `xAxis.type` crosses only as tag 7 (time); `offset` and `formatTick` cross as host callbacks, set before `build`.
 - Every other core setting keeps its default and is not public.
 

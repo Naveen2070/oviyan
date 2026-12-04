@@ -33,7 +33,9 @@ Two renderers and two canvases on the web, space reserved in layout, more measur
 
 ## Not covered yet
 
-Hiding a series by clicking, legends on bar charts, more than eight palette colours, `getLegendItems()` on the framework components, and the legend in exported images.
+Hiding a series by clicking, more than eight palette colours, `getLegendItems()` on the framework components, and the legend in exported images.
+
+Amendment, 2026-12-04: legends on bar and mixed charts are now drawn. A bar series has a filled 12 x 8 mark, a line keeps 12 x 3, and `getLegendItems()` items carry a `kind`. Error 16 is no longer returned.
 
 ## Values
 
@@ -45,7 +47,7 @@ Sizes are CSS pixels and include the two 20 px arrow strips.
 | `MAX_SERIES`                                                            | 32                                                                                                                                                                             |
 | Series name length limit                                                | 256 bytes of UTF-8                                                                                                                                                             |
 | `MAX_TOTAL_POINTS`, cap on the summed length of all series              | 20,000,000, the hard cap; a chart allows 10,000,000 unless the host raises `maxPoints`                                                                                         |
-| New `ConfigError` codes (from 14)                                       | 14 `TooManySeries`, 15 `NameTooLong`, 16 `BarSeriesUnsupported`, 17 `InvalidPointBudget`; the legend adds none                                                                 |
+| New `ConfigError` codes (from 14)                                       | 14 `TooManySeries`, 15 `NameTooLong`, 16 `BarSeriesUnsupported` (reserved since 2026-12-04), 17 `InvalidPointBudget`; the legend adds none                                     |
 | Row height                                                              | font size x 1.8, rounded up; between the arrows only whole rows show                                                                                                           |
 | Bottom grid height                                                      | 106 by default (three rows), at most 160                                                                                                                                       |
 | Side width                                                              | 140 by default, 60 to 220                                                                                                                                                      |

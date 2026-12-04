@@ -56,15 +56,15 @@ async function runViewportCase(stage: HTMLElement, charts: number, points: numbe
 /**
  * The JS time of one frame of a bar chart on a value axis, as `runViewportCase` times a line: with every
  * bar in view (all `bars` are drawn: the worst frame) and with a window one tenth of the extent sliding
- * across them through `setViewport`.
+ * across them through `setViewport`. `withLine` adds one line series over the same x, drawn through the mixed path.
  */
-async function runBarCase(stage: HTMLElement, bars: number) {
+async function runBarCase(stage: HTMLElement, bars: number, withLine = false) {
   const x = Float64Array.from({ length: bars }, (_, i) => i);
   const y = Float32Array.from({ length: bars }, (_, i) => 20 + ((i * 37) % 61));
   const { width, height } = stage.getBoundingClientRect();
   const box = document.createElement("div");
   stage.replaceChildren(box);
-  const chart = createChart(box, { series: [{ type: "bar", x, y }], xAxis: { type: "value" }, width, height, mode: "sync" });
+  const chart = createChart(box, { series: [{ type: "bar", x, y }, ...(withLine ? [{ type: "line" as const, x, y: y.map((v) => v * 0.8) }] : [])], xAxis: { type: "value" }, width, height, mode: "sync" });
   await nextFrame();
   await nextFrame(); // the first draw copies the data: not part of the frame
   const frameTimes = async (step: (i: number) => void) => {
@@ -88,8 +88,8 @@ async function runBarCase(stage: HTMLElement, bars: number) {
   });
   chart.destroy();
   return [
-    { bars, view: "all bars", frames: whole.length, p50: percentile(whole, 50), p95: percentile(whole, 95) },
-    { bars, view: "one tenth", frames: slid.length, p50: percentile(slid, 50), p95: percentile(slid, 95) },
+    { bars, view: withLine ? "bars + line, all in view" : "all bars", frames: whole.length, p50: percentile(whole, 50), p95: percentile(whole, 95) },
+    { bars, view: withLine ? "bars + line, one tenth" : "one tenth", frames: slid.length, p50: percentile(slid, 50), p95: percentile(slid, 95) },
   ];
 }
 
@@ -137,6 +137,7 @@ export async function runChartBench(stage: HTMLElement): Promise<void> {
   console.table(viewport);
   const barRows = [];
   for (const bars of [1_000, 10_000, 100_000]) barRows.push(...(await runBarCase(stage, bars)));
+  barRows.push(...(await runBarCase(stage, 10_000, true)));
   console.table(barRows);
   Object.assign(window, { __viewportResults: viewport, __barResults: barRows, __chartResults: results });
 }

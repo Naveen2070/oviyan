@@ -54,7 +54,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 3c-i        | Bars on the numeric x scale                                       | **Done**                  |
 | 3b          | Pointer, keyboard and slider input (lazy entry)                   | **Done**                  |
 | 3c-ii       | Bar zoom                                                          | **Done**                  |
-| Mixed chart | Bars and lines together                                           | Not started               |
+| Mixed chart | Bars and lines together                                           | **Done** (CI not yet run) |
 | 4           | Overlay, hit-testing, tooltip                                     | Not started               |
 | 5           | Legend toggling                                                   | Not started               |
 

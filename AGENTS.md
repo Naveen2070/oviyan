@@ -23,10 +23,10 @@ oviyan/
 │   │   ├── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  timefmt.rs  text.rs
 │   │   │   ├── downsample/{mod,scan,pyramid}.rs    linear scan, min/max pyramid, shared window mapping
 │   │   │   ├── dl/{mod,ops,builder,decode,disasm}.rs   display list: opcode table, builder, reader, text dump
-│   │   │   └── layout/{mod,axes,labels,line,bar,legend}.rs   chart layout into the builder
+│   │   │   └── layout/{mod,axes,labels,line,bar,legend,chart}.rs   chart layout into the builder; chart.rs routes lines, bars and mixed charts
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs                   5M-point layout perf guard (release)
-│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (series, options, measure, host); C ABI later
+│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 7; C ABI later
 │   └── oviyan-export/            SVG/PNG/PDF exporter (empty scaffold)
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts
@@ -77,6 +77,7 @@ oviyan/
 - **Min/max pyramid is the default downsampler** (~1 ms at 5M points vs 4-6 ms for the scan on weak hardware). **M4 is opt-in** (`LineMode::M4`, `?m4` in the bench): its extra vertices dropped 22-33% of frames on a 20-sparkline dashboard; min/max dropped 0-3%.
 - **GPU backend stays deferred:** draw cost is <= 0.5 ms everywhere measured.
 - **Display list v0:** one little-endian arena, 12-word header, six opcodes (ClipRect, Restore, FillRect, Line, Polyline, Text), logical CSS pixels, y down. Version mismatch or unknown opcode rejects the whole list. Goldens are rounded text dumps. Layout is separate from the builder. Bad data becomes gaps; only invalid config returns `ConfigError`.
+- **Mixed charts:** up to 32 series, any mix of lines and bars (`layout/chart.rs` routes; bar series share one x and stand side by side in a slot; error 21 `BarXMismatch`; error 16 is reserved). Pure line and single plain bar charts keep their old layouts.
 - Single-level "mip" scan was rejected (breaks x order or drops edge spikes). `lttb` is being removed from the crate.
 
 ## Commands

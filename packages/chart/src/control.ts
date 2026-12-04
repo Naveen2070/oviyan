@@ -1,6 +1,6 @@
 // What the input layer (the lazy interact entry) may do to a chart. The chart hands this out
 // under `CONTROL`, so the interact entry never imports chart.ts and shares no module state with it.
-import type { View } from "./bridge.ts";
+import type { HitResult, View } from "./bridge.ts";
 import type { ViewportRange } from "./options.ts";
 
 export const CONTROL = Symbol.for("oviyan.control");
@@ -21,6 +21,15 @@ export interface Control {
   isTime(): boolean;
   /** Calls `fn` after every draw (even one that reports no event). Returns the unsubscribe function. */
   onDraw(fn: () => void): () => void;
+  /** Hit-tests a pointer in CSS pixels of the plot canvas; null before a draw or after destroy. */
+  hitTest(px: number, py: number, mode: 0 | 1): HitResult | null;
+  /** What the last draw shows, for labelling hits. */
+  describe(): {
+    axis: "time" | "value" | "category";
+    tz?: string;
+    categories: string[];
+    series: { name: string; color: number; kind: "line" | "bar"; unit?: string }[];
+  };
   /** The plot canvas (the legend has its own) and the container it sits in. */
   canvas: HTMLCanvasElement;
   container: HTMLElement;

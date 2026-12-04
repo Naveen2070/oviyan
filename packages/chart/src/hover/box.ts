@@ -1,0 +1,63 @@
+// The default tooltip box: one div that sits in the chart container. Text goes in through
+// `textContent` only, never as HTML.
+import type { HoverContext, HoverEvent, TooltipOptions } from "../options.ts";
+import { defaultFormatX, defaultFormatY } from "./format.ts";
+
+export const HOVER_CLASS = "oviyan-tooltip";
+const GAP = 12;
+
+export function createBox(container: HTMLElement): HTMLElement {
+  const box = document.createElement("div");
+  box.className = HOVER_CLASS;
+  box.setAttribute("aria-hidden", "true");
+  Object.assign(box.style, {
+    position: "absolute",
+    pointerEvents: "none",
+    zIndex: "1",
+    display: "none",
+    whiteSpace: "nowrap",
+    padding: "6px 8px",
+    borderRadius: "4px",
+    fontSize: "12px",
+    fontFamily: "var(--oviyan-tooltip-font, inherit)",
+    color: "var(--oviyan-tooltip-color, #1a202c)",
+    background: "var(--oviyan-tooltip-bg, rgba(255, 255, 255, 0.96))",
+    border: "1px solid var(--oviyan-tooltip-border, #cbd5e0)",
+  });
+  container.appendChild(box);
+  return box;
+}
+
+const div = (text: string, style: Record<string, string> = {}): HTMLElement => {
+  const e = document.createElement("div");
+  e.textContent = text;
+  Object.assign(e.style, style);
+  return e;
+};
+
+/** Replaces the box's content: a bold x line, then a swatch, name and value for each hit. */
+export function fillBox(box: HTMLElement, event: HoverEvent, tooltip: TooltipOptions, ctx: HoverContext, units: (string | undefined)[]): void {
+  const [fx, fy] = [tooltip.formatX ?? defaultFormatX, tooltip.formatY ?? defaultFormatY];
+  box.replaceChildren(
+    div(fx(event.x, ctx), { fontWeight: "bold" }),
+    ...event.hits.map((h) => {
+      const row = div("");
+      const swatch = document.createElement("span");
+      Object.assign(swatch.style, { display: "inline-block", width: "8px", height: "8px", marginRight: "6px", background: h.color });
+      const text = document.createElement("span");
+      text.textContent = `${h.name}: ${fy(h.y, { name: h.name, index: h.series, unit: units[h.series] })}`;
+      row.append(swatch, text);
+      return row;
+    }),
+  );
+}
+
+/** Puts the box beside the pointer (CSS pixels of the canvas), flipped left or above when it would leave the container. */
+export function placeBox(box: HTMLElement, container: HTMLElement, canvas: HTMLElement, x: number, y: number): void {
+  const [c, p] = [container.getBoundingClientRect(), canvas.getBoundingClientRect()];
+  let [left, top] = [p.left - c.left - container.clientLeft + x + GAP, p.top - c.top - container.clientTop + y + GAP];
+  box.style.display = ""; // a hidden box measures 0 by 0, so show it before reading its size
+  if (left + box.offsetWidth > container.clientWidth) left -= box.offsetWidth + 2 * GAP;
+  if (top + box.offsetHeight > container.clientHeight) top -= box.offsetHeight + 2 * GAP;
+  Object.assign(box.style, { left: `${Math.max(left, 0)}px`, top: `${Math.max(top, 0)}px` });
+}

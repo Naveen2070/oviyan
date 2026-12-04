@@ -1,7 +1,7 @@
 // The behaviour every framework wrapper shares (ADR 0015): mount, pass new options, destroy.
 import { createChart, setDefaultHeight } from "./chart.ts";
 import { ERRORS } from "./errors.ts";
-import type { ChartOptions, Legend, ViewportEvent, ViewportRange } from "./options.ts";
+import type { ChartOptions, Legend, TooltipOptions, ViewportEvent, ViewportRange } from "./options.ts";
 
 /** What a component takes: every option except the creation mode, which is always 'deferred'. */
 export type ComponentOptions = Omit<ChartOptions, "mode">;
@@ -21,7 +21,7 @@ export interface Mounted {
 /** How tall a component draws when neither a prop nor CSS gives its element a height. */
 const DEFAULT_HEIGHT = 300;
 
-type Key = Exclude<keyof ComponentOptions, "onError" | "onViewportChange">;
+type Key = Exclude<keyof ComponentOptions, "onError" | "onViewportChange" | "tooltip" | "onHover">; // the hover entry reads the last two
 // `satisfies` fails the type check when an option is added and not listed here
 const KEYS = Object.keys({
   series: true,
@@ -80,7 +80,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
   let detach: (() => void) | undefined;
   let attachedAs = "";
   let loading = "";
-  const wanted = () => (accepted.interactive ? `${accepted.drag ?? "pan"}|${!!accepted.slider}` : "");
+  const wanted = () => (accepted.interactive ? `${accepted.drag ?? "pan"}|${!!accepted.slider}|${!!latest.tooltip}` : "");
   const syncInput = (): void => {
     const want = wanted();
     if (want === attachedAs || (want && want === loading)) return;
@@ -92,18 +92,46 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
     void import("./interact/index.ts").then(({ attachInteraction }) => {
       if (destroyed || loading !== want) return;
       loading = "";
-      detach = attachInteraction(chart, { drag: accepted.drag, slider: accepted.slider });
+      detach = attachInteraction(chart, { drag: accepted.drag, slider: accepted.slider, tooltip: !!latest.tooltip });
       attachedAs = want;
+    }).catch((e) => {
+      if (loading === want) loading = ""; // a later set() retries
+      console.warn("oviyan: the input layer failed to load", e);
     });
   };
   syncInput();
+
+  // the hover entry, the same way; it reads the latest tooltip and callback, so only on/off and the mode re-attach
+  let detachHover: (() => void) | undefined;
+  let hoverAs = "";
+  let hoverLoading = "";
+  const syncHover = (): void => {
+    const want = latest.tooltip ? latest.tooltip.mode === "solo" ? "solo" : "grouped" : "";
+    if (want === hoverAs || (want && want === hoverLoading)) return;
+    detachHover?.();
+    detachHover = undefined;
+    hoverAs = "";
+    hoverLoading = want;
+    if (!want) return;
+    void import("./hover/index.ts").then(({ attachHover }) => {
+      if (destroyed || hoverLoading !== want) return;
+      hoverLoading = "";
+      detachHover = attachHover(chart, () => ({ tooltip: latest.tooltip as TooltipOptions, onHover: latest.onHover }));
+      hoverAs = want;
+    }).catch((e) => {
+      if (hoverLoading === want) hoverLoading = ""; // a later set() retries
+      console.warn("oviyan: the hover layer failed to load", e);
+    });
+  };
+  syncHover();
 
   return {
     set(next) {
       if (destroyed) return;
       latest = next;
+      syncHover();
       const changed = KEYS.filter((key) => !same(key, accepted[key], next[key]));
-      if (changed.length === 0) return;
+      if (changed.length === 0) return syncInput(); // also retries a failed input import
       rejected = false;
       const update = ++updates;
       chart.update(Object.fromEntries(changed.map((key) => [key, next[key]])));
@@ -119,6 +147,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
     destroy() {
       destroyed = true;
       detach?.();
+      detachHover?.(); // before the chart goes, so onHover(null) finds it alive
       chart.destroy();
     },
   };

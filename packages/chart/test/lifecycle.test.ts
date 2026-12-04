@@ -940,7 +940,8 @@ describe("legend", () => {
     expect(chart.getLegendItems()).toEqual(want);
     chart.update({ series: [{ type: "bar", y: [1] }], yAxis: undefined, legend: undefined, xAxis: { categories: ["a"] } });
     s.dom.tick();
-    expect(chart.getLegendItems()).toEqual([]);
+    // one item per series, also for a lone bar series, which has no legend box (the hover layer names it by this)
+    expect(chart.getLegendItems()).toEqual([{ name: "Series 1", color: "#2c5282ff", unit: "", axis: 0, visible: true, kind: "bar" }]);
     chart.update({ series: [{ type: "line", y: [1] }], xAxis: undefined });
     s.dom.tick();
     expect(chart.getLegendItems()).toHaveLength(1);
@@ -1384,6 +1385,86 @@ describe("mixed charts", () => {
     const chart = createChart(dom.container(), mixed({ onError }));
     dom.tick();
     expect(chart.getLegendItems().map((i) => i.kind)).toEqual(["bar", "line"]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("hover access", () => {
+  const first = { type: "line" as const, x: [0, 1, 2], y: [1, 3, 2] };
+
+  it("speaks wasm API 8", async () => {
+    const { bridge } = await setup();
+    expect(bridge.WASM_API_VERSION).toBe(8);
+  });
+
+  it("hitTest has no hit before a build", async () => {
+    const { bridge } = await setup();
+    const b = new bridge.Bridge(() => 5);
+    const r = b.hitTest(10, 10, 0);
+    expect(r.nearest).toBe(-1);
+    expect(r.hits).toHaveLength(0);
+    expect(r.overlay).toBeNull();
+    b.free();
+  });
+
+  it("an overlay copy survives the next build", async () => {
+    const { bridge } = await setup();
+    const { encodeOptions } = await import("../src/options.ts");
+    const b = new bridge.Bridge(() => 5);
+    const data = { series: [{ x: Float64Array.from(first.x), y: Float32Array.from(first.y) }], blob: encodeOptions([first]) };
+    expect(b.setData(data)).toBe(0);
+    const built = b.build(300, 200, 1);
+    const p = built.view!.plot;
+    const r = b.hitTest(p.left + p.width / 2, p.top + p.height / 2, 0);
+    expect(r.overlay).not.toBeNull();
+    expect(r.hits.length % 6).toBe(0);
+    const copy = r.overlay!.slice();
+    b.build(100, 100, 1);
+    b.hitTest(-50, -50, 0);
+    expect(r.overlay).toEqual(copy);
+    b.free();
+  });
+
+  it("describe reports axis, categories and one entry per series after a draw", async () => {
+    const { dom, createChart, viewportControl } = await setup();
+    const chart = createChart(dom.container(), {
+      series: [{ type: "bar", y: [1, 2], name: "a", color: "#ff0000" }, { type: "line", y: [2, 1], yAxis: 1 }],
+      xAxis: { categories: ["p", "q"] },
+      yAxis: [{}, { unit: "kg" }],
+    });
+    const control = viewportControl(chart);
+    expect(control.describe().series).toEqual([]);
+    dom.tick();
+    const d = control.describe();
+    expect(d.axis).toBe("category");
+    expect(d.categories).toEqual(["p", "q"]);
+    expect(d.series).toEqual([
+      { name: "a", color: 0xff0000ff, kind: "bar", unit: undefined },
+      { name: "Series 2", color: expect.any(Number), kind: "line", unit: "kg" },
+    ]);
+    expect(control.hitTest(10, 10, 0)).not.toBeNull();
+    chart.destroy();
+    expect(control.hitTest(10, 10, 0)).toBeNull();
+  });
+
+  it("describe reports a time axis with its zone", async () => {
+    const { dom, createChart, viewportControl } = await setup();
+    const chart = createChart(dom.container(), { series: [first], xAxis: { type: "time", tz: "Asia/Kolkata" } });
+    dom.tick();
+    const d = viewportControl(chart).describe();
+    expect([d.axis, d.tz, d.categories]).toEqual(["time", "Asia/Kolkata", []]);
+  });
+
+  it("an update of tooltip or onHover alone does not redraw", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, line({ onError }));
+    dom.tick();
+    const before = draws(box);
+    chart.update({ tooltip: { mode: "solo" }, onHover: () => {} });
+    expect(dom.pendingFrames()).toBe(0);
+    dom.tick();
+    expect(draws(box)).toBe(before);
     expect(onError).not.toHaveBeenCalled();
   });
 });

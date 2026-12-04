@@ -310,3 +310,20 @@ it("accepts a group id and rejects a bad one", () => {
     }
   });
 });
+
+describe("tooltip options", () => {
+  const bad = (extra: object) => checkOptions({ ...line, ...extra } as ChartOptions);
+  it("rejects a tooltip that is not an object or false", () => {
+    for (const tooltip of [true, 5, "x", null]) expect(bad({ tooltip })).toContain("tooltip");
+  });
+  it("rejects an unknown tooltip mode", () => expect(bad({ tooltip: { mode: "all" } })).toContain("tooltip.mode"));
+  it("rejects a non-function formatX", () => {
+    for (const key of ["formatX", "formatY", "render"]) expect(bad({ tooltip: { [key]: 1 } })).toContain(`tooltip.${key}`);
+    expect(bad({ onHover: 1 })).toContain("onHover");
+  });
+  it("accepts tooltip: {}", () => {
+    expect(bad({ tooltip: {} })).toBeNull();
+    expect(bad({ tooltip: false })).toBeNull();
+    expect(bad({ tooltip: { mode: "solo", formatX: () => "", formatY: () => "", render: () => {} }, onHover: () => {} })).toBeNull();
+  });
+});

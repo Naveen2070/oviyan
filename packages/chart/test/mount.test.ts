@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComponentOptions } from "../src/mount.ts";
-import { canvasOf, fakeDom, type FakeContainer } from "./doubles.ts";
+import { canvasOf, descendants, fakeDom, type FakeContainer } from "./doubles.ts";
 
 const wasm = () => readFileSync(new URL("../src/wasm/oviyan_ffi_bg.wasm", import.meta.url));
 
@@ -309,5 +309,132 @@ describe("mountChart viewport", () => {
     chart.setViewport({ min: 1, max: 2 });
     expect(chart.getViewport()).toMatchObject({ min: 30, max: 70 });
     expect(chart.subscribe(() => seen.push(0))()).toBeUndefined();
+  });
+  // the hover entry is wrapped so attach and detach calls can be counted
+  async function hovered() {
+    const t = await setup();
+    const calls = { attach: 0, detach: 0 };
+    vi.doMock("../src/hover/index.ts", async (orig) => {
+      const real = await orig<typeof import("../src/hover/index.ts")>();
+      return {
+        attachHover: (...args: Parameters<typeof real.attachHover>) => {
+          calls.attach++;
+          const off = real.attachHover(...args);
+          return () => (calls.detach++, off());
+        },
+      };
+    });
+    return { ...t, calls };
+  }
+
+  it("an inline tooltip object across set() calls does not re-attach and does not call chart.update", async () => {
+    const { dom, mountChart, copies, calls } = await hovered();
+    const chart = mountChart(dom.container(), { series: wide, tooltip: {} });
+    dom.tick();
+    await vi.waitFor(() => expect(calls.attach).toBe(1));
+    chart.set({ series: wide, tooltip: {}, onHover: () => {} });
+    chart.set({ series: wide, tooltip: { mode: "grouped" } });
+    expect(dom.pendingFrames()).toBe(0);
+    expect(copies).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toEqual({ attach: 1, detach: 0 });
+    chart.destroy();
+    expect(calls.detach).toBe(1);
+  });
+
+  it("changing tooltip.mode re-attaches, and turning the tooltip off detaches", async () => {
+    const { dom, mountChart, calls } = await hovered();
+    const chart = mountChart(dom.container(), { series: wide, tooltip: {} });
+    dom.tick();
+    await vi.waitFor(() => expect(calls.attach).toBe(1));
+    chart.set({ series: wide, tooltip: { mode: "solo" } });
+    await vi.waitFor(() => expect(calls).toEqual({ attach: 2, detach: 1 }));
+    chart.set({ series: wide, tooltip: false });
+    expect(calls.detach).toBe(2);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.attach).toBe(2);
+    chart.destroy();
+  });
+
+  it("does not load or attach the hover entry without a tooltip, or when destroyed first", async () => {
+    const { dom, mountChart, calls } = await hovered();
+    mountChart(dom.container(), { series: wide });
+    mountChart(dom.container(), { series: wide, tooltip: {} }).destroy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.attach).toBe(0);
+  });
+
+  it("attaches once when set() is called during the import", async () => {
+    const { dom, mountChart, calls } = await hovered();
+    const chart = mountChart(dom.container(), { series: wide, tooltip: {} });
+    chart.set({ series: wide, tooltip: {} });
+    await vi.waitFor(() => expect(calls.attach).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.attach).toBe(1);
+    chart.destroy();
+  });
+
+  // a lazy entry whose import fails (chunk or network), until `ctl.fail` is cleared
+  async function failing(entry: "hover" | "interact", exportName: string) {
+    const t = await setup();
+    const ctl = { fail: true, attach: 0 };
+    vi.doMock(`../src/${entry}/index.ts`, async (orig) => {
+      const real = await orig<Record<string, (...a: never[]) => unknown>>();
+      return {
+        get [exportName]() {
+          if (ctl.fail) throw new Error("chunk failed");
+          ctl.attach++;
+          return real[exportName];
+        },
+      };
+    });
+    return { ...t, ctl, warn: vi.spyOn(console, "warn").mockImplementation(() => {}) };
+  }
+
+  it("a failed hover import warns once, does not throw, and a later set() retries", async () => {
+    const { dom, mountChart, ctl, warn } = await failing("hover", "attachHover");
+    const chart = mountChart(dom.container(), { series: wide, tooltip: {} });
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("oviyan"), expect.anything());
+    ctl.fail = false;
+    chart.set({ series: wide, tooltip: {} });
+    await vi.waitFor(() => expect(ctl.attach).toBe(1));
+    expect(warn).toHaveBeenCalledTimes(1);
+    chart.destroy();
+  });
+
+  it("a failed input import warns once, does not throw, and a later set() retries", async () => {
+    const { dom, mountChart, ctl, warn } = await failing("interact", "attachInteraction");
+    const chart = mountChart(dom.container(), { series: wide, interactive: true });
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    ctl.fail = false;
+    chart.set({ series: wide, interactive: true });
+    await vi.waitFor(() => expect(ctl.attach).toBe(1));
+    expect(warn).toHaveBeenCalledTimes(1);
+    chart.destroy();
+  });
+
+  it("keeps a pinned tooltip through a re-render with a new, equal tooltip object", async () => {
+    const { dom, mountChart, calls } = await hovered();
+    const box = dom.container();
+    const onHover = vi.fn();
+    const chart = mountChart(box, { series: wide, tooltip: {}, onHover });
+    dom.tick();
+    await vi.waitFor(() => expect(calls.attach).toBe(1));
+    const canvas = canvasOf(box);
+    canvas.rect = box.rect = { left: 100, top: 50, width: 320, height: 180 };
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    const tap = { type: "", pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 260, clientY: 120, button: 0 };
+    canvas.fire("pointerdown", { ...tap, type: "pointerdown" });
+    canvas.fire("pointerup", { ...tap, type: "pointerup" });
+    dom.tick();
+    const tip = () => descendants(box).find((e) => e.className === "oviyan-tooltip")!;
+    expect(tip().style.display).toBe("");
+    chart.set({ series: wide, tooltip: {}, onHover });
+    dom.tick();
+    expect(tip().style.display).toBe("");
+    expect(onHover).not.toHaveBeenCalledWith(null);
+    expect(calls).toEqual({ attach: 1, detach: 0 });
+    chart.destroy();
   });
 });

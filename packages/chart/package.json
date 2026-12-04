@@ -20,6 +20,10 @@
       "types": "./dist/interact/index.d.ts",
       "default": "./dist/interact/index.js"
     },
+    "./hover": {
+      "types": "./dist/hover/index.d.ts",
+      "default": "./dist/hover/index.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"

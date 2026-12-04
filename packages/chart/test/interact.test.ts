@@ -288,6 +288,60 @@ describe("drag box", () => {
   });
 });
 
+describe("gated pan (tooltip)", () => {
+  const touch = { pointerType: "touch" };
+  type Channel = { onGesture(f: (a: boolean) => void): () => void; claim(id: number): void };
+  const gesture = (canvas: FakeElement) => (canvas as unknown as Record<symbol, Channel | undefined>)[Symbol.for("oviyan.gesture")];
+
+  it("without tooltip a pan starts on the first move", async () => {
+    const { chart, canvas, flush, at } = await started({}, {});
+    chart.setViewport({ min: 20, max: 60 });
+    flush();
+    pointer(canvas, "pointerdown", at(0.5), touch);
+    pointer(canvas, "pointermove", at(0.5) + 1, touch);
+    flush();
+    expect(chart.getViewport().min).not.toBe(20);
+  });
+
+  it("with tooltip 7 px is not a pan and 8 px is", async () => {
+    const { chart, canvas, flush, at } = await started({}, { tooltip: true });
+    chart.setViewport({ min: 20, max: 60 });
+    flush();
+    const events: boolean[] = [];
+    gesture(canvas)!.onGesture((a) => events.push(a));
+    pointer(canvas, "pointerdown", at(0.5), touch);
+    pointer(canvas, "pointermove", at(0.5) + 7, touch);
+    flush();
+    expect(chart.getViewport()).toMatchObject({ min: 20, max: 60 });
+    expect(events).toEqual([]);
+    pointer(canvas, "pointermove", at(0.5) + 8, touch);
+    flush();
+    expect(chart.getViewport().min).toBeLessThan(20);
+    expect(events).toEqual([true]);
+    pointer(canvas, "pointerup", at(0.5) + 8, touch);
+    expect(events).toEqual([true, false]);
+  });
+
+  it("claim cancels a pending pan of that pointer", async () => {
+    const { chart, canvas, flush, at } = await started({}, { tooltip: true });
+    chart.setViewport({ min: 20, max: 60 });
+    flush();
+    pointer(canvas, "pointerdown", at(0.5), touch);
+    gesture(canvas)!.claim(1);
+    pointer(canvas, "pointermove", at(0.5) + 40, touch);
+    pointer(canvas, "pointerup", at(0.5) + 40, touch);
+    flush();
+    expect(chart.getViewport()).toMatchObject({ min: 20, max: 60 });
+  });
+
+  it("removes the channel on detach", async () => {
+    const { canvas, detach } = await started({}, { tooltip: true });
+    expect(gesture(canvas)).toBeDefined();
+    detach();
+    expect(gesture(canvas)).toBeUndefined();
+  });
+});
+
 describe("pinch", () => {
   const touch = (canvas: FakeElement, type: string, id: number, clientX: number) =>
     canvas.fire(type, { type, clientX, pointerId: id, pointerType: "touch", button: 0 });

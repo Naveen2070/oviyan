@@ -57,6 +57,9 @@ export interface FakeElement {
   setAttribute(name: string, value: string): void;
   getContext(): CanvasRenderingContext2D;
   appendChild(child: FakeElement): void;
+  append(...children: FakeElement[]): void;
+  replaceChildren(...children: FakeElement[]): void;
+  className: string;
   insertBefore(child: FakeElement, before: FakeElement): void;
   replaceWith(other: FakeElement): void;
   remove(): void;
@@ -70,6 +73,8 @@ export interface FakeElement {
 export interface FakeContainer extends FakeElement {
   clientWidth: number;
   clientHeight: number;
+  clientLeft: number;
+  clientTop: number;
 }
 
 /** Every element below `root`, depth first. */
@@ -150,6 +155,14 @@ export function fakeDom() {
         e.children.push(child);
         child.parent = e;
       },
+      append(...children: FakeElement[]) {
+        children.forEach((c) => e.appendChild(c));
+      },
+      replaceChildren(...children: FakeElement[]) {
+        [...e.children].forEach((c) => c.remove());
+        e.append(...children);
+      },
+      className: "",
       insertBefore(child: FakeElement, before: FakeElement) {
         detach(child);
         e.children.splice(e.children.indexOf(before), 0, child);
@@ -215,7 +228,7 @@ export function fakeDom() {
   return {
     container(width = 320, height = 180): FakeContainer & HTMLElement {
       const box = element("div") as FakeContainer;
-      [box.clientWidth, box.clientHeight] = [width, height];
+      [box.clientWidth, box.clientHeight, box.clientLeft, box.clientTop] = [width, height, 0, 0];
       return box as FakeContainer & HTMLElement;
     },
     /** Lets a test change every canvas before the chart sees it. */

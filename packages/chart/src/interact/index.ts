@@ -13,10 +13,19 @@ export interface InteractionOptions {
   drag?: "pan" | "zoom";
   /** Also show a slider strip under the chart. */
   slider?: boolean;
+  /** A tooltip is on: a pan starts only after PAN_SLOP pixels, so a tap and a long press are not pans. */
+  tooltip?: boolean;
 }
 
+/** What the hover entry reads from the canvas: whether a drag gesture is under way, and a way to take a pointer. */
+export interface GestureChannel {
+  onGesture(fn: (active: boolean) => void): () => void;
+  claim(pointerId: number): void;
+}
+const PAN_SLOP = 8;
+
 type Gesture =
-  | { kind: "pan"; id: number; x0: number; window: Range; width: number }
+  | { kind: "pan"; id: number; x0: number; window: Range; width: number; go: boolean }
   | { kind: "box"; id: number; x0: number; view: View; box: HTMLElement }
   | { kind: "pinch"; window: Range; from: number; distance: number; view: View };
 
@@ -89,7 +98,7 @@ export function attachInteraction(chart: ChartHandle, options: InteractionOption
     const swap = !!(e.shiftKey || e.altKey);
     const zoom = e.pointerType === "mouse" && (options.drag === "zoom") !== swap;
     if (!zoom) {
-      gesture = { kind: "pan", id: e.pointerId, x0: e.clientX, window: chart.getViewport(), width: view.plot.width };
+      gesture = { kind: "pan", id: e.pointerId, x0: e.clientX, window: chart.getViewport(), width: view.plot.width, go: !options.tooltip };
       return;
     }
     const box = document.createElement("div");
@@ -109,8 +118,9 @@ export function attachInteraction(chart: ChartHandle, options: InteractionOption
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, e.clientX);
     const g = gesture;
-    if (g?.kind === "pan" && e.pointerId === g.id) control.change(panBy(g.window, e.clientX - g.x0, g.width), "pan", false);
-    else if (g?.kind === "box" && e.pointerId === g.id) place(g, e.clientX);
+    if (g?.kind === "pan" && e.pointerId === g.id) {
+      if ((g.go ||= Math.abs(e.clientX - g.x0) >= PAN_SLOP)) control.change(panBy(g.window, e.clientX - g.x0, g.width), "pan", false);
+    } else if (g?.kind === "box" && e.pointerId === g.id) place(g, e.clientX);
     else if (g?.kind === "pinch" && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const to = ((local(a) + local(b)) / 2 - g.view.plot.left) / g.view.plot.width;
@@ -124,9 +134,11 @@ export function attachInteraction(chart: ChartHandle, options: InteractionOption
     pointers.delete(e.pointerId);
     canvas.releasePointerCapture?.(e.pointerId);
     if (g?.kind === "pan" && e.pointerId === g.id) {
-      if (e.type === "pointerup") control.change(panBy(g.window, e.clientX - g.x0, g.width), "pan", false);
       gesture = null;
-      control.end();
+      if (g.go) {
+        if (e.type === "pointerup") control.change(panBy(g.window, e.clientX - g.x0, g.width), "pan", false);
+        control.end();
+      }
     } else if (g?.kind === "box" && e.pointerId === g.id) {
       g.box.remove();
       gesture = null;
@@ -152,29 +164,42 @@ export function attachInteraction(chart: ChartHandle, options: InteractionOption
     else control.change(act.to, act.op, true);
   };
 
+  // the hover entry listens here: it hides the mouse tooltip during a drag and takes a pointer for a long press
+  let listener: ((active: boolean) => void) | undefined;
+  let active = false;
+  const sync = (): void => {
+    const now = !!gesture && !(gesture.kind === "pan" && !gesture.go);
+    if (now !== active) listener?.((active = now));
+  };
+  const channel: GestureChannel = {
+    onGesture: (fn) => ((listener = fn), () => (listener = undefined)),
+    claim(id) {
+      if (gesture?.kind === "pan" && gesture.id === id && !gesture.go) gesture = null;
+    },
+  };
+  (canvas as unknown as Record<symbol, unknown>)[Symbol.for("oviyan.gesture")] = channel;
+  const wrap = (f: (e: never) => void) => (e: never) => (f(e), sync());
+  const bound = Object.entries({ pointerdown: onDown, pointermove: onMove, pointerup: onUp, pointercancel: onUp, keydown: onKey }).map(
+    ([type, f]) => [type, wrap(f as (e: never) => void) as EventListener] as const,
+  );
+
   const onDouble = (): void => control.reset();
 
   canvas.addEventListener("wheel", onWheel, { passive: false });
-  canvas.addEventListener("pointerdown", onDown);
-  canvas.addEventListener("pointermove", onMove);
-  canvas.addEventListener("pointerup", onUp);
-  canvas.addEventListener("pointercancel", onUp);
-  canvas.addEventListener("keydown", onKey);
+  for (const [type, f] of bound) canvas.addEventListener(type, f);
   canvas.addEventListener("dblclick", onDouble);
 
   return () => {
     canvas.removeEventListener("wheel", onWheel);
-    canvas.removeEventListener("pointerdown", onDown);
-    canvas.removeEventListener("pointermove", onMove);
-    canvas.removeEventListener("pointerup", onUp);
-    canvas.removeEventListener("pointercancel", onUp);
-    canvas.removeEventListener("keydown", onKey);
+    for (const [type, f] of bound) canvas.removeEventListener(type, f);
+    delete (canvas as unknown as Record<symbol, unknown>)[Symbol.for("oviyan.gesture")];
     canvas.removeEventListener("dblclick", onDouble);
     clearTimeout(idle);
     dropBox();
     for (const id of pointers.keys()) canvas.releasePointerCapture?.(id);
     pointers.clear();
     gesture = null;
+    sync();
     control.end(); // a gesture still open gets its closing event
     unmountSlider?.();
     unmountA11y();

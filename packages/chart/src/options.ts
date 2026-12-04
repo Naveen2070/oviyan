@@ -69,6 +69,48 @@ export interface LegendItem {
   kind: "bar" | "line";
 }
 
+/** What a formatter is told about the x it formats. */
+export interface HoverContext {
+  axis: "time" | "value" | "category";
+  tz?: string;
+  category?: string;
+  index: number;
+}
+
+export interface HoverSeries {
+  name: string;
+  index: number;
+  unit?: string;
+}
+
+export interface HoverHit {
+  series: number;
+  name: string;
+  color: string;
+  kind: "line" | "bar";
+  index: number;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+}
+
+export interface HoverEvent {
+  mode: "grouped" | "solo";
+  x: number;
+  px: number;
+  py: number;
+  hits: HoverHit[];
+  nearest: number;
+}
+
+export interface TooltipOptions {
+  mode?: "grouped" | "solo"; // default grouped
+  formatX?(x: number, ctx: HoverContext): string;
+  formatY?(y: number, series: HoverSeries): string;
+  render?(event: HoverEvent, box: HTMLElement): void;
+}
+
 export interface ChartOptions {
   series: Series[]; // up to 32 series, any mix of lines and bars; bar series share one x
   xAxis?: XAxis;
@@ -85,6 +127,8 @@ export interface ChartOptions {
   interactive?: boolean; // wheel, drag, pinch and key input; loads the interact entry
   drag?: "pan" | "zoom"; // what a plain mouse drag does when interactive; default pan
   slider?: boolean; // a slider strip under the chart when interactive
+  tooltip?: false | TooltipOptions; // read by the hover entry, not by the chart
+  onHover?: (event: HoverEvent | null) => void;
   onViewportChange?: (event: ViewportEvent) => void;
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
@@ -218,6 +262,15 @@ export function checkOptions(o: ChartOptions): string | null {
     if (o[key] !== undefined && typeof o[key] !== "boolean") return `${key} must be a boolean`;
   }
   if (o.drag !== undefined && o.drag !== "pan" && o.drag !== "zoom") return 'drag must be "pan" or "zoom"';
+  const tip = o.tooltip;
+  if (tip !== undefined && tip !== false) {
+    if (!tip || typeof tip !== "object") return "tooltip must be false or an object";
+    if (tip.mode !== undefined && tip.mode !== "grouped" && tip.mode !== "solo") return 'tooltip.mode must be "grouped" or "solo"';
+    for (const key of ["formatX", "formatY", "render"] as const) {
+      if (tip[key] !== undefined && typeof tip[key] !== "function") return `tooltip.${key} must be a function`;
+    }
+  }
+  if (o.onHover !== undefined && typeof o.onHover !== "function") return "onHover must be a function";
   const axis = xAxis?.type;
   const categories = xAxis?.categories;
   for (const key of ["offset", "formatTick"] as const) {

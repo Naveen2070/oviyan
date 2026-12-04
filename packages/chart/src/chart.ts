@@ -250,6 +250,8 @@ class Chart implements ChartHandle, groups.GroupMember {
     const before = this.#options?.xAxis;
     const wasIndexed = isCategory(this.#options ?? this.#initial ?? {});
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
+    // the hover entry reads these from the options itself: nothing to rebuild or redraw
+    if (Object.keys(changes).every((key) => key === "tooltip" || key === "onHover")) return;
     const data = ["maxPoints", "yAxis", "colorAxisUnits", "legend"].some((key) => key in changes);
     // a new offset or formatter alone does not change what the engine holds: swap it in place
     const after = this.#options?.xAxis;
@@ -316,6 +318,17 @@ class Chart implements ChartHandle, groups.GroupMember {
         this.schedule();
       },
       getView: (): View | null => (this.#destroyed ? null : this.#view),
+      hitTest: (px, py, mode) => (this.#destroyed || !this.#drawn ? null : (this.#bridge?.hitTest(px, py, mode) ?? null)),
+      describe: () => {
+        const o = this.#options ?? this.#initial;
+        const axis = isCategory(o) ? "category" : o.xAxis?.type === "time" ? "time" : "value";
+        return {
+          axis,
+          tz: o.xAxis?.tz,
+          categories: o.xAxis?.categories ?? [],
+          series: this.#items.map(({ name, color, kind, unit }) => ({ name, color: parseInt(color.slice(1), 16), kind, unit: unit || undefined })),
+        };
+      },
     };
   }
 

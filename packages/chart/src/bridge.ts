@@ -3,7 +3,7 @@ import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem } from "./options.ts";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 7;
+export const WASM_API_VERSION = 8;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -88,6 +88,13 @@ export interface Built {
   items: LegendItem[];
 }
 
+/** The pointer's hits: the overlay display list (null for none), `hits` at stride 6 (series, index, x, y, px, py) and the position in it of the nearest, or -1. */
+export interface HitResult {
+  overlay: Uint8Array | null;
+  hits: Float64Array;
+  nearest: number;
+}
+
 const NO_LABELS = new Uint32Array(1);
 
 /** One chart inside the engine. */
@@ -162,6 +169,15 @@ export class Bridge {
             bytes: copy(this.#chart.legend_ptr(), this.#chart.legend_len()),
           };
     return { code, bytes, plotWidth, view, legend, items };
+  }
+
+  /** Hit-tests a pointer in CSS pixels (mode 0 grouped, 1 solo); everything is copied out, as the next call reuses the engine's bytes. */
+  hitTest(px: number, py: number, mode: 0 | 1): HitResult {
+    const c = this.#chart;
+    c.hit_test(px, py, mode);
+    const [hits, nearest, length] = [c.hits(), c.nearest(), c.hover_len()];
+    const overlay = length && memory ? new Uint8Array(memory.buffer, c.hover_ptr(), length).slice() : null;
+    return { overlay, hits, nearest };
   }
 
   #readItems(): LegendItem[] {

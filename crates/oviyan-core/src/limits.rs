@@ -12,6 +12,9 @@ pub const MAX_SERIES_LEN: usize = (u32::MAX - 1) as usize;
 pub const MAX_DPR: f32 = 16.0;
 /// Elements per display-list section (floats, ints) before the builder drops ops.
 pub const MAX_SECTION_LEN: usize = 1 << 22;
+/// Bars drawn in one chart (those in the window). A `FillRect` takes 5 floats and 1 int, so this
+/// leaves the rest of the section for the axes and labels.
+pub const MAX_BARS: usize = MAX_SECTION_LEN / 8;
 /// Series in one chart.
 pub const MAX_SERIES: usize = 32;
 /// Y axes in one line chart.

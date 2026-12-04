@@ -368,9 +368,21 @@ fn bar_chart(labels: &[&str], values: &[f32]) -> Vec<u8> {
 }
 
 fn bar_chart_x(labels: &[&str], x: &[f64], values: &[f32]) -> Vec<u8> {
+    bar_chart_window(None, labels, x, values)
+}
+
+fn bar_chart_window(
+    window: Option<(f64, f64)>,
+    labels: &[&str],
+    x: &[f64],
+    values: &[f32],
+) -> Vec<u8> {
     let mut b = Builder::new();
     build_bar(
-        &small(1.0),
+        &ChartConfig {
+            x_domain: window,
+            ..small(1.0)
+        },
         &Bars { labels, x, values },
         &FixedWidth::default(),
         &mut b,
@@ -395,4 +407,17 @@ fn bar_negative() {
 fn bar_numeric() {
     let out = bar_chart_x(&[], &[0.0, 1.0, 4.0, 5.0, 9.0], &[3.0, 7.0, 5.0, 9.0, 1.0]);
     assert_golden!("bar_numeric", out);
+}
+
+/// A window of the `bar_numeric` bars: the bar at 4 is out, the one at 5 is cut by the left edge
+/// and stops at the plot, the one at 9 is whole, and y fits the two that show.
+#[test]
+fn bar_zoomed() {
+    let out = bar_chart_window(
+        Some((4.9, 9.5)),
+        &[],
+        &[0.0, 1.0, 4.0, 5.0, 9.0],
+        &[3.0, 7.0, 5.0, 9.0, 1.0],
+    );
+    assert_golden!("bar_zoomed", out);
 }

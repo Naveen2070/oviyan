@@ -9,10 +9,11 @@ use super::{
 use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS};
 use crate::dl::Builder;
 use crate::error::ConfigError;
-use crate::limits::MAX_LABELS;
+use crate::limits::{MAX_BARS, MAX_LABELS};
 use crate::scale::{snap_hairline, Linear};
 use crate::text::{safe_width, TextMeasurer};
 use crate::ticks::{format_tick, nice_ticks};
+use std::ops::Range;
 
 /// Fraction of a slot left empty between neighbouring bars (inside the slot).
 pub const BAR_PADDING: f64 = 0.2;
@@ -65,6 +66,14 @@ fn place(bars: &Bars) -> Result<(Vec<(f64, f32)>, f64), ConfigError> {
     Ok((pairs, if gap.is_finite() { gap } else { 1.0 }))
 }
 
+/// The indices of the bars that show in the window `x0` to `x1`: those with any part of their
+/// width (`half` either side of x) inside it. `pairs` is sorted by x.
+fn visible(pairs: &[(f64, f32)], half: f64, x0: f64, x1: f64) -> Range<usize> {
+    let lo = pairs.partition_point(|p| p.0 + half < x0);
+    let hi = pairs.partition_point(|p| p.0 - half <= x1);
+    lo..hi.max(lo)
+}
+
 /// Layout returned with an empty list (zero viewport or no room for a plot).
 fn empty_layout(b: &mut Builder) -> Result<BarLayout, ConfigError> {
     b.set_flag(FLAG_EMPTY_VIEWPORT);
@@ -112,19 +121,36 @@ pub fn build_bar(
     if mismatch {
         return Err(ConfigError::LengthMismatch);
     }
-    if n > MAX_LABELS {
+    // category labels are drawn for every bar and stay capped; a value axis has none, and its bars
+    // are limited by what is drawn (below)
+    if !bars.labels.is_empty() && n > MAX_LABELS {
         return Err(ConfigError::TooManyItems);
     }
     let (pairs, slot) = place(bars)?;
     if cfg.width == 0.0 || cfg.height == 0.0 {
         return empty_layout(b);
     }
+    // the x domain: the window, or half a slot past the outer bars; none at all gives the unit domain
+    let (x0, x1) = match (cfg.x_domain, pairs.first(), pairs.last()) {
+        (Some(w), _, _) => widen(w, f64::MAX),
+        (None, Some(f), Some(e)) => widen((f.0 - slot / 2.0, e.0 + slot / 2.0), f64::MAX),
+        _ => (0.0, 1.0),
+    };
+    if !(x0.is_finite() && x1.is_finite()) {
+        return Err(ConfigError::UnsortedX);
+    }
+    let half = slot * (1.0 - BAR_PADDING) / 2.0;
+    let shown = visible(&pairs, half, x0, x1);
+    if bars.labels.is_empty() && shown.len() > MAX_BARS {
+        return Err(ConfigError::TooManyItems);
+    }
+    let bars_in = pairs.get(shown.clone()).unwrap_or_default();
 
     // the baseline is always inside the domain, so bars grow from it in both directions
     let (y0, y1) = match cfg.y_domain {
         Some((lo, hi)) => (lo.into(), hi.into()),
         None => {
-            let (lo, hi) = pairs
+            let (lo, hi) = bars_in
                 .iter()
                 .map(|p| p.1)
                 .filter(|v| v.is_finite())
@@ -163,14 +189,6 @@ pub fn build_bar(
         r0: bt,
         r1: t,
     };
-    // the domain reaches half a slot past the outer bars; none at all gives the unit domain
-    let (x0, x1) = match (pairs.first(), pairs.last()) {
-        (Some(f), Some(e)) => widen((f.0 - slot / 2.0, e.0 + slot / 2.0), f64::MAX),
-        _ => (0.0, 1.0),
-    };
-    if !(x0.is_finite() && x1.is_finite()) {
-        return Err(ConfigError::UnsortedX);
-    }
     let xs = Linear {
         d0: x0,
         d1: x1,
@@ -231,9 +249,12 @@ pub fn build_bar(
             .map(|&v| (format_tick(v, x_step), xs.map(v)))
             .collect()
     } else {
-        bars.labels
+        // a category label is kept while its bar's centre is in the window
+        let names = bars.labels.get(shown.clone()).unwrap_or_default();
+        names
             .iter()
-            .zip(&pairs)
+            .zip(bars_in)
+            .filter(|(_, p)| p.0 >= x0 && p.0 <= x1)
             .map(|(&s, p)| (s.to_owned(), xs.map(p.0)))
             .collect()
     };
@@ -266,8 +287,7 @@ pub fn build_bar(
     }
 
     let zero = ys.map(0.0);
-    let half = slot * (1.0 - BAR_PADDING) / 2.0;
-    for &(x, v) in &pairs {
+    for &(x, v) in bars_in {
         if !v.is_finite() {
             b.set_flag(FLAG_HAD_GAPS);
             continue;
@@ -278,7 +298,11 @@ pub fn build_bar(
         if top > bottom {
             continue; // wholly outside the plot
         }
-        let (left, right) = (xs.map(x - half), xs.map(x + half));
+        // a bar cut by the window edge stops at the plot box
+        let (left, right) = (xs.map(x - half).max(l), xs.map(x + half).min(r));
+        if right <= left {
+            continue;
+        }
         b.fill_rect(
             left as f32,
             top as f32,
@@ -489,13 +513,16 @@ mod tests {
     }
 
     #[test]
-    fn the_cap_counts_bars_on_both_axes() {
-        let x: Vec<f64> = (0..513).map(f64::from).collect();
+    fn a_value_axis_takes_more_than_512_bars_and_a_category_axis_does_not() {
+        let x: Vec<f64> = (0..600).map(f64::from).collect();
+        let (_, d) = run_x(&x, &[1.0; 600]).unwrap();
+        assert_eq!(rects(&d).len(), 600);
+        let names = vec!["x"; 513];
         assert_eq!(
-            run_x(&x, &[1.0; 513]).unwrap_err(),
+            run(&names, &[1.0; 513]).unwrap_err(),
             ConfigError::TooManyItems
         );
-        assert!(run_x(&x[..512], &[1.0; 512]).is_ok());
+        assert!(run(&names[..512], &[1.0; 512]).is_ok());
     }
 
     #[test]
@@ -739,6 +766,129 @@ mod tests {
         assert_ne!(d.header.flags & FLAG_EMPTY_VIEWPORT, 0);
     }
 
+    fn window(min: f64, max: f64) -> ChartConfig {
+        ChartConfig {
+            x_domain: Some((min, max)),
+            ..Default::default()
+        }
+    }
+
+    const WX: [f64; 5] = [0.0, 1.0, 4.0, 5.0, 9.0];
+    const WV: [f32; 5] = [3.0, 7.0, 5.0, 9.0, 1.0];
+
+    fn bytes(cfg: &ChartConfig, labels: &[&str], x: &[f64], values: &[f32]) -> Vec<u8> {
+        let mut b = Builder::new();
+        let bars = Bars { labels, x, values };
+        build_bar(cfg, &bars, &FixedWidth::default(), &mut b).unwrap();
+        b.finish().bytes.to_vec()
+    }
+
+    #[test]
+    fn a_window_draws_only_the_visible_bars() {
+        let (l, d) = run_all(&window(3.5, 5.5), &[], &WX, &WV).unwrap();
+        assert_eq!(rects(&d).len(), 2);
+        assert_eq!((l.x.d0, l.x.d1), (3.5, 5.5));
+    }
+
+    #[test]
+    fn the_slot_comes_from_all_the_data_not_the_window() {
+        let (l, d) = run_all(&window(3.0, 10.0), &[], &WX, &WV).unwrap();
+        assert_eq!(l.slot, 1.0);
+        let unit = l.x.map(1.0) - l.x.map(0.0);
+        let r = rects(&d);
+        assert_eq!(r.len(), 3);
+        for b in r {
+            assert!((f64::from(b.2) - 0.8 * unit).abs() < 1e-3, "{b:?}");
+        }
+    }
+
+    #[test]
+    fn y_fits_the_visible_bars_with_the_baseline() {
+        let (l, _) = run_all(&window(3.5, 5.5), &[], &WX, &WV).unwrap();
+        assert!(l.y.d1 >= 9.0 && l.y.d0 <= 0.0, "{:?}", (l.y.d0, l.y.d1));
+        let (l, _) = run_all(&window(-0.5, 1.5), &[], &WX, &WV).unwrap();
+        assert!(l.y.d1 >= 7.0 && l.y.d1 < 9.0 && l.y.d0 <= 0.0);
+    }
+
+    #[test]
+    fn a_bar_cut_by_the_window_edge_is_clamped_to_the_plot() {
+        let (l, d) = run_all(&window(0.9, 3.0), &[], &WX, &WV).unwrap();
+        let r = rects(&d);
+        assert_eq!(r.len(), 1);
+        assert!((r[0].0 - l.plot.x).abs() < 1e-3, "{r:?}");
+        assert!(r[0].0 + r[0].2 <= l.plot.x + l.plot.w + 1e-3);
+    }
+
+    #[test]
+    fn a_window_between_the_bars_draws_the_axes_only() {
+        let (l, d) = run_all(&window(2.0, 3.0), &[], &WX, &WV).unwrap();
+        assert!(rects(&d).is_empty());
+        assert_eq!((l.y.d0, l.y.d1), (0.0, 1.0));
+        assert!(d.ops.iter().any(|o| matches!(o, Op::Line { .. })));
+        assert_eq!(d.header.flags & FLAG_HAD_GAPS, 0);
+    }
+
+    #[test]
+    fn a_window_narrower_than_a_bar_fills_the_plot() {
+        let (l, d) = run_all(&window(4.1, 4.2), &[], &WX, &WV).unwrap();
+        let r = rects(&d);
+        assert_eq!(r.len(), 1);
+        assert!((r[0].0 - l.plot.x).abs() < 1e-3 && (r[0].2 - l.plot.w).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_window_of_the_padded_extent_draws_what_no_window_draws() {
+        let none = bytes(&ChartConfig::default(), &[], &WX, &WV);
+        assert_eq!(none, bytes(&window(-0.5, 9.5), &[], &WX, &WV));
+        let names = ["a", "b", "c", "d", "e"];
+        let none = bytes(&ChartConfig::default(), &names, &[], &WV);
+        assert_eq!(none, bytes(&window(-0.5, 4.5), &names, &[], &WV));
+    }
+
+    #[test]
+    fn a_category_window_keeps_the_labels_of_the_bars_in_it() {
+        let names = ["a", "b", "c", "d", "e"];
+        let (_, d) = run_all(&window(0.5, 2.5), &names, &[], &WV).unwrap();
+        let flags = text_flags(HAlign::Center, VAlign::Top, Dir::Auto);
+        let shown: Vec<&str> = d
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::Text { text, flags: f, .. } if *f == flags => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shown, ["b", "c"]);
+        assert_eq!(rects(&d).len(), 2);
+    }
+
+    #[test]
+    fn too_many_visible_bars_are_refused_and_a_window_brings_them_back() {
+        let n = crate::limits::MAX_BARS + 1;
+        let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
+        let v = vec![1.0f32; n];
+        assert_eq!(run_x(&x, &v).unwrap_err(), ConfigError::TooManyItems);
+        let (_, d) = run_all(&window(0.0, 1000.0), &[], &x, &v).unwrap();
+        assert_eq!(rects(&d).len(), 1001);
+    }
+
+    #[test]
+    fn only_a_visible_gap_sets_the_gap_flag() {
+        let x = [0.0, 1.0, 2.0, 3.0];
+        let v = [1.0, f32::NAN, 3.0, f32::NAN];
+        let (_, d) = run_all(&window(-0.5, 1.5), &[], &x, &v).unwrap();
+        assert_ne!(d.header.flags & FLAG_HAD_GAPS, 0);
+        let (_, d) = run_all(&window(1.5, 2.5), &[], &x, &v).unwrap();
+        assert_eq!(d.header.flags & FLAG_HAD_GAPS, 0);
+        assert_eq!(rects(&d).len(), 1);
+    }
+
+    #[test]
+    fn a_zero_width_window_is_widened_not_refused() {
+        let (l, _) = run_all(&window(4.0, 4.0), &[], &WX, &WV).unwrap();
+        assert!(l.x.d0 < 4.0 && l.x.d1 > 4.0);
+    }
+
     fn any_f32() -> impl Strategy<Value = f32> {
         prop_oneof![
             any::<f32>(),
@@ -760,9 +910,10 @@ mod tests {
             y_ticks in 0usize..80,
             dom in prop::option::of((any_f32(), any_f32())),
             xs in prop::collection::vec(prop_oneof![-1e6f64..1e6, Just(f64::NAN), Just(f64::MAX)], 1..8),
+            win in prop::option::of((-1e6f64..1e6, 0.0f64..1e6)),
         ) {
             let labels: Vec<&str> = values.iter().map(|_| "lbl").collect();
-            let cfg = ChartConfig { width, height, dpr, font_size, y_ticks, y_domain: dom, ..Default::default() };
+            let cfg = ChartConfig { width, height, dpr, font_size, y_ticks, y_domain: dom, x_domain: win.map(|(a, s)| (a, a + s)), ..Default::default() };
             let mut b = Builder::new();
             if build_bar(&cfg, &Bars { labels: &labels, x: &[], values: &values }, &FixedWidth::default(), &mut b).is_ok() {
                 prop_assert!(decode(b.finish().bytes).is_ok());

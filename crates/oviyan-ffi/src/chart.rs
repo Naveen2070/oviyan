@@ -72,7 +72,7 @@ pub struct WasmChart {
     /// The host time zone offset and tick labels, used when the options ask for a time axis.
     offset: Option<Rc<dyn OffsetSource>>,
     format_tick: Option<Rc<dyn TickFormatter>>,
-    /// The x window a line chart is laid out in, or the whole data when absent. Kept here, not in
+    /// The x window a line or bar chart is laid out in, or the whole data when absent. Kept here, not in
     /// `options`, because `set_options` replaces the whole options value.
     view: Option<(f64, f64)>,
     scratch: LineScratch,
@@ -279,12 +279,16 @@ impl WasmChart {
                             x: series.x(),
                             values: series.y(),
                         };
+                        // the window applies to bars as to lines; the options keep their own x_domain
                         let cfg = ChartConfig {
                             line_rgba: meta.rgba.unwrap_or(PALETTE[0]),
+                            x_domain: self.view.or(cfg.x_domain),
                             ..cfg
                         };
-                        build_bar(&cfg, &bars, measurer, &mut self.builder)
-                            .map(|_| Built::default())
+                        build_bar(&cfg, &bars, measurer, &mut self.builder).map(|layout| Built {
+                            view: View::of_bar(&layout),
+                            ..Built::default()
+                        })
                     }
                     _ => Err(ConfigError::BarSeriesUnsupported),
                 },

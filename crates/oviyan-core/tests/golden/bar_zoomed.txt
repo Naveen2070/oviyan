@@ -1,0 +1,22 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=18 floats=70 ints=64 text=10
+Line x0=19.20 y0=121.50 x1=311.20 y1=121.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=88.50 x1=311.20 y1=88.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=56.50 x1=311.20 y1=56.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=24.50 x1=311.20 y1=24.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.50 y0=8.00 x1=19.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=19.20 y0=153.50 x1=311.20 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=15.20 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=15.20 y=121.24 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "2"
+Text x=15.20 y=88.89 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "4"
+Text x=15.20 y=56.53 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "6"
+Text x=15.20 y=24.18 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "8"
+Text x=25.55 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "5"
+Text x=89.03 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "6"
+Text x=152.50 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "7"
+Text x=215.98 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "8"
+Text x=279.46 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "9"
+FillRect x=19.20 y=8.00 w=31.74 h=145.60 r=0.00 rgba=#2C5282FF
+FillRect x=254.07 y=137.42 w=50.78 h=16.18 r=0.00 rgba=#2C5282FF

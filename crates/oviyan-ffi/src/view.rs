@@ -2,6 +2,7 @@
 //! domains the layout used. Native, so it is tested without a browser.
 
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+use oviyan_core::layout::bar::BarLayout;
 use oviyan_core::layout::line::LineLayout;
 
 /// Zero everywhere, with no axes, for a bar build, a failed build and a zero-size build.
@@ -33,6 +34,25 @@ impl View {
         }
     }
 
+    /// A bar chart has one y axis. A zero-size or no-room build leaves a zero-width plot, which
+    /// has no axes, as for lines.
+    pub fn of_bar(layout: &BarLayout) -> View {
+        let drawn = layout.plot.w > 0.0 && layout.plot.h > 0.0;
+        View {
+            plot_left: layout.plot.x,
+            plot_top: layout.plot.y,
+            plot_width: layout.plot.w,
+            plot_height: layout.plot.h,
+            x_min: layout.x.d0,
+            x_max: layout.x.d1,
+            y: if drawn {
+                vec![(layout.y.d0, layout.y.d1)]
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
     pub fn y_axis_count(&self) -> u32 {
         u32::try_from(self.y.len()).unwrap_or(u32::MAX)
     }
@@ -51,6 +71,7 @@ impl View {
 mod tests {
     use super::*;
     use oviyan_core::dl::Builder;
+    use oviyan_core::layout::bar::{build_bar, Bars};
     use oviyan_core::layout::legend::build_chart;
     use oviyan_core::layout::line::LineScratch;
     use oviyan_core::layout::{ChartConfig, Series, SeriesKind, YAxis};
@@ -119,5 +140,41 @@ mod tests {
             (View::default().y_min(0), View::default().y_max(0)),
             (0.0, 0.0)
         );
+    }
+
+    fn bar_layout(cfg: &ChartConfig) -> BarLayout {
+        let bars = Bars {
+            labels: &[],
+            x: &[0.0, 1.0, 4.0, 5.0, 9.0],
+            values: &[3.0, 7.0, 5.0, 9.0, 1.0],
+        };
+        let mut b = Builder::new();
+        build_bar(cfg, &bars, &FixedWidth::default(), &mut b).unwrap()
+    }
+
+    #[test]
+    fn a_bar_view_reports_the_plot_the_window_and_one_axis() {
+        let cfg = ChartConfig {
+            x_domain: Some((3.5, 5.5)),
+            ..ChartConfig::default()
+        };
+        let l = bar_layout(&cfg);
+        let v = View::of_bar(&l);
+        assert_eq!((v.x_min, v.x_max), (3.5, 5.5));
+        assert!(v.plot_width > 0.0 && v.plot_height > 0.0 && v.plot_left > 0.0);
+        assert_eq!(v.y_axis_count(), 1);
+        assert_eq!((v.y_min(0), v.y_max(0)), (l.y.d0, l.y.d1));
+        let whole = View::of_bar(&bar_layout(&ChartConfig::default()));
+        assert_eq!((whole.x_min, whole.x_max), (-0.5, 9.5));
+    }
+
+    #[test]
+    fn an_empty_bar_layout_has_no_axes() {
+        let cfg = ChartConfig {
+            width: 0.0,
+            ..ChartConfig::default()
+        };
+        let v = View::of_bar(&bar_layout(&cfg));
+        assert_eq!((v.y_axis_count(), v.plot_width), (0, 0.0));
     }
 }

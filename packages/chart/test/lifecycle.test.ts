@@ -59,7 +59,7 @@ describe("drawing", () => {
     const box = dom.container();
     const chart = createChart(box, { series: [{ type: "bar", x: [0, 10, 20, 30], y: [1, 2, 3, 4] }], xAxis: { type: "value" }, onError });
     dom.tick();
-    expect(chart.getViewport()).toMatchObject({ min: 0, max: 30 }); // the extent of the bar centres
+    expect(chart.getViewport()).toMatchObject({ min: -5, max: 35 }); // the bar centres, and half a slot either side
     const labels = texts(box).filter((t) => t !== "" && !Number.isNaN(Number(t)));
     expect(labels).toEqual(expect.arrayContaining(["0", "10", "20", "30"]));
     expect(canvasOf(box).attributes["aria-label"]).toBe("bar chart");
@@ -1250,7 +1250,7 @@ describe("viewport", () => {
     dom.tick();
     chart.update({ series: [{ type: "bar", y: [1, 2] }], xAxis: { categories: ["a", "b"] } });
     dom.tick();
-    expect(chart.getViewport()).toMatchObject({ min: 0, max: 1 }); // a bar chart shows all its bars
+    expect(chart.getViewport()).toMatchObject({ min: -0.5, max: 1.5 }); // the request is limited to the bars
     const set = vi.spyOn(bridge.Bridge.prototype, "setViewport");
     const build = vi.spyOn(bridge.Bridge.prototype, "build");
     chart.update({ series: wide().series, xAxis: {} });
@@ -1260,19 +1260,20 @@ describe("viewport", () => {
     expect(chart.getViewport()).toMatchObject({ min: 40, max: 60 });
   });
 
-  it("accepts a request on a bar chart but draws every bar", async () => {
+  it("sends the request of a bar chart to the engine and draws its window", async () => {
     const { dom, bridge, createChart, onError } = await setup();
     const box = dom.container();
-    const bar = { series: [{ type: "bar" as const, y: [1, 2, 3] }], xAxis: { categories: ["a", "b", "c"] }, onError };
+    const n = 40;
+    const bar = { series: [{ type: "bar" as const, x: Array.from({ length: n }, (_, i) => i), y: Array.from({ length: n }, (_, i) => i % 9) }], xAxis: { type: "value" as const }, onError };
     const chart = createChart(box, bar);
     dom.tick();
     const before = drawn(box);
     const set = vi.spyOn(bridge.Bridge.prototype, "setViewport");
-    chart.setViewport({ min: 0.5, max: 1.5 });
+    chart.setViewport({ min: 10, max: 20 });
     dom.tick();
-    expect(drawn(box)).toBe(before);
-    expect(set).not.toHaveBeenCalled();
-    expect(chart.getViewport()).toMatchObject({ min: 0, max: 2 });
+    expect(drawn(box)).not.toBe(before);
+    expect(set).toHaveBeenCalledWith(10, 20);
+    expect(chart.getViewport()).toMatchObject({ min: 10, max: 20 });
     expect(onError).not.toHaveBeenCalled();
   });
 });

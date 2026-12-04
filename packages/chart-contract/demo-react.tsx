@@ -15,6 +15,7 @@ import {
   timed,
   two,
   unevenBars,
+  zoomBars,
   unitAxes,
   utcAxis,
   valueAxis,
@@ -57,6 +58,8 @@ function Demo() {
       <Chart series={spring} xAxis={nyAxis} width={600} height={220} />
       <h2>Bars on a value axis: x = 0, 1, 4, 5, 9, so the gaps between bars differ</h2>
       <Chart series={unevenBars} xAxis={valueAxis} width={600} height={220} />
+      <h2>Bars you can zoom: 60 bars; try the wheel or a drag (more than 10,000 are not recommended)</h2>
+      <Chart series={zoomBars} xAxis={valueAxis} width={600} height={220} interactive />
       <h2>Window set by the host</h2>
       <button onClick={() => handle.current?.setViewport(middle)}>Zoom to the middle</button>
       <button onClick={() => handle.current?.clearViewport()}>Reset window</button>

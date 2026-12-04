@@ -10,6 +10,11 @@ const base = [1, 5, 3, 8, 2];
 export const unevenBars = [{ type: "bar" as const, x: [0, 1, 4, 5, 9], y: [3, 7, 5, 9, 1] }];
 export const valueAxis = { type: "value" as const };
 
+/** Sixty bars on a value axis: enough to zoom (the narrowest window is five bar spacings). */
+export const zoomBars = [
+  { type: "bar" as const, x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 20 + ((i * 37) % 61)) },
+];
+
 /** Several line series: one per step 2a-2c page section. */
 export const two = [
   { type: "line" as const, name: "Inlet", y: [1, 2, 1, 2, 1] },

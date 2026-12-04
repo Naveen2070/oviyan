@@ -163,12 +163,47 @@ describe("viewport events", () => {
     expect(log.at(-1)).toMatchObject({ min: 45, max: 55, seq: 2 });
   });
 
-  it("emits nothing for a bar chart", async () => {
-    const { chart, flush, log } = await started({ series: [{ type: "bar", y: [1, 2, 3] }], xAxis: { categories: ["a", "b", "c"] } });
-    chart.setViewport({ min: 0.5, max: 1.5 });
+  // the narrowest window is five bar spacings, so these charts need more than a handful of bars
+  const many = (n = 40): ChartOptions["series"] => [
+    { type: "bar", x: Array.from({ length: n }, (_, i) => i), y: Array.from({ length: n }, (_, i) => (i * 7) % 13) },
+  ];
+
+  it("zooms and emits for a bar chart like a line chart", async () => {
+    const { chart, flush, log } = await started({ series: many(), xAxis: { type: "value" } });
+    expect(chart.getViewport()).toMatchObject({ min: -0.5, max: 39.5, seq: 0 });
+    chart.setViewport({ min: 10, max: 20 });
     flush();
-    expect(log).toEqual([]);
-    expect(chart.getViewport()).toMatchObject({ min: 0, max: 2, seq: 0 });
+    expect(log).toEqual([{ min: 10, max: 20, seq: 1, final: true }]);
+    expect(chart.getViewport()).toMatchObject({ min: 10, max: 20 });
+  });
+
+  it("draws the padded extent exactly as no request does, for bars", async () => {
+    const { chart, flush, viewportControl } = await started({ series: many(), xAxis: { type: "value" } });
+    const c = viewportControl(chart);
+    const whole = c.getView()!;
+    expect(chart.getViewport()).toMatchObject({ min: -0.5, max: 39.5 });
+    expect(whole.x).toEqual({ min: -0.5, max: 39.5 });
+    chart.setViewport({ min: 10, max: 20 });
+    flush();
+    expect(c.getView()!.x).toEqual({ min: 10, max: 20 });
+    expect(c.getView()!.y).toHaveLength(1);
+    chart.setViewport({ min: -0.5, max: 39.5 });
+    flush();
+    expect(c.getView()).toEqual(whole);
+    chart.clearViewport();
+    flush();
+    expect(chart.getViewport()).toMatchObject({ min: -0.5, max: 39.5 });
+  });
+
+  it("moves a bar chart and a line chart together in a group", async () => {
+    const t = await setup();
+    const bars = t.createChart(t.dom.container(), { series: many(), xAxis: { type: "value" }, group: "g" });
+    const line = t.createChart(t.dom.container(), { series: data(40), group: "g" });
+    t.flush();
+    t.viewportControl(bars).change({ min: 10, max: 20 }, "set", true);
+    t.flush();
+    expect(line.getViewport()).toMatchObject({ min: 10, max: 20 });
+    expect(bars.getViewport()).toMatchObject({ min: 10, max: 20 });
   });
 });
 
@@ -333,7 +368,7 @@ describe("a gesture's events and the view read-back", () => {
     expect(logs.map((l) => l.map((e) => e.final))).toEqual([[false], [false]]);
   });
 
-  it("reads the view of the last line build and nothing for a bar build", async () => {
+  it("reads the view of the last build, for lines and for bars", async () => {
     const { chart, flush, viewportControl } = await started();
     const c = viewportControl(chart);
     const view = c.getView();
@@ -347,7 +382,8 @@ describe("a gesture's events and the view read-back", () => {
     expect(c.getView()!.x).toEqual({ min: 20, max: 60 });
     chart.update({ series: [{ type: "bar", y: [1, 2] }], xAxis: { categories: ["a", "b"] } });
     flush();
-    expect(c.getView()).toBeNull();
+    expect(c.getView()!.x).toEqual({ min: -0.5, max: 1.5 }); // the request is limited to the bars
+    expect(c.getView()!.y).toHaveLength(1);
   });
 
   it("has no view before the first draw", async () => {
@@ -365,5 +401,33 @@ describe("a gesture's events and the view read-back", () => {
     flush();
     expect(log).toEqual([]);
     expect(c.getView()).toBeNull();
+  });
+});
+
+describe("the bar warning", () => {
+  const bars = (n: number): ChartOptions["series"] => [
+    { type: "bar", x: Array.from({ length: n }, (_, i) => i), y: Array.from({ length: n }, () => 1) },
+  ];
+  const warned = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter((c) => String(c[0]).includes("bars"));
+
+  it("is logged once above 10,000 bars, across redraws, data changes and a kind switch", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { chart, flush } = await started({ series: bars(10_001), xAxis: { type: "value" } });
+    expect(warned(spy)).toHaveLength(1);
+    chart.setViewport({ min: 10, max: 20 });
+    flush();
+    chart.update({ series: bars(10_002) });
+    flush();
+    chart.update({ series: data() });
+    flush();
+    chart.update({ series: bars(10_005) });
+    flush();
+    expect(warned(spy)).toHaveLength(1);
+  });
+
+  it("is not logged at 10,000 bars", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await started({ series: bars(10_000), xAxis: { type: "value" } });
+    expect(warned(spy)).toHaveLength(0);
   });
 });

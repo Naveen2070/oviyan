@@ -33,11 +33,25 @@ export function parseRequest(v: unknown, name = "viewport"): Request | string {
   return { min: Math.min(r.min, r.max), max: Math.max(r.min, r.max) };
 }
 
+/** The closest gap between neighbouring finite x: a bar's slot. 1 for a single x or no x. */
+function slotOf(x: ArrayLike<number> | undefined): number {
+  let gap = Infinity;
+  let prev = NaN;
+  for (let i = 0; x && i < x.length; i++) {
+    const v = x[i];
+    if (!Number.isFinite(v)) continue;
+    if (v > prev) gap = Math.min(gap, v - prev);
+    if (!(v <= prev)) prev = v; // also true while prev is NaN
+  }
+  return Number.isFinite(gap) ? gap : 1;
+}
+
 /**
  * The extent and point count of the data. An omitted x is 0 to n-1 and a non-finite x is skipped.
- * With `byIndex` (a category bar chart) the extent is the index range of the values.
+ * With `byIndex` (a category bar chart) the extent is the index range of the values. With `pad` (a
+ * bar chart) the extent reaches half a slot past the outer bars: what the engine draws at full view.
  */
-export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[], byIndex: boolean): Shape {
+export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[], byIndex: boolean, pad = false): Shape {
   let lo = Infinity;
   let hi = -Infinity;
   let maxN = 0;
@@ -57,7 +71,8 @@ export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[
       if (v > hi) hi = v;
     }
   }
-  return { extent: lo <= hi ? [lo, hi] : null, maxN };
+  const half = pad ? (byIndex ? 1 : slotOf(series[0]?.x)) / 2 : 0;
+  return { extent: lo <= hi ? [lo - half, hi + half] : null, maxN };
 }
 
 /** A window of width `w` around `centre`, moved (never shrunk) to lie inside [e0, e1]. */

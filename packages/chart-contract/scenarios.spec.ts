@@ -492,3 +492,55 @@ test("the slider strip appears with slider, and the keys move the window", async
   await page.keyboard.press("Home");
   await expect.poll(() => view(page)).toMatchObject({ min: 0, max: 99 });
 });
+
+/** Bars on a value axis, one per x of `ramp`: enough bars to zoom. */
+const barsOn = (extra: Partial<Props> = {}): Props => ({
+  series: [{ type: "bar", x: ramp, y: ramp.map((i) => (i * 7) % 13) }],
+  xAxis: { type: "value" },
+  ...extra,
+});
+
+test("a bar chart takes a window and reports it", async ({ page }) => {
+  await drawn(page, barsOn());
+  await expect.poll(() => view(page)).toMatchObject({ min: -0.5, max: 99.5 });
+  const id = await page.evaluate(() => window.contract.listen());
+  await setView(page, { min: 20, max: 40 });
+  await expect.poll(() => view(page)).toMatchObject({ min: 20, max: 40 });
+  await expect
+    .poll(() => page.evaluate(() => window.contract.events.at(-1)))
+    .toMatchObject({ id, min: 20, max: 40, final: true });
+  await page.evaluate(() => window.contract.clearViewport());
+  await expect.poll(() => view(page)).toMatchObject({ min: -0.5, max: 99.5 });
+  expect(await errors(page)).toEqual([]);
+});
+
+test("a bar chart and a line chart in one group end on the same window", async ({ page }) => {
+  await many(page, [grouped(), barsOn({ group: "g", width: 160, height: 90 })]);
+  await page.evaluate(() => window.contract.setViewportAt(1, { min: 20, max: 60 }));
+  await expect.poll(() => windows(page, 2)).toEqual(same(20, 60, 2));
+  expect(await errors(page)).toEqual([]);
+});
+
+test("a wheel turn zooms an interactive bar chart", async ({ page }) => {
+  await drawn(page, barsOn({ interactive: true }));
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => widthOf(page)).toBeLessThan(99);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("more than 10,000 bars log one warning, however often the chart redraws", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on("console", (m) => m.type() === "warning" && m.text().includes("bars") && warnings.push(m.text()));
+  const big = (n: number): Props => ({
+    series: [{ type: "bar", x: Array.from({ length: n }, (_, i) => i), y: Array.from({ length: n }, () => 1) }],
+    xAxis: { type: "value" },
+  });
+  await drawn(page, big(10_001));
+  await set(page, big(10_002));
+  await setView(page, { min: 100, max: 400 });
+  await expect.poll(async () => (await view(page)).min).toBe(100);
+  expect(warnings).toHaveLength(1);
+  expect(await errors(page)).toEqual([]);
+});

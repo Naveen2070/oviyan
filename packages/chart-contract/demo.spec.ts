@@ -33,7 +33,7 @@ test("the demo page draws its charts and follows new data", async ({ page }, inf
 
 test("the demo chart answers a wheel turn, with its reset button", async ({ page }, info) => {
   await page.goto(info.project.metadata.demo as string);
-  const canvas = page.locator("canvas[tabindex=\"0\"]");
+  const canvas = page.locator("canvas[tabindex=\"0\"]").first();
   await expect(canvas).toBeVisible();
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;

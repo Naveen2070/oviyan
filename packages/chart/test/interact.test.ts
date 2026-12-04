@@ -210,12 +210,13 @@ describe("attaching", () => {
     expect(log.at(-1)?.final).toBe(true);
   });
 
-  it("does nothing on a bar chart, and for a handle that is not a chart", async () => {
-    const { canvas, flush, at, chart } = await started({ series: [{ type: "bar", y: [1, 2, 3] }], xAxis: { categories: ["a", "b", "c"] } });
+  it("zooms a bar chart with the wheel, and does nothing for a handle that is not a chart", async () => {
+    const { canvas, flush, at, chart } = await started({ series: [{ type: "bar", x: Array.from({ length: 40 }, (_, i) => i), y: Array.from({ length: 40 }, (_, i) => i % 9) }], xAxis: { type: "value" } });
     const event = wheel(canvas, at(0.5), -300);
     flush();
-    expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(chart.getViewport()).toMatchObject({ min: 0, max: 2 });
+    expect(event.preventDefault).toHaveBeenCalled();
+    const { min, max } = chart.getViewport();
+    expect(max - min).toBeLessThan(40);
     const { attachInteraction } = await import("../src/interact/index.ts");
     expect(() => attachInteraction({} as never)()).not.toThrow();
   });

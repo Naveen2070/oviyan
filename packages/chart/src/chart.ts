@@ -67,6 +67,8 @@ function crash(error: unknown): void {
 
 /** True when the chart's x is the position of a value (a category bar chart), not data. */
 const indexed = (o: Partial<ChartOptions>) => o.series?.[0]?.type === "bar" && o.xAxis?.type !== "value";
+/** The bar count above which the chart logs one warning: drawing that many bars is not recommended. */
+const BAR_WARN = 10_000;
 
 /** The guarded time axis callbacks of a line chart's options, or undefined ones. */
 function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => void) {
@@ -170,6 +172,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   #defaultHeight: number | undefined;
   #warnedNoHeight = false;
   #warnedNarrow = false;
+  #warnedBars = false;
   /** Present while a legend is shown. */
   #legend: LegendView | undefined;
   #items: LegendItem[] = [];
@@ -299,7 +302,7 @@ class Chart implements ChartHandle, groups.GroupMember {
       home: (): Request => clamp(this.#default, "set", this.#limits(), this.#shape),
       extent: (): [number, number] | null => this.#shape.extent,
       change: (v: ViewportRange, op: "set" | "pan", final: boolean): void => {
-        if (this.#destroyed || this.#options?.series[0].type === "bar") return;
+        if (this.#destroyed) return;
         const request = this.#parse(v, "viewport");
         if (!request) return;
         // from the window drawn, so a pan keeps its width and a zoom in stays at the floor
@@ -433,7 +436,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   /** The first request and the reset target: `viewport` if valid, else `defaultViewport`, else none. */
   #startViewport(options: ChartOptions): void {
     const { series, viewport, defaultViewport } = options;
-    this.#shape = shapeOf(series, indexed(options));
+    this.#shape = shapeOf(series, indexed(options), series[0].type === "bar");
     const given = defaultViewport === undefined ? null : this.#parse(defaultViewport, "defaultViewport");
     this.#default = given;
     const first = viewport === undefined ? null : this.#parse(viewport, "viewport");
@@ -463,7 +466,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   #updateViewport(changes: Partial<ChartOptions>, before: ChartOptions["xAxis"], wasIndexed: boolean): void {
     const options = this.#options;
     if (!options) return;
-    if (changes.series !== undefined || indexed(options) !== wasIndexed) this.#shape = shapeOf(options.series, indexed(options));
+    if (changes.series !== undefined || indexed(options) !== wasIndexed) this.#shape = shapeOf(options.series, indexed(options), options.series[0].type === "bar");
     // the units changed: a window in one is meaningless in the other
     if (changes.xAxis !== undefined && (before?.type ?? "value") !== (options.xAxis?.type ?? "value")) {
       this.#leave(false);
@@ -480,12 +483,11 @@ class Chart implements ChartHandle, groups.GroupMember {
     return { minRange: xAxis?.minRange, maxRange: xAxis?.maxRange, time: this.isTime() };
   }
 
-  /** The window drawn: the request limited by the data, or the whole data. Bars always show all bars. */
+  /** The window drawn: the request limited by the data, or the whole data. */
   #used(): Request {
     const request = this.#req;
     if (!request && !this.#drawn) return { min: 0, max: 1 };
-    const bar = this.#options?.series[0].type === "bar";
-    return clamp(bar ? null : request, "set", this.#limits(), this.#shape);
+    return clamp(request, "set", this.#limits(), this.#shape);
   }
 
   /** After a draw: tells the host when the window changed since the last one told. */
@@ -574,13 +576,17 @@ class Chart implements ChartHandle, groups.GroupMember {
       if (this.#stale) {
         const refused = overBudget(options);
         if (refused) return this.report(refused);
+        const first = options.series[0];
+        if (!this.#warnedBars && first.type === "bar" && first.y.length > BAR_WARN) {
+          this.#warnedBars = true;
+          console.warn(`oviyan: ${first.y.length} bars is more than the ${BAR_WARN} that drawing and zooming are meant for`);
+        }
         const code = this.#bridge.setData(toData(options, (what) => this.#failed.add(what)));
         if (code) return this.report(code);
         this.#stale = false;
       }
-      // lines only: bars draw all their data until bar zoom
       this.#drawn = true;
-      const used = kind === 0 ? this.#sendWindow(this.#bridge) : undefined;
+      const used = this.#sendWindow(this.#bridge);
       const built = this.#bridge.build(cssWidth, cssHeight, dpr);
       this.#view = built.view;
       measureSince("oviyan:layout", start);
@@ -627,7 +633,7 @@ class Chart implements ChartHandle, groups.GroupMember {
       measureSince("oviyan:replay", replayStart);
       measureSince("oviyan:viewport", viewStart);
       this.#drawFailed = false;
-      if (used && !this.#destroyed) this.#announce(used);
+      if (!this.#destroyed) this.#announce(used);
     } catch (error) {
       if (error instanceof WebAssembly.RuntimeError) crash(error);
       else if (!this.#drawFailed) {

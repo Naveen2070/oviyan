@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+type Live = { getViewport(): { min: number; max: number }; setViewport(w: { min: number; max: number }): void };
+declare const window: Window & { __barZoom: Live };
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/e2e/chart.html");
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
@@ -43,4 +46,33 @@ test("category bars keep a gap to the plot edges", async ({ page }) => {
   const widths = runs.map((r) => r[1] - r[0]);
   const slot = runs[1][0] - runs[0][0];
   expect(Math.abs(widths[0] / slot - 0.8)).toBeLessThan(0.06); // padding is inside the slot
+});
+
+test("bar width stays constant in x units while zooming, and only the bars in the window are drawn", async ({ page }) => {
+  await page.locator("#bar-zoom").scrollIntoViewIfNeeded();
+  const whole = await bars(page, "bar-zoom");
+  expect(whole.runs).toHaveLength(60);
+  const width = (r: number[][]) => r[5][1] - r[5][0];
+  // the extent is 60 x units wide (59 bars and half a slot either side); 20 of them show: three times the width
+  await page.evaluate(() => window.__barZoom.setViewport({ min: 20, max: 40 }));
+  await expect.poll(async () => (await bars(page, "bar-zoom")).runs.length).toBeLessThan(30);
+  const zoomed = await bars(page, "bar-zoom");
+  expect(zoomed.runs.length).toBeGreaterThanOrEqual(20);
+  expect(zoomed.runs.length).toBeLessThanOrEqual(22);
+  expect(Math.abs(width(zoomed.runs) / width(whole.runs) - 3)).toBeLessThan(0.4);
+  expect(zoomed.runs[0][0]).toBeGreaterThanOrEqual(0);
+  expect(zoomed.runs[zoomed.runs.length - 1][1]).toBeLessThanOrEqual(zoomed.width);
+});
+
+test("a wheel zooms an interactive bar chart and a double click shows every bar again", async ({ page }) => {
+  const canvas = page.locator("#bar-zoom canvas");
+  await canvas.scrollIntoViewIfNeeded();
+  const b = (await canvas.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.wheel(0, -400);
+  const span = () => page.evaluate(() => window.__barZoom.getViewport()).then((v) => v.max - v.min);
+  await expect.poll(span).toBeLessThan(60);
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  await expect.poll(() => page.evaluate(() => window.__barZoom.getViewport())).toMatchObject({ min: -0.5, max: 59.5 });
+  await expect.poll(async () => (await bars(page, "bar-zoom")).runs.length).toBe(60);
 });

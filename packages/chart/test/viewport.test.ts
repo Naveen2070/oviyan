@@ -139,6 +139,17 @@ describe("shapeOf", () => {
   it("is the x extent for a bar chart on a value axis", () => {
     expect(shapeOf([{ x: [100, 200, 500], y: [1, 2, 3] }], false)).toEqual({ extent: [100, 500], maxN: 3 });
   });
+  it("pads a bar chart by half a slot: unit slots by index", () => {
+    expect(shapeOf([{ y: [1, 2, 3, 4] }], true, true)).toEqual({ extent: [-0.5, 3.5], maxN: 4 });
+  });
+  it("pads a value axis by half its closest gap", () => {
+    expect(shapeOf([{ x: [0, 1, 4, 5, 9], y: [1, 2, 3, 4, 5] }], false, true).extent).toEqual([-0.5, 9.5]);
+    expect(shapeOf([{ x: [10, 10.5, 12], y: [1, 2, 3] }], false, true).extent).toEqual([9.75, 12.25]);
+  });
+  it("gives one bar a slot of 1, and ignores repeated and non-finite x when finding the slot", () => {
+    expect(shapeOf([{ x: [3], y: [1] }], false, true).extent).toEqual([2.5, 3.5]);
+    expect(shapeOf([{ x: [0, 0, NaN, 2], y: [1, 2, 3, 4] }], false, true).extent).toEqual([-1, 3]);
+  });
   it("has no extent without points", () => {
     expect(shapeOf([], false)).toEqual({ extent: null, maxN: 0 });
     expect(shapeOf([{ y: [] }], false).extent).toBeNull();

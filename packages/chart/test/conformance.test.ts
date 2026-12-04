@@ -7,7 +7,7 @@ import { golden, goldenBytes } from "./goldens.ts";
 
 describe("display list conformance", () => {
   const names = [
-    "line_basic", "line_gap", "line_dpr2", "line_empty", "line_m4", "bar_basic", "bar_negative", "bar_numeric",
+    "line_basic", "line_gap", "line_dpr2", "line_empty", "line_m4", "bar_basic", "bar_negative", "bar_numeric", "bar_zoomed",
     "line_two_series", "line_two_series_gap", "line_zoomed",
     "line_axes_two", "line_axes_four", "line_axes_ends", "line_axes_units",
     "legend_grid", "legend_line", "legend_side", "legend_units",

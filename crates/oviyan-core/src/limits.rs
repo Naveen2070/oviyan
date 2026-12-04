@@ -17,6 +17,8 @@ pub const MAX_SECTION_LEN: usize = 1 << 22;
 pub const MAX_BARS: usize = MAX_SECTION_LEN / 8;
 /// Series in one chart.
 pub const MAX_SERIES: usize = 32;
+/// Hits in one hover query: at most one per series.
+pub const MAX_HITS: usize = MAX_SERIES;
 /// Y axes in one line chart.
 pub const MAX_Y_AXES: usize = 4;
 /// A y axis unit, in UTF-8 bytes.

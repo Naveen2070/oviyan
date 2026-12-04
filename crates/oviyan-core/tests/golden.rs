@@ -5,6 +5,7 @@ use oviyan_core::dl::ops::{HAlign, VAlign, FLAG_CLAMPED};
 use oviyan_core::dl::Builder;
 use oviyan_core::downsample::{LineMode, Pyramid};
 use oviyan_core::layout::bar::{build_bar, Bars};
+use oviyan_core::layout::hit::{hit_test, overlay, HitFrame, HitMode};
 use oviyan_core::layout::legend::build_chart;
 use oviyan_core::layout::line::{build_line, build_lines, LineScratch};
 use oviyan_core::layout::{
@@ -576,4 +577,141 @@ fn mixed_grouped() {
     let s = [part(SeriesKind::Bar, &x, &a), part(SeriesKind::Bar, &x, &b)];
     let q = ["Q1", "Q2", "Q3", "Q4"];
     assert_golden!("mixed_grouped", mixed_chart(&small(1.0), &s, &q));
+}
+
+// hover overlays: the list a pointer position draws over a chart
+
+fn hover(frame: &HitFrame, s: &[Series], at: (f32, f32), mode: HitMode) -> Vec<u8> {
+    let hits = hit_test(frame, s, at.0, at.1, mode);
+    let mut b = Builder::new();
+    b.reset(320.0, 180.0, 1.0);
+    overlay(frame, &hits, mode, &mut b);
+    b.finish().to_owned()
+}
+
+fn lines_frame(l: &oviyan_core::layout::line::LineLayout) -> HitFrame {
+    HitFrame {
+        plot: l.plot,
+        x: (l.x.d0, l.x.d1),
+        y: l.axes.iter().map(|a| (a.y.d0, a.y.d1)).collect(),
+        slot: 0.0,
+        categories: false,
+    }
+}
+
+fn laid_lines(cfg: &ChartConfig, s: &[Series]) -> HitFrame {
+    let mut b = Builder::new();
+    let mut scratch = LineScratch::default();
+    let l = build_lines(cfg, s, &FixedWidth::default(), &mut scratch, &mut b).unwrap();
+    lines_frame(&l)
+}
+
+/// Grouped on two lines of different shape: a crosshair, two dots, the nearer one larger.
+#[test]
+fn hover_line() {
+    let (ax, ay) = (vec![0.0, 1.0, 2.0, 3.0], vec![10.0, 40.0, 20.0, 30.0]);
+    let by = vec![50.0, 10.0, 60.0, 20.0];
+    let s = [plain(&ax, &ay), plain(&ax, &by)];
+    let f = laid_lines(&small(1.0), &s);
+    let x = f.plot.x + f.plot.w / 3.0; // on x = 1
+    assert_golden!(
+        "hover_line",
+        hover(&f, &s, (x, f.plot.y + f.plot.h / 2.0), HitMode::Grouped)
+    );
+}
+
+/// Solo on the second of two bar series: one highlighted bar and one dot, no crosshair.
+#[test]
+fn hover_bar() {
+    let other = [20.0f32, 40.0, 30.0, 60.0, 5.0];
+    let s = [
+        part(SeriesKind::Bar, &INDEX, &REVENUE),
+        part(SeriesKind::Bar, &INDEX, &other),
+    ];
+    let (mut b, mut l) = (Builder::new(), Builder::new());
+    let laid = oviyan_core::layout::chart::build(
+        &small(1.0),
+        &s,
+        &MONTHS,
+        false,
+        &FixedWidth::default(),
+        &mut LineScratch::default(),
+        &mut b,
+        &mut l,
+    )
+    .unwrap();
+    let f = mixed_frame(&laid);
+    // bar 3 (Apr), right half of its slot, which is bar series 1
+    let x = f.plot.x + f.plot.w * (3.5 / 5.0) + f.plot.w / 5.0 * 0.15;
+    let y = f.plot.y + f.plot.h / 3.0;
+    assert_golden!("hover_bar", hover(&f, &s, (x, y), HitMode::Solo));
+}
+
+fn mixed_frame(laid: &oviyan_core::layout::chart::Laid) -> HitFrame {
+    let oviyan_core::layout::chart::Laid::Mixed(m) = laid else {
+        panic!("not mixed")
+    };
+    HitFrame {
+        plot: m.plot,
+        x: (m.x.d0, m.x.d1),
+        y: m.axes.iter().map(|a| (a.y.d0, a.y.d1)).collect(),
+        slot: m.slot,
+        categories: true,
+    }
+}
+
+fn mixed_laid(cfg: &ChartConfig, s: &[Series]) -> HitFrame {
+    let (mut b, mut l) = (Builder::new(), Builder::new());
+    let laid = oviyan_core::layout::chart::build(
+        cfg,
+        s,
+        &MONTHS,
+        false,
+        &FixedWidth::default(),
+        &mut LineScratch::default(),
+        &mut b,
+        &mut l,
+    )
+    .unwrap();
+    mixed_frame(&laid)
+}
+
+/// Grouped over a bar and a line: the bar fill, the crosshair on the bar, two dots.
+#[test]
+fn hover_mixed() {
+    let s = [
+        part(SeriesKind::Bar, &INDEX, &REVENUE),
+        part(SeriesKind::Line, &INDEX, &TREND),
+    ];
+    let f = mixed_laid(&small(1.0), &s);
+    let x = f.plot.x + f.plot.w * 0.5; // bar 2 (Mar)
+    assert_golden!(
+        "hover_mixed",
+        hover(&f, &s, (x, f.plot.y + f.plot.h / 2.0), HitMode::Grouped)
+    );
+}
+
+/// Two lines on their own axes: each dot is placed on its own y scale.
+#[test]
+fn hover_two_axes() {
+    let cfg = ChartConfig {
+        y_axes: vec![axis(Side::Left, "V"), axis(Side::Right, "A")],
+        ..small(1.0)
+    };
+    let data = axis_data();
+    let s: Vec<Series> = data
+        .iter()
+        .take(2)
+        .zip(0u8..)
+        .map(|((x, y), axis)| Series {
+            axis,
+            ..plain(x, y)
+        })
+        .collect();
+    let f = laid_lines(&cfg, &s);
+    let x = f.plot.x + f.plot.w * 0.5;
+    assert_golden!(
+        "hover_two_axes",
+        hover(&f, &s, (x, f.plot.y + f.plot.h / 2.0), HitMode::Grouped)
+    );
 }

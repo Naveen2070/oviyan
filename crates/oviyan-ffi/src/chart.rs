@@ -42,14 +42,17 @@ impl WasmChart {
     /// finite, ordered values; anything else makes `build` fail with `InvalidDomain`. The series
     /// data and their pyramids are not touched.
     pub fn set_viewport(&mut self, min: f64, max: f64) {
+        self.engine.invalidate();
         self.engine.view = Some((min, max));
     }
 
     pub fn clear_viewport(&mut self) {
+        self.engine.invalidate();
         self.engine.view = None;
     }
 
     pub fn clear_series(&mut self) {
+        self.engine.invalidate();
         self.engine.series.clear();
     }
 
@@ -230,6 +233,33 @@ impl WasmChart {
     /// 1 bar).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.engine.legend_meta()
+    }
+
+    /// Runs a hover query at `(px, py)` (CSS px in the chart canvas; `mode` 0 grouped, 1 solo) and
+    /// builds the overlay list; read it with `hover_ptr` and `hover_len`, the hits with `hits` and
+    /// `nearest`. They stay valid until the next `hit_test`, `build` or `set_*` call.
+    pub fn hit_test(&mut self, px: f32, py: f32, mode: u8) {
+        self.engine.hit_test(px, py, mode);
+    }
+
+    /// Start of the overlay list of the last `hit_test`, under the rules of `dl_ptr`; the length
+    /// is 0 when there are no hits.
+    pub fn hover_ptr(&self) -> *const u8 {
+        self.engine.overlay_list.0 as *const u8
+    }
+
+    pub fn hover_len(&self) -> u32 {
+        self.engine.overlay_list.1 as u32
+    }
+
+    /// Six values per hit: series, index, x, y, px, py.
+    pub fn hits(&self) -> Vec<f64> {
+        self.engine.hits_flat()
+    }
+
+    /// Position in `hits` of the nearest hit; -1 for none.
+    pub fn nearest(&self) -> i32 {
+        self.engine.nearest()
     }
 
     /// Start of the display list; valid only until the next call on any chart.

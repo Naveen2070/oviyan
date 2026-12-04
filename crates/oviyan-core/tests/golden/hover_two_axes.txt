@@ -1,0 +1,9 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=5 floats=19 ints=10 text=0
+ClipRect x=33.60 y=32.40 w=245.00 h=121.20
+Line x0=162.55 y0=32.40 x1=162.55 y1=153.60 w=1.00 rgba=#6B7280A0 dash=0
+Polyline w=7.00 rgba=#111827FF dash=0 caps=round n=2 pts=(162.55,109.97) (162.55,109.97)
+Polyline w=10.00 rgba=#111827FF dash=0 caps=round n=2 pts=(162.55,105.12) (162.55,105.12)
+Restore

@@ -1,0 +1,865 @@
+//! Hover hit-testing: which samples sit under a pointer, for lines, bars and mixed charts.
+
+use super::bar::group_rect;
+use super::{Rect, Series, SeriesKind};
+use crate::dl::Builder;
+use crate::limits::MAX_HITS;
+use crate::scale::Linear;
+
+/// Reach of a grouped query around the anchor column, in CSS px.
+pub const GROUP_REACH_PX: f32 = 24.0;
+/// Reach of a solo query around the pointer, in CSS px.
+pub const SOLO_REACH_PX: f32 = 40.0;
+
+/// Colour of the vertical crosshair (grouped mode).
+pub const CROSSHAIR_RGBA: u32 = 0x6B7280A0;
+/// Crosshair stroke width in CSS px.
+pub const CROSSHAIR_WIDTH_PX: f32 = 1.0;
+/// Colour of every hit dot.
+pub const DOT_RGBA: u32 = 0x111827FF;
+/// Radius of a hit dot, in CSS px.
+pub const DOT_RADIUS_PX: f32 = 3.5;
+/// Radius of the nearest hit's dot, in CSS px.
+pub const NEAREST_DOT_RADIUS_PX: f32 = 5.0;
+/// Translucent fill over a hit bar.
+pub const BAR_HIGHLIGHT_RGBA: u32 = 0x1118272E;
+
+/// What the last build laid out, as far as hit-testing needs it.
+#[derive(Clone, Debug)]
+pub struct HitFrame {
+    pub plot: Rect,
+    /// The x window the plot shows.
+    pub x: (f64, f64),
+    /// One y domain per axis.
+    pub y: Vec<(f64, f64)>,
+    /// The bar slot in data x; 0 with no bars.
+    pub slot: f64,
+    /// Category axis: bar i sits at x = i.
+    pub categories: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HitMode {
+    Grouped,
+    Solo,
+}
+
+impl HitMode {
+    /// 1 is solo, anything else grouped.
+    pub fn from_u8(v: u8) -> HitMode {
+        if v == 1 {
+            HitMode::Solo
+        } else {
+            HitMode::Grouped
+        }
+    }
+}
+
+/// A sample under the pointer; `px, py` are canvas CSS pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub series: u32,
+    pub index: u32,
+    pub x: f64,
+    pub y: f64,
+    pub px: f32,
+    pub py: f32,
+    /// A bar's column as plot-clamped `(left, right, baseline)` canvas CSS px; `None` for a line.
+    pub bar: Option<(f32, f32, f32)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hits {
+    pub hits: Vec<Hit>,
+    /// Index into `hits` of the hit nearest the pointer (within the solo reach), or -1.
+    pub nearest: i32,
+    /// The anchor column in canvas CSS pixels; `None` with no hits.
+    pub anchor_px: Option<f32>,
+}
+
+impl Default for Hits {
+    fn default() -> Hits {
+        Hits::none()
+    }
+}
+
+impl Hits {
+    pub fn none() -> Hits {
+        Hits {
+            hits: Vec::new(),
+            nearest: -1,
+            anchor_px: None,
+        }
+    }
+}
+
+struct Cand {
+    hit: Hit,
+    /// Distance to the pointer in px (horizontal only for a bar column).
+    dist: f64,
+}
+
+struct Ctx<'a> {
+    frame: &'a HitFrame,
+    series: &'a [Series<'a>],
+    xs: Linear,
+    px: f64,
+    py: f64,
+    /// The pointer in data x.
+    pd: f64,
+}
+
+/// Index of the sample nearest `t` in sorted `x`; ties and duplicate x take the lower index.
+fn nearest_index(x: &[f64], t: f64) -> Option<usize> {
+    let hi = x.partition_point(|&v| v < t);
+    let dist = |i: usize| x.get(i).map(|&v| (i, (v - t).abs()));
+    let j = match (hi.checked_sub(1).and_then(dist), dist(hi)) {
+        (Some(l), Some(r)) => {
+            if l.1 <= r.1 {
+                l.0
+            } else {
+                r.0
+            }
+        }
+        (Some(e), None) | (None, Some(e)) => e.0,
+        (None, None) => return None,
+    };
+    let xj = *x.get(j)?;
+    Some(x.partition_point(|&v| v < xj))
+}
+
+impl Ctx<'_> {
+    fn ymap(&self, axis: u8) -> Option<Linear> {
+        let &(d0, d1) = self.frame.y.get(usize::from(axis))?;
+        let p = self.frame.plot;
+        Some(Linear {
+            d0,
+            d1,
+            r0: f64::from(p.y) + f64::from(p.h),
+            r1: f64::from(p.y),
+        })
+    }
+
+    /// The bar position nearest the pointer: its x and the index of its first source value.
+    fn bar_place(&self) -> Option<(f64, usize)> {
+        let first = self
+            .series
+            .iter()
+            .find(|s| s.kind == SeriesKind::Bar && s.visible)?;
+        if self.frame.categories {
+            let last = first.y.len().checked_sub(1)?;
+            let i = (self.pd.round() as usize).min(last); // `as` saturates, NaN is 0
+            Some((i as f64, i))
+        } else {
+            let i = nearest_index(first.x, self.pd)?;
+            Some((*first.x.get(i)?, i))
+        }
+    }
+
+    /// The x of the line point nearest the pointer over the visible lines; on a category axis the
+    /// nearest index.
+    fn line_anchor(&self) -> Option<f64> {
+        let lines = || {
+            self.series
+                .iter()
+                .filter(|s| s.kind == SeriesKind::Line && s.visible)
+        };
+        if self.frame.categories {
+            let last = lines().map(|s| s.y.len()).max()?.checked_sub(1)?;
+            return Some((self.pd.round() as usize).min(last) as f64);
+        }
+        let mut best: Option<(f64, f64)> = None;
+        for s in lines() {
+            let Some(&x) = nearest_index(s.x, self.pd).and_then(|i| s.x.get(i)) else {
+                continue;
+            };
+            let d = (x - self.pd).abs();
+            if best.is_none_or(|b| d < b.1) {
+                best = Some((x, d));
+            }
+        }
+        best.map(|b| b.0)
+    }
+
+    /// A line's sample nearest data x `t`; a non-finite sample is a gap.
+    fn line_cand(&self, si: usize, s: &Series, t: f64) -> Option<Cand> {
+        let i = nearest_index(s.x, t)?;
+        let (x, y) = (*s.x.get(i)?, *s.y.get(i)?);
+        if !y.is_finite() {
+            return None;
+        }
+        let (px, py) = (self.xs.map(x), self.ymap(s.axis)?.map(f64::from(y)));
+        Some(Cand {
+            hit: Hit {
+                series: si as u32,
+                index: i as u32,
+                x,
+                y: f64::from(y),
+                px: px as f32,
+                py: py as f32,
+                bar: None,
+            },
+            // not `hypot`: it pulls in a software `fma` that costs over a kilobyte of wasm
+            dist: ((px - self.px).powi(2) + (py - self.py).powi(2)).sqrt(),
+        })
+    }
+
+    /// The bar of series `si` (place `k` of `n`) at the position `(bx, i)`.
+    fn bar_cand(
+        &self,
+        si: usize,
+        s: &Series,
+        (k, n): (usize, usize),
+        (bx, i): (f64, usize),
+    ) -> Option<Cand> {
+        let y = *s.y.get(i)?;
+        if !y.is_finite() {
+            return None;
+        }
+        let (from, to) = group_rect(bx, self.frame.slot, k, n);
+        let p = self.frame.plot;
+        let (pl, pr) = (f64::from(p.x), f64::from(p.x) + f64::from(p.w));
+        let (l, r) = (
+            self.xs.map(from).clamp(pl, pr),
+            self.xs.map(to).clamp(pl, pr),
+        );
+        // a column wholly outside the plot is not drawn, so it is not hit
+        if r <= l {
+            return None;
+        }
+        let (top, bottom) = (f64::from(p.y), f64::from(p.y) + f64::from(p.h));
+        let ym = self.ymap(s.axis)?;
+        let py = ym.map(f64::from(y)).clamp(top, bottom);
+        let zero = ym.map(0.0).clamp(top, bottom);
+        Some(Cand {
+            hit: Hit {
+                series: si as u32,
+                index: i as u32,
+                x: bx,
+                y: f64::from(y),
+                px: ((l + r) / 2.0) as f32,
+                py: py as f32,
+                bar: Some((l as f32, r as f32, zero as f32)),
+            },
+            dist: (l - self.px).max(self.px - r).max(0.0),
+        })
+    }
+}
+
+/// The hits under the pointer `(px, py)` (canvas CSS px). Outside the plot, with no data or with a
+/// zero-size plot there are none. Grouped lists one hit per visible series near the anchor column;
+/// solo lists only the hit nearest the pointer.
+pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: HitMode) -> Hits {
+    let p = frame.plot;
+    let (px, py) = (f64::from(px), f64::from(py));
+    let (l, t) = (f64::from(p.x), f64::from(p.y));
+    let (r, b) = (l + f64::from(p.w), t + f64::from(p.h));
+    // strict: a pointer exactly on the plot edge is outside
+    if !(px > l && px < r && py > t && py < b) {
+        return Hits::none();
+    }
+    let xs = Linear {
+        d0: frame.x.0,
+        d1: frame.x.1,
+        r0: l,
+        r1: r,
+    };
+    let cx = Ctx {
+        frame,
+        series,
+        xs,
+        px,
+        py,
+        pd: xs.invert(px),
+    };
+
+    let place = cx.bar_place();
+    let in_slot = place.filter(|&(bx, _)| (cx.pd - bx).abs() <= frame.slot / 2.0);
+    let (bars_at, line_at, anchor_px) = match mode {
+        HitMode::Grouped => {
+            let anchor = in_slot.map(|b| b.0).or_else(|| cx.line_anchor());
+            (in_slot, anchor, anchor.map(|a| xs.map(a)))
+        }
+        HitMode::Solo => (place, Some(cx.pd), None),
+    };
+    let n_bars = series.iter().filter(|s| s.kind == SeriesKind::Bar).count();
+    let mut k = 0;
+    let mut cands: Vec<Cand> = Vec::new();
+    for (si, s) in series.iter().enumerate() {
+        let cand = match s.kind {
+            SeriesKind::Bar => {
+                k += 1;
+                if !s.visible {
+                    continue;
+                }
+                bars_at
+                    .and_then(|at| cx.bar_cand(si, s, (k - 1, n_bars), at))
+                    // solo: a bar counts only when the pointer is in its column
+                    .filter(|c| mode == HitMode::Grouped || c.dist <= 0.0)
+            }
+            SeriesKind::Line if s.visible => line_at.and_then(|t| cx.line_cand(si, s, t)),
+            SeriesKind::Line => None,
+        };
+        // grouped lines must lie within reach of the anchor column
+        let near_anchor = |c: &Cand| match (mode, anchor_px) {
+            (HitMode::Grouped, Some(a)) if s.kind == SeriesKind::Line => {
+                (f64::from(c.hit.px) - a).abs() <= f64::from(GROUP_REACH_PX)
+            }
+            _ => true,
+        };
+        cands.extend(cand.filter(near_anchor));
+        if cands.len() >= MAX_HITS {
+            break;
+        }
+    }
+    // the first of equal distances wins; a NaN distance never does
+    let mut best: Option<usize> = None;
+    for (i, c) in cands.iter().enumerate() {
+        if c.dist <= f64::from(SOLO_REACH_PX) && best.is_none_or(|j| c.dist < cands[j].dist) {
+            best = Some(i);
+        }
+    }
+    match (mode, best) {
+        (HitMode::Solo, None) => Hits::none(),
+        (HitMode::Solo, Some(i)) => {
+            let hit = cands[i].hit;
+            Hits {
+                hits: vec![hit],
+                nearest: 0,
+                anchor_px: Some(hit.px),
+            }
+        }
+        (HitMode::Grouped, _) if cands.is_empty() => Hits::none(),
+        (HitMode::Grouped, _) => Hits {
+            hits: cands.iter().map(|c| c.hit).collect(),
+            nearest: best.map_or(-1, |i| i as i32),
+            anchor_px: anchor_px.map(|a| a as f32),
+        },
+    }
+}
+
+/// Writes the hover overlay into `b` (the caller has reset it and calls `finish`): clip to the
+/// plot, a crosshair at the anchor (grouped only), a fill over each hit bar, a round dot per hit
+/// (the nearest larger), restore. No hits writes nothing. At most 3 + 2 x hits ops.
+pub fn overlay(frame: &HitFrame, hits: &Hits, mode: HitMode, b: &mut Builder) {
+    if hits.hits.is_empty() {
+        return;
+    }
+    let p = frame.plot;
+    b.clip_rect(p.x, p.y, p.w, p.h);
+    if let (HitMode::Grouped, Some(a)) = (mode, hits.anchor_px) {
+        b.line(a, p.y, a, p.y + p.h, CROSSHAIR_WIDTH_PX, CROSSHAIR_RGBA, 0);
+    }
+    for h in hits.hits.iter().take(MAX_HITS) {
+        if let Some((l, r, zero)) = h.bar {
+            let (top, height) = (h.py.min(zero), (h.py - zero).abs());
+            b.fill_rect(l, top, r - l, height, 0.0, BAR_HIGHLIGHT_RGBA);
+        }
+    }
+    for (i, h) in hits.hits.iter().take(MAX_HITS).enumerate() {
+        let r = if i32::try_from(i) == Ok(hits.nearest) {
+            NEAREST_DOT_RADIUS_PX
+        } else {
+            DOT_RADIUS_PX
+        };
+        b.polyline_runs(&[h.px, h.py], &[], r * 2.0, DOT_RGBA, 0);
+    }
+    b.restore();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn ser<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+        Series {
+            x,
+            y,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind,
+            axis: 0,
+        }
+    }
+    fn line<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+        ser(SeriesKind::Line, x, y)
+    }
+    fn bar<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+        ser(SeriesKind::Bar, x, y)
+    }
+
+    /// Plot 200 x 100 at (40, 10); x 0..2 is 100 px per unit; y 0..10 is 10 px per unit.
+    fn frame() -> HitFrame {
+        HitFrame {
+            plot: Rect {
+                x: 40.0,
+                y: 10.0,
+                w: 200.0,
+                h: 100.0,
+            },
+            x: (0.0, 2.0),
+            y: vec![(0.0, 10.0)],
+            slot: 0.0,
+            categories: false,
+        }
+    }
+    /// Plot 300 wide at x -0.5..2.5: 100 px per unit, x = 0, 1, 2 at px 90, 190, 290.
+    fn bar_frame() -> HitFrame {
+        let mut f = frame();
+        f.plot.w = 300.0;
+        f.x = (-0.5, 2.5);
+        f.slot = 1.0;
+        f
+    }
+    fn at(f: &HitFrame, s: &[Series], px: f32, py: f32, m: HitMode) -> Hits {
+        hit_test(f, s, px, py, m)
+    }
+    fn idx(h: &Hits) -> Vec<(u32, u32)> {
+        h.hits.iter().map(|h| (h.series, h.index)).collect()
+    }
+
+    const X3: [f64; 3] = [0.0, 1.0, 2.0];
+    const Y3: [f32; 3] = [1.0, 2.0, 3.0];
+
+    #[test]
+    fn outside_the_plot_has_no_hits() {
+        let s = [line(&X3, &Y3)];
+        for (px, py) in [
+            (39.0, 50.0),
+            (20.0, 50.0),
+            (40.0, 50.0),
+            (240.0, 50.0),
+            (140.0, 10.0),
+            (140.0, 110.0),
+            (140.0, 130.0),
+        ] {
+            let h = at(&frame(), &s, px, py, HitMode::Grouped);
+            assert!(h.hits.is_empty(), "{px},{py}");
+            assert_eq!((h.nearest, h.anchor_px), (-1, None));
+        }
+        assert!(!at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)
+            .hits
+            .is_empty());
+        assert!(at(&frame(), &s, f32::NAN, 50.0, HitMode::Grouped)
+            .hits
+            .is_empty());
+    }
+
+    #[test]
+    fn grouped_lists_each_series_within_reach() {
+        let far_x = [100.0];
+        let far_y = [1.0];
+        let s = [line(&X3, &Y3), line(&X3, &Y3), line(&far_x, &far_y)];
+        let h = at(&frame(), &s, 140.0, 50.0, HitMode::Grouped);
+        assert_eq!(idx(&h), [(0, 1), (1, 1)]);
+        assert_eq!(h.anchor_px, Some(140.0));
+        assert_eq!((h.hits[0].x, h.hits[0].y), (1.0, 2.0));
+        assert_eq!((h.hits[0].px, h.hits[0].py), (140.0, 90.0));
+    }
+
+    #[test]
+    fn series_with_different_x_arrays_follow_the_reach() {
+        let sy = [1.0, 1.0];
+        let near = [0.77, 2.0]; // 23 px left of the anchor
+        let far = [0.75, 2.0]; // 25 px
+        let s = [line(&X3, &Y3), line(&near, &sy)];
+        assert_eq!(
+            idx(&at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)),
+            [(0, 1), (1, 0)]
+        );
+        let s = [line(&X3, &Y3), line(&far, &sy)];
+        assert_eq!(
+            idx(&at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)),
+            [(0, 1)]
+        );
+    }
+
+    #[test]
+    fn solo_returns_only_the_nearest_within_40_px() {
+        let hi = [5.0f32; 3];
+        let s = [line(&X3, &Y3), line(&X3, &hi)];
+        // line 0 is at py 90, line 1 at py 60
+        let h = at(&frame(), &s, 140.0, 85.0, HitMode::Solo);
+        assert_eq!(idx(&h), [(0, 1)]);
+        assert_eq!(h.nearest, 0);
+        let top = [10.0f32; 3]; // py 10
+        let s = [line(&X3, &top)];
+        assert_eq!(idx(&at(&frame(), &s, 140.0, 50.0, HitMode::Solo)), [(0, 1)]);
+    }
+
+    #[test]
+    fn solo_far_pointer_has_no_hit() {
+        let top = [10.0f32; 3];
+        let s = [line(&X3, &top)];
+        let h = at(&frame(), &s, 140.0, 51.0, HitMode::Solo);
+        assert!(h.hits.is_empty());
+        assert_eq!((h.nearest, h.anchor_px), (-1, None));
+    }
+
+    #[test]
+    fn nearest_is_set_in_grouped_mode() {
+        let hi = [5.0f32; 3];
+        let s = [line(&X3, &Y3), line(&X3, &hi)];
+        let h = at(&frame(), &s, 140.0, 70.0, HitMode::Grouped);
+        assert_eq!(h.hits.len(), 2);
+        assert_eq!(h.nearest, 1);
+        // out of the solo reach: still listed, nothing nearest
+        let low = [0.0f32; 2];
+        let lx = [1.0, 2.0];
+        let s = [line(&lx, &low)];
+        let h = at(&frame(), &s, 140.0, 12.0, HitMode::Grouped);
+        assert_eq!((h.hits.len(), h.nearest), (1, -1));
+    }
+
+    #[test]
+    fn nan_at_the_nearest_sample_is_a_gap() {
+        let y = [1.0, f32::NAN, 3.0];
+        let ok = [1.0f32; 3];
+        let s = [line(&X3, &y), line(&X3, &ok)];
+        for px in [140.0, 150.0, 120.0] {
+            assert_eq!(
+                idx(&at(&frame(), &s, px, 50.0, HitMode::Grouped)),
+                [(1, 1)],
+                "{px}"
+            );
+        }
+        assert!(at(&frame(), &s[..1], 140.0, 50.0, HitMode::Solo)
+            .hits
+            .is_empty());
+    }
+
+    #[test]
+    fn all_nan_series_adds_nothing() {
+        let nan = [f32::NAN; 3];
+        let s = [line(&X3, &nan), line(&X3, &Y3)];
+        assert_eq!(
+            idx(&at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)),
+            [(1, 1)]
+        );
+        assert!(at(&frame(), &s[..1], 140.0, 50.0, HitMode::Grouped)
+            .hits
+            .is_empty());
+    }
+
+    #[test]
+    fn duplicate_x_resolve_to_the_lower_index() {
+        let x = [0.0, 1.0, 1.0, 1.0, 2.0];
+        let y = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let s = [line(&x, &y)];
+        for px in [140.0, 120.0, 160.0] {
+            assert_eq!(
+                idx(&at(&frame(), &s, px, 50.0, HitMode::Grouped)),
+                [(0, 1)],
+                "{px}"
+            );
+        }
+    }
+
+    #[test]
+    fn bar_slot_anchor_in_a_mixed_chart() {
+        let by = [4.0f32, 5.0, 6.0];
+        let ly = [1.0f32; 3];
+        let l12 = [0.0, 1.2, 2.0]; // 20 px right of the slot centre
+        let l13 = [0.0, 1.3, 2.0]; // 30 px
+        let s = [
+            bar(&X3, &by),
+            bar(&X3, &by),
+            line(&X3, &ly),
+            line(&l12, &ly),
+            line(&l13, &ly),
+        ];
+        let h = at(&bar_frame(), &s, 200.0, 50.0, HitMode::Grouped);
+        assert_eq!(idx(&h), [(0, 1), (1, 1), (2, 1), (3, 1)]);
+        assert_eq!(h.anchor_px, Some(190.0));
+        // two bars side by side in the slot: centres at x 0.8 and 1.2
+        assert_eq!((h.hits[0].px, h.hits[1].px), (170.0, 210.0));
+        assert_eq!((h.hits[0].x, h.hits[0].y), (1.0, 5.0));
+        // a hidden bar still takes its place
+        let mut hidden = s;
+        hidden[0].visible = false;
+        let h = at(&bar_frame(), &hidden, 200.0, 50.0, HitMode::Grouped);
+        assert_eq!((h.hits[0].series, h.hits[0].px), (1, 210.0));
+    }
+
+    #[test]
+    fn pointer_above_a_bar_still_hits_its_column() {
+        let by = [5.0f32; 3]; // top at py 60
+        let s = [bar(&X3, &by)];
+        let h = at(&bar_frame(), &s, 190.0, 20.0, HitMode::Solo);
+        assert_eq!(idx(&h), [(0, 1)]);
+        assert_eq!(h.hits[0].py, 60.0);
+        assert_eq!(h.nearest, 0);
+    }
+
+    #[test]
+    fn solo_ignores_a_bar_beside_its_column() {
+        let by = [5.0f32; 3];
+        let s = [bar(&X3, &by)];
+        // x = 1.49: inside the slot of bar 1, in the padding beside its column
+        let beside = at(&bar_frame(), &s, 239.0, 20.0, HitMode::Solo);
+        assert!(beside.hits.is_empty() && beside.nearest == -1);
+        let grouped = at(&bar_frame(), &s, 239.0, 20.0, HitMode::Grouped);
+        assert_eq!(idx(&grouped), [(0, 1)]);
+    }
+
+    #[test]
+    fn category_axis_anchor_is_the_nearest_index() {
+        let mut f = bar_frame();
+        f.categories = true;
+        let s = [line(&X3, &Y3)];
+        let h = at(&f, &s, 230.0, 50.0, HitMode::Grouped); // x = 1.4
+        assert_eq!((idx(&h), h.anchor_px), (vec![(0, 1)], Some(190.0)));
+        let by = [1.0f32, 2.0, 3.0];
+        let s = [bar(&[], &by)];
+        let h = at(&f, &s, 230.0, 50.0, HitMode::Grouped);
+        assert_eq!((idx(&h), h.hits[0].x), (vec![(0, 1)], 1.0));
+    }
+
+    #[test]
+    fn each_hit_uses_its_own_y_axis() {
+        let mut f = frame();
+        f.y.push((0.0, 100.0));
+        let y = [5.0f32; 3];
+        let mut b = line(&X3, &y);
+        b.axis = 1;
+        let s = [line(&X3, &y), b];
+        let h = at(&f, &s, 140.0, 50.0, HitMode::Grouped);
+        assert_eq!((h.hits[0].py, h.hits[1].py), (60.0, 105.0));
+    }
+
+    #[test]
+    fn hits_never_exceed_max_hits() {
+        let all: Vec<Series> = (0..MAX_HITS + 8).map(|_| line(&X3, &Y3)).collect();
+        let h = at(&frame(), &all, 140.0, 50.0, HitMode::Grouped);
+        assert_eq!(h.hits.len(), MAX_HITS);
+    }
+
+    #[test]
+    fn empty_and_one_point_and_zero_plot_do_not_panic() {
+        for m in [HitMode::Grouped, HitMode::Solo] {
+            assert!(at(&frame(), &[], 140.0, 50.0, m).hits.is_empty());
+            let (x, y) = ([1.0], [2.0f32]);
+            let one = [line(&x, &y), bar(&x, &y)];
+            let _ = at(&frame(), &one, 140.0, 90.0, m);
+            let _ = at(&bar_frame(), &one, 140.0, 90.0, m);
+            let mut z = frame();
+            z.plot.w = 0.0;
+            assert!(at(&z, &one, 40.0, 50.0, m).hits.is_empty());
+            let mut z = frame();
+            z.plot.h = 0.0;
+            assert!(at(&z, &one, 140.0, 10.0, m).hits.is_empty());
+            let mut z = frame();
+            z.y.clear();
+            assert!(at(&z, &one[..1], 140.0, 50.0, m).hits.is_empty());
+        }
+    }
+
+    fn ops(h: &Hits, f: &HitFrame, m: HitMode) -> Vec<crate::dl::decode::Op> {
+        let mut b = Builder::new();
+        b.reset(300.0, 200.0, 1.0);
+        overlay(f, h, m, &mut b);
+        crate::dl::decode::decode(&b.finish().to_owned())
+            .unwrap()
+            .ops
+    }
+    fn dot_widths(o: &[crate::dl::decode::Op]) -> Vec<f32> {
+        use crate::dl::decode::Op;
+        o.iter()
+            .filter_map(|o| match o {
+                Op::Polyline { stroke_w, .. } => Some(*stroke_w),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn empty_hits_make_an_empty_list() {
+        let h = Hits::none();
+        assert!(ops(&h, &frame(), HitMode::Grouped).is_empty());
+    }
+
+    #[test]
+    fn grouped_draws_clip_crosshair_dots_restore() {
+        use crate::dl::decode::Op;
+        let s = [line(&X3, &Y3), line(&X3, &Y3)];
+        let f = frame();
+        let h = at(&f, &s, 140.0, 50.0, HitMode::Grouped);
+        let o = ops(&h, &f, HitMode::Grouped);
+        assert_eq!(o.len(), 3 + 2);
+        assert_eq!(
+            o[0],
+            Op::ClipRect {
+                x: 40.0,
+                y: 10.0,
+                w: 200.0,
+                h: 100.0
+            }
+        );
+        assert_eq!(
+            o[1],
+            Op::Line {
+                x0: 140.0,
+                y0: 10.0,
+                x1: 140.0,
+                y1: 110.0,
+                stroke_w: CROSSHAIR_WIDTH_PX,
+                rgba: CROSSHAIR_RGBA,
+                dash_id: 0
+            }
+        );
+        let Op::Polyline { points, flags, .. } = &o[2] else {
+            panic!("{:?}", o[2])
+        };
+        assert_eq!(points, &[140.0, 90.0, 140.0, 90.0]);
+        assert_eq!(*flags, crate::dl::ops::POLY_ROUND_CAPS);
+        assert_eq!(o[4], Op::Restore);
+    }
+
+    #[test]
+    fn solo_has_no_crosshair() {
+        use crate::dl::decode::Op;
+        let s = [line(&X3, &Y3)];
+        let f = frame();
+        let h = at(&f, &s, 140.0, 85.0, HitMode::Solo);
+        let o = ops(&h, &f, HitMode::Solo);
+        assert_eq!(o.len(), 3);
+        assert!(!o.iter().any(|o| matches!(o, Op::Line { .. })));
+    }
+
+    #[test]
+    fn nearest_dot_is_larger() {
+        let hi = [5.0f32; 3];
+        let s = [line(&X3, &Y3), line(&X3, &hi)];
+        let f = frame();
+        let h = at(&f, &s, 140.0, 70.0, HitMode::Grouped);
+        assert_eq!(h.nearest, 1);
+        assert_eq!(
+            dot_widths(&ops(&h, &f, HitMode::Grouped)),
+            [DOT_RADIUS_PX * 2.0, NEAREST_DOT_RADIUS_PX * 2.0]
+        );
+        let h = Hits { nearest: -1, ..h };
+        assert_eq!(
+            dot_widths(&ops(&h, &f, HitMode::Grouped)),
+            [DOT_RADIUS_PX * 2.0; 2]
+        );
+    }
+
+    #[test]
+    fn a_bar_hit_adds_a_translucent_fill_rect() {
+        use crate::dl::decode::Op;
+        let v = [4.0f32, 8.0, 2.0];
+        let f = bar_frame();
+        let h = at(&f, &[bar(&X3, &v)], 190.0, 50.0, HitMode::Grouped);
+        let o = ops(&h, &f, HitMode::Grouped);
+        // clip, crosshair, fill, dot, restore
+        assert_eq!(o.len(), 5);
+        // value 8 is py 30, the baseline 0 is py 110
+        let Op::FillRect {
+            y, h: fh, rgba, w, ..
+        } = o[2]
+        else {
+            panic!("{:?}", o[2])
+        };
+        assert_eq!((y, fh, rgba), (30.0, 80.0, BAR_HIGHLIGHT_RGBA));
+        assert!(w > 0.0 && w < 100.0);
+    }
+
+    #[test]
+    fn a_negative_bar_hangs_from_the_baseline() {
+        use crate::dl::decode::Op;
+        let v = [4.0f32, -4.0, 2.0];
+        let mut f = bar_frame();
+        f.y = vec![(-5.0, 5.0)]; // baseline at py 60
+        let h = at(&f, &[bar(&X3, &v)], 190.0, 50.0, HitMode::Grouped);
+        let Op::FillRect { y, h: fh, .. } = ops(&h, &f, HitMode::Grouped)[2] else {
+            panic!()
+        };
+        assert_eq!((y, fh), (60.0, 40.0));
+    }
+
+    #[test]
+    fn a_bar_takes_its_baseline_from_its_own_axis() {
+        use crate::dl::decode::Op;
+        let v = [4.0f32; 3];
+        let mut f = bar_frame();
+        f.y = vec![(0.0, 10.0), (-5.0, 5.0)]; // axis 1: value 4 at py 20, baseline at py 60
+        let mut s = bar(&X3, &v);
+        s.axis = 1;
+        let h = at(&f, &[s], 190.0, 50.0, HitMode::Grouped);
+        let Op::FillRect { y, h: fh, .. } = ops(&h, &f, HitMode::Grouped)[2] else {
+            panic!()
+        };
+        assert_eq!((y, fh), (20.0, 40.0));
+    }
+
+    #[test]
+    fn a_bar_cut_by_the_plot_edge_stays_inside_the_plot() {
+        let v = [4.0f32; 3];
+        let mut f = bar_frame();
+        f.x = (1.0, 2.5); // bar 1's column starts left of the plot
+        let h = at(&f, &[bar(&X3, &v)], 50.0, 50.0, HitMode::Grouped);
+        let (l, r, _) = h.hits[0].bar.unwrap();
+        assert_eq!(l, 40.0);
+        assert!(r > l && r <= 340.0);
+        assert!(h.hits[0].px >= 40.0 && h.hits[0].px <= 340.0);
+    }
+
+    #[test]
+    fn a_bar_wholly_outside_the_plot_is_not_hit() {
+        let v = [4.0f32; 3];
+        let mut f = bar_frame();
+        f.x = (1.4, 2.5); // bar 1's column ends at about 1.35; the slot reaches 1.5
+        let h = at(&f, &[bar(&X3, &v)], 50.0, 50.0, HitMode::Grouped);
+        assert!(h.hits.is_empty());
+    }
+
+    #[test]
+    fn overlay_never_exceeds_the_op_bound() {
+        let x = [1.0];
+        let ys: Vec<[f32; 1]> = (0..40).map(|i| [i as f32 / 10.0]).collect();
+        let lines: Vec<Series> = ys.iter().map(|y| line(&x, y)).collect();
+        let bars: Vec<Series> = ys.iter().map(|y| bar(&x, y)).collect();
+        for (f, s) in [(frame(), &lines), (bar_frame(), &bars)] {
+            let h = at(&f, s, 140.0, 50.0, HitMode::Grouped);
+            assert_eq!(h.hits.len(), MAX_HITS);
+            let n = ops(&h, &f, HitMode::Grouped).len();
+            assert!(n <= 3 + 2 * MAX_HITS, "{n}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn grouped_anchor_equals_a_linear_scan(
+            mut x in prop::collection::vec(0u32..400, 1..40),
+            gaps in prop::collection::vec(any::<bool>(), 40),
+            ptr in 1u32..999,
+        ) {
+            x.sort_unstable();
+            let xs: Vec<f64> = x.iter().map(|&v| f64::from(v) / 4.0).collect();
+            let ys: Vec<f32> = (0..xs.len())
+                .map(|i| if gaps[i] { f32::NAN } else { i as f32 })
+                .collect();
+            let mut f = frame();
+            f.plot.w = 1000.0;
+            f.x = (0.0, 100.0);
+            f.y = vec![(0.0, 100.0)];
+            let px = 40.0 + ptr as f32;
+            let pd = Linear { d0: 0.0, d1: 100.0, r0: 40.0, r1: 1040.0 }.invert(f64::from(px));
+            let mut best = 0;
+            for i in 1..xs.len() {
+                if (xs[i] - pd).abs() < (xs[best] - pd).abs() {
+                    best = i;
+                }
+            }
+            let h = hit_test(&f, &[line(&xs, &ys)], px, 50.0, HitMode::Grouped);
+            if ys[best].is_finite() {
+                prop_assert_eq!(idx(&h), vec![(0, best as u32)]);
+            } else {
+                prop_assert!(h.hits.is_empty());
+            }
+        }
+    }
+}

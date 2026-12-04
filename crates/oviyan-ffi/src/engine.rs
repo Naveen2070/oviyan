@@ -7,9 +7,10 @@ use crate::series::{split_labels, Series};
 use crate::view::View;
 use oviyan_core::dl::Builder;
 use oviyan_core::layout::chart::{build, validate, Laid};
-use oviyan_core::layout::legend::{LegendBox, LegendItem};
+use oviyan_core::layout::hit::{hit_test, overlay, HitFrame, HitMode, Hits};
+use oviyan_core::layout::legend::{legend_items, LegendBox, LegendItem};
 use oviyan_core::layout::line::LineScratch;
-use oviyan_core::layout::{ChartConfig, Series as LineSeries, SeriesKind, TimeAxis};
+use oviyan_core::layout::{ChartConfig, Rect, Series as LineSeries, SeriesKind, TimeAxis};
 use oviyan_core::limits::MAX_LABELS;
 use oviyan_core::text::TextMeasurer;
 use oviyan_core::timefmt::{OffsetSource, TickFormatter, Utc};
@@ -17,7 +18,7 @@ use oviyan_core::ConfigError;
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 7;
+pub(crate) const WASM_API_VERSION: u32 = 8;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x.
@@ -56,12 +57,13 @@ fn line_series<'a>(
 pub(crate) struct Built {
     /// The plot and domains of the build.
     pub view: View,
-    /// The closest gap between bar x; 0 when the chart has no bars. Read by tests only.
-    #[allow(dead_code)]
+    /// The closest gap between bar x; 0 when the chart has no bars.
     pub slot: f64,
     pub legend: Option<LegendBox>,
     /// One per series, with or without a legend.
     pub items: Vec<LegendItem>,
+    /// What `hit_test` needs; `None` after a failed build.
+    pub frame: Option<HitFrame>,
 }
 
 #[derive(Default)]
@@ -86,10 +88,25 @@ pub(crate) struct Engine {
     pub legend_list: (usize, usize),
     /// Of the last build; everything in it is empty after a failure.
     pub built: Built,
+    /// The hover overlay list and the hits of the last `hit_test`.
+    pub overlay_builder: Builder,
+    pub overlay_list: (usize, usize),
+    pub hits: Hits,
+    /// Width, height and dpr of the last build, for the overlay's header.
+    size: (f32, f32, f32),
 }
 
 impl Engine {
+    /// A `set_*` call leaves the last build out of date: hover queries answer nothing until the
+    /// next `build`.
+    pub fn invalidate(&mut self) {
+        self.built.frame = None;
+        self.overlay_list = (0, 0);
+        self.hits = Hits::none();
+    }
+
     pub fn set_options(&mut self, blob: &[u8]) -> u32 {
+        self.invalidate();
         let mut options = Options::default();
         match options::decode(blob, &mut options) {
             Ok(()) => {
@@ -101,6 +118,7 @@ impl Engine {
     }
 
     pub fn add_series(&mut self, x: &[f64], y: &[f32]) {
+        self.invalidate();
         let mut series = Series::default();
         series.set_x(x);
         series.set_y(y);
@@ -108,6 +126,7 @@ impl Engine {
     }
 
     pub fn set_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
+        self.invalidate();
         match split_labels(joined, offsets) {
             Some(labels) => {
                 self.labels = labels.into_iter().map(str::to_owned).collect();
@@ -130,11 +149,63 @@ impl Engine {
             .collect()
     }
 
+    /// The hits under the pointer `(px, py)` (CSS px in the chart canvas) and the overlay list for
+    /// them; `mode` 0 is grouped, 1 solo. Returns the list's address and length, `(0, 0)` with no
+    /// hits or no successful build. Replaces the hits of the previous call; `hits_flat` and
+    /// `nearest` describe this query until the next `hit_test`, `build` or `set_*` call.
+    pub fn hit_test(&mut self, px: f32, py: f32, mode: u8) -> (usize, usize) {
+        self.overlay_list = (0, 0);
+        self.hits = Hits::none();
+        let Some(frame) = &self.built.frame else {
+            return (0, 0);
+        };
+        let categories = !self.labels.is_empty();
+        let meta = &self.options.series;
+        let lines = line_series(&self.series, meta, &self.index_x, categories);
+        let mode = HitMode::from_u8(mode);
+        self.hits = hit_test(frame, &lines, px, py, mode);
+        if self.hits.hits.is_empty() {
+            return (0, 0);
+        }
+        let (w, h, dpr) = self.size;
+        self.overlay_builder.reset(w, h, dpr);
+        overlay(frame, &self.hits, mode, &mut self.overlay_builder);
+        let bytes = self.overlay_builder.finish().bytes;
+        self.overlay_list = (bytes.as_ptr() as usize, bytes.len());
+        self.overlay_list
+    }
+
+    /// Six values per hit: series, index, x, y, px, py (px and py in CSS px of the chart canvas).
+    pub fn hits_flat(&self) -> Vec<f64> {
+        self.hits
+            .hits
+            .iter()
+            .flat_map(|h| {
+                [
+                    f64::from(h.series),
+                    f64::from(h.index),
+                    h.x,
+                    h.y,
+                    f64::from(h.px),
+                    f64::from(h.py),
+                ]
+            })
+            .collect()
+    }
+
+    /// Index into `hits_flat`'s hits of the nearest one, -1 for none.
+    pub fn nearest(&self) -> i32 {
+        self.hits.nearest
+    }
+
     /// Lays the chart out. 0, or a `ConfigError` code; never panics.
     pub fn build(&mut self, width: f32, height: f32, dpr: f32, measurer: &dyn TextMeasurer) -> u32 {
         self.list = (0, 0);
         self.legend_list = (0, 0);
         self.built = Built::default();
+        self.overlay_list = (0, 0);
+        self.hits = Hits::none();
+        self.size = (width, height, dpr);
         let cfg = ChartConfig {
             width,
             height,
@@ -148,7 +219,19 @@ impl Engine {
             ..self.options.cfg.clone()
         };
         match self.try_build(&cfg, measurer) {
-            Ok(built) => {
+            Ok(mut built) => {
+                built.frame = Some(HitFrame {
+                    plot: Rect {
+                        x: built.view.plot_left,
+                        y: built.view.plot_top,
+                        w: built.view.plot_width,
+                        h: built.view.plot_height,
+                    },
+                    x: (built.view.x_min, built.view.x_max),
+                    y: built.view.y.clone(),
+                    slot: built.slot,
+                    categories: !self.labels.is_empty(),
+                });
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
                 if built.legend.is_some() {
@@ -208,6 +291,8 @@ impl Engine {
                 Laid::Bar(l) => Built {
                     view: View::of_bar(&l),
                     slot: l.slot,
+                    // no legend box, but the hover layer names the series by these
+                    items: legend_items(cfg, &lines),
                     ..Built::default()
                 },
                 Laid::Mixed(m) => Built {
@@ -215,6 +300,7 @@ impl Engine {
                     slot: m.slot,
                     legend: m.legend,
                     items: m.items,
+                    ..Built::default()
                 },
             },
         )
@@ -268,8 +354,8 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_7() {
-        assert_eq!(WASM_API_VERSION, 7);
+    fn api_version_is_8() {
+        assert_eq!(WASM_API_VERSION, 8);
     }
 
     #[test]
@@ -498,5 +584,209 @@ mod tests {
             assert_eq!((x0, x1), (want[0], want[1]), "{name}: extent");
             assert_eq!(e.built.slot, v.get("slot").unwrap().num(), "{name}: slot");
         }
+    }
+
+    #[test]
+    fn hit_test_after_a_line_build_finds_the_nearest_point() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        // the pointer at the middle of the plot, on x = 1
+        let (ymin, ymax) = (v.y_min(0), v.y_max(0));
+        let py = v.plot_top + v.plot_height * (1.0 - ((5.0 - ymin) / (ymax - ymin)) as f32);
+        let px = v.plot_left + v.plot_width / 2.0;
+        let (ptr, len) = e.hit_test(px, py, 0);
+        assert!(ptr != 0 && len > 0);
+        let h = e.hits_flat();
+        assert_eq!(h.len(), 6);
+        assert_eq!((h[0], h[1], h[2], h[3]), (0.0, 1.0, 1.0, 5.0));
+        assert!((h[4] - f64::from(px)).abs() < 1.0);
+        assert_eq!(e.nearest(), 0);
+    }
+
+    #[test]
+    fn nearest_is_minus_one_when_nothing_is_near() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        // grouped: the point is in reach sideways, but 40 px or more away vertically
+        let (px, py) = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height - 1.0,
+        );
+        e.hit_test(px, py, 0);
+        assert_eq!(e.hits_flat().len(), 6);
+        assert_eq!(e.nearest(), -1);
+        assert_eq!(e.hit_test(px, py, 1), (0, 0));
+        assert!(e.hits_flat().is_empty());
+    }
+
+    #[test]
+    fn hit_test_before_any_build_returns_nothing() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
+        assert_eq!(e.hit_test(100.0, 100.0, 0), (0, 0));
+        assert!(e.hits_flat().is_empty());
+        assert_eq!(e.nearest(), -1);
+    }
+
+    #[test]
+    fn hit_test_after_a_failed_build_returns_nothing() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        e.add_series(&[0.0], &[1.0]); // one more series than the options: the build fails
+        assert_ne!(build_it(&mut e), 0);
+        assert_eq!(e.hit_test(200.0, 150.0, 0), (0, 0));
+        assert!(e.hits_flat().is_empty());
+    }
+
+    #[test]
+    fn a_set_call_invalidates_the_last_build() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        let (px, py) = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+        );
+        assert!(e.hit_test(px, py, 0).1 > 0);
+        // every mutator that changes the data or layout leaves the build out of date
+        for step in 0..3 {
+            match step {
+                0 => e.add_series(&[0.0], &[1.0]),
+                1 => labels(&mut e, &["a"]),
+                _ => assert_eq!(e.set_options(&series_record(false)), 0),
+            }
+            assert_eq!(e.hit_test(px, py, 0), (0, 0), "step {step}");
+            assert!(e.hits_flat().is_empty());
+            // rebuild for the next step (the extra series from step 0 stays, so rebuild a fresh engine)
+            e = engine(&[false], &[]);
+            e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+            assert_eq!(build_it(&mut e), 0);
+            assert!(e.hit_test(px, py, 0).1 > 0);
+        }
+    }
+
+    #[test]
+    fn mixed_chart_hit_matches_core() {
+        let mut e = engine(&[true, false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        // the middle of the plot is in the slot of x = 1
+        let (px, py) = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+        );
+        assert!(e.hit_test(px, py, 0).1 > 0);
+        let h = e.hits_flat();
+        assert_eq!(h.len(), 12);
+        assert_eq!((h[0], h[1], h[2]), (0.0, 1.0, 1.0));
+        assert_eq!((h[6], h[7], h[8]), (1.0, 1.0, 1.0));
+        // the same query straight on the core
+        let lines = line_series(&e.series, &e.options.series, &e.index_x, false);
+        let want = hit_test(
+            e.built.frame.as_ref().unwrap(),
+            &lines,
+            px,
+            py,
+            HitMode::Grouped,
+        );
+        assert_eq!(want.hits.len(), 2);
+        assert_eq!(want.nearest, e.nearest());
+    }
+
+    #[test]
+    fn category_chart_hits_the_index() {
+        let mut e = engine(&[true], &[]);
+        labels(&mut e, &["a", "b", "c"]);
+        e.add_series(&[], &[1.0, 2.0, 3.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        let (px, py) = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+        );
+        assert!(e.hit_test(px, py, 0).1 > 0);
+        let h = e.hits_flat();
+        assert_eq!((h[1], h[2], h[3]), (1.0, 1.0, 2.0));
+    }
+
+    #[test]
+    fn a_lone_bar_series_has_a_legend_item_for_the_hover_layer() {
+        let mut e = engine(&[true], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
+        assert_eq!(build_it(&mut e), 0);
+        // one item per series, with no legend box; hit_test reports series 0
+        assert_eq!(e.built.items.len(), 1);
+        assert!(e.built.legend.is_none());
+        let v = e.built.view.clone();
+        let (px, py) = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height - 2.0,
+        );
+        assert!(e.hit_test(px, py, 0).1 > 0);
+        assert_eq!(e.hits_flat()[0], 0.0);
+    }
+
+    #[test]
+    fn the_base_list_is_not_touched() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let before = e.list;
+        let bytes = ops(&mut e);
+        let v = e.built.view.clone();
+        e.hit_test(
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+            0,
+        );
+        assert_eq!(e.list, before);
+        assert_eq!(ops(&mut e), bytes);
+    }
+
+    #[test]
+    fn the_overlay_list_decodes_and_the_epoch_word_is_zero() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        let (ptr, len) = e.hit_test(
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+            0,
+        );
+        // SAFETY: the pair is the overlay builder's finished list, untouched since
+        let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, len) };
+        let d = decode(bytes).expect("decodes");
+        assert!(matches!(d.ops.first(), Some(Op::ClipRect { .. })));
+        assert!(matches!(d.ops.last(), Some(Op::Restore)));
+        assert_eq!(d.header.epoch, 0);
+    }
+
+    #[test]
+    fn hits_are_replaced_by_the_next_hit_test_and_build() {
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        let mid = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+        );
+        e.hit_test(mid.0, mid.1, 0);
+        assert!(!e.hits_flat().is_empty());
+        // outside the plot: replaced by nothing
+        assert_eq!(e.hit_test(1.0, 1.0, 0), (0, 0));
+        assert!(e.hits_flat().is_empty() && e.nearest() == -1);
+        e.hit_test(mid.0, mid.1, 0);
+        assert_eq!(build_it(&mut e), 0);
+        assert!(e.hits_flat().is_empty() && e.overlay_list == (0, 0));
     }
 }

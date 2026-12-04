@@ -3,6 +3,7 @@
 pub(crate) mod axes;
 pub mod bar;
 pub mod chart;
+pub mod hit;
 pub mod labels;
 pub mod legend;
 pub mod line;

@@ -63,6 +63,32 @@ pub(crate) fn single_domain(
     ordered(a, b)
 }
 
+/// The y domain of an axis that carries a bar: the data with 0 inside, exact (no pad), so bars grow
+/// from the baseline in both directions. `(0, 1)` without data or when every value is 0; a given
+/// end replaces its side.
+pub(crate) fn bar_domain(
+    extent: Option<(f32, f32)>,
+    min: Option<f32>,
+    max: Option<f32>,
+) -> (f32, f32) {
+    let min = min.filter(|v| v.is_finite()).map(f64::from);
+    let max = max.filter(|v| v.is_finite()).map(f64::from);
+    let (a, b) = finite_extent(extent).map_or((0.0, 0.0), |(a, b)| (a.min(0.0), b.max(0.0)));
+    let (mut a, mut b) = (min.unwrap_or(a), max.unwrap_or(b));
+    if a > b {
+        if max.is_none() {
+            b = a;
+        } else {
+            a = b;
+        }
+    }
+    if a == 0.0 && b == 0.0 {
+        (0.0, 1.0)
+    } else {
+        ordered(a, b)
+    }
+}
+
 /// The number of rows used for `intervals`.
 fn rows(intervals: usize) -> usize {
     intervals.clamp(2, MAX_TICKS)
@@ -164,6 +190,29 @@ mod tests {
 
     fn ok((a, b): (f32, f32)) -> bool {
         a.is_finite() && b.is_finite() && a < b
+    }
+
+    #[test]
+    fn bar_domain_includes_zero_and_is_exact() {
+        assert_eq!(bar_domain(Some((2.0, 9.0)), None, None), (0.0, 9.0));
+        assert_eq!(bar_domain(Some((-9.0, -2.0)), None, None), (-9.0, 0.0));
+        assert_eq!(bar_domain(Some((-3.0, 7.0)), None, None), (-3.0, 7.0));
+    }
+
+    #[test]
+    fn bar_domain_flat_or_empty_is_zero_to_one() {
+        assert_eq!(bar_domain(Some((0.0, 0.0)), None, None), (0.0, 1.0));
+        assert_eq!(bar_domain(None, None, None), (0.0, 1.0));
+        assert_eq!(bar_domain(Some((f32::NAN, 1.0)), None, None), (0.0, 1.0));
+    }
+
+    #[test]
+    fn bar_domain_given_ends_win_per_end() {
+        assert_eq!(bar_domain(Some((2.0, 9.0)), Some(-1.0), None), (-1.0, 9.0));
+        assert_eq!(bar_domain(Some((2.0, 9.0)), None, Some(5.0)), (0.0, 5.0));
+        // a given end past the data moves the other end onto it
+        let d = bar_domain(Some((2.0, 9.0)), Some(20.0), None);
+        assert!(ok(d) && d.0 <= 20.0 && d.1 >= 20.0, "{d:?}");
     }
 
     fn rows(lo: f32, hi: f32, min: Option<f32>, max: Option<f32>) -> (f32, f32) {

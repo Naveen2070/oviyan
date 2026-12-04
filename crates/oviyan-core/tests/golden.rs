@@ -421,3 +421,159 @@ fn bar_zoomed() {
     );
     assert_golden!("bar_zoomed", out);
 }
+
+// mixed charts: bars drawn first, then the lines, on one frame
+
+fn mixed_chart(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Vec<u8> {
+    let (mut b, mut l) = (Builder::new(), Builder::new());
+    let laid = oviyan_core::layout::chart::build(
+        cfg,
+        series,
+        labels,
+        false,
+        &FixedWidth::default(),
+        &mut LineScratch::default(),
+        &mut b,
+        &mut l,
+    )
+    .unwrap();
+    assert!(matches!(laid, oviyan_core::layout::chart::Laid::Mixed(_)));
+    b.finish().to_owned()
+}
+
+fn part<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+    Series {
+        x,
+        y,
+        pyr: None,
+        rgba: None,
+        name: "",
+        visible: true,
+        kind,
+        axis: 0,
+    }
+}
+
+const REVENUE: [f32; 5] = [30.0, 70.0, 50.0, 90.0, 10.0];
+const TREND: [f32; 5] = [40.0, 45.0, 60.0, 55.0, 80.0];
+const INDEX: [f64; 5] = [0.0, 1.0, 2.0, 3.0, 4.0];
+const MONTHS: [&str; 5] = ["Jan", "Feb", "Mar", "Apr", "May"];
+
+/// Revenue bars and a trend line on a category axis.
+#[test]
+fn mixed_basic() {
+    let s = [
+        part(SeriesKind::Bar, &INDEX, &REVENUE),
+        part(SeriesKind::Line, &INDEX, &TREND),
+    ];
+    assert_golden!("mixed_basic", mixed_chart(&small(1.0), &s, &MONTHS));
+}
+
+/// The same chart in a window: bars 1 to 3 show, bar 0 and 4 are cut or out, y fits what shows.
+#[test]
+fn mixed_zoomed() {
+    let s = [
+        part(SeriesKind::Bar, &INDEX, &REVENUE),
+        part(SeriesKind::Line, &INDEX, &TREND),
+    ];
+    let cfg = ChartConfig {
+        x_domain: Some((0.7, 3.3)),
+        ..small(1.0)
+    };
+    assert_golden!("mixed_zoomed", mixed_chart(&cfg, &s, &MONTHS));
+}
+
+/// Bars on the left axis, a line with its own unit on the right; rows are shared and 0 is a row.
+#[test]
+fn mixed_two_axes() {
+    let rate = [0.1f32, 0.4, 0.2, 0.5, 0.3];
+    let s = [
+        part(SeriesKind::Bar, &INDEX, &REVENUE),
+        Series {
+            axis: 1,
+            ..part(SeriesKind::Line, &INDEX, &rate)
+        },
+    ];
+    let cfg = ChartConfig {
+        y_axes: vec![
+            YAxis::default(),
+            YAxis {
+                unit: "%".into(),
+                side: Side::Right,
+                ..Default::default()
+            },
+        ],
+        ..small(1.0)
+    };
+    assert_golden!("mixed_two_axes", mixed_chart(&cfg, &s, &MONTHS));
+}
+
+/// Bars on a time axis: three month starts, so the slot is the closest gap (28 days) and every bar
+/// sits on its x. (A pair of timestamps one second apart would make the slot one second and the
+/// bars invisible: the documented cost of the closest-gap slot.)
+#[test]
+fn mixed_time() {
+    let x = [
+        common::iso(2026, 1, 1, 0, 0),
+        common::iso(2026, 2, 1, 0, 0),
+        common::iso(2026, 3, 1, 0, 0),
+    ];
+    let y = [4.0f32, 8.0, 6.0];
+    let line = [3.0f32, 5.0, 7.0];
+    let s = [
+        part(SeriesKind::Bar, &x, &y),
+        part(SeriesKind::Line, &x, &line),
+    ];
+    let cfg = ChartConfig {
+        x_time: Some(TimeAxis::utc()),
+        ..small(1.0)
+    };
+    assert_golden!("mixed_time", mixed_chart(&cfg, &s, &[]));
+}
+
+/// The legend of a chart with bars and a line: a filled bar mark and a thin line mark.
+#[test]
+fn mixed_legend() {
+    let s = [
+        Series {
+            name: "Revenue",
+            ..part(SeriesKind::Bar, &INDEX, &REVENUE)
+        },
+        Series {
+            name: "Cost",
+            ..part(SeriesKind::Bar, &INDEX, &TREND)
+        },
+        Series {
+            name: "Trend",
+            ..part(SeriesKind::Line, &INDEX, &TREND)
+        },
+    ];
+    let cfg = ChartConfig {
+        legend: Some(Legend::default()),
+        ..small(1.0)
+    };
+    let (mut b, mut l) = (Builder::new(), Builder::new());
+    oviyan_core::layout::chart::build(
+        &cfg,
+        &s,
+        &MONTHS,
+        false,
+        &FixedWidth::default(),
+        &mut LineScratch::default(),
+        &mut b,
+        &mut l,
+    )
+    .unwrap();
+    assert_golden!("mixed_legend", l.finish().to_owned());
+}
+
+/// Two bar series on four categories: the bars of one position sit side by side.
+#[test]
+fn mixed_grouped() {
+    let a = [30.0f32, 70.0, 50.0, 90.0];
+    let b = [45.0f32, 20.0, 65.0, 35.0];
+    let x = [0.0, 1.0, 2.0, 3.0];
+    let s = [part(SeriesKind::Bar, &x, &a), part(SeriesKind::Bar, &x, &b)];
+    let q = ["Q1", "Q2", "Q3", "Q4"];
+    assert_golden!("mixed_grouped", mixed_chart(&small(1.0), &s, &q));
+}

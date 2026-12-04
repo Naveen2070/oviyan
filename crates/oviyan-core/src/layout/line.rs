@@ -1,5 +1,6 @@
 //! Line chart layout.
 
+use super::bar::BAR_PADDING;
 use super::{axes, labels};
 use super::{
     inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect, Series,
@@ -200,30 +201,91 @@ pub fn build_lines(
     build_lines_prevalidated(cfg, series, measurer, scratch, b)
 }
 
-/// [`build_lines`] without the O(n) x scan; every other config and length rule is still checked.
-/// The caller guarantees each x is finite and non-decreasing (checked once with [`validate_x`], or
-/// maintained incrementally on append). If that guarantee is broken the chart is garbage but
-/// safe: the call is total, never panics, and the list stays finite and decodable.
-pub fn build_lines_prevalidated(
+/// The bar side of a mixed chart: where the bars sit and which series draw them.
+pub(crate) struct BarSet<'a> {
+    /// Bar positions as (x, index of the value), in x order; one per distinct x.
+    pub at: Vec<(f64, usize)>,
+    /// The closest gap between bar x; 1 on a category axis.
+    pub slot: f64,
+    /// The category names; empty on a value or time axis.
+    pub labels: &'a [&'a str],
+    /// Every bar series of the chart, hidden ones too: a group has this many places.
+    pub n: usize,
+    /// The visible bar series as (index in `series`, place in the group).
+    pub members: Vec<(usize, usize)>,
+}
+
+impl BarSet<'_> {
+    /// The positions of the bars with any part of their width inside `x0` to `x1`.
+    pub(crate) fn window(&self, x0: f64, x1: f64) -> &[(f64, usize)] {
+        let half = self.slot * (1.0 - BAR_PADDING) / 2.0;
+        let lo = self.at.partition_point(|p| p.0 + half < x0);
+        let hi = self.at.partition_point(|p| p.0 - half <= x1).max(lo);
+        self.at.get(lo..hi).unwrap_or_default()
+    }
+}
+
+/// What [`frame`] settled: the scales, ticks and axes of a chart, already drawn into the builder.
+pub(crate) struct Frame {
+    pub plot: Rect,
+    pub x: Linear,
+    pub x0: f64,
+    pub x1: f64,
+    /// The plot width before narrowing to f32.
+    pub plot_w: f64,
+    pub x_ticks: Vec<f64>,
+    /// The y domain of each axis, in axis order.
+    pub domains: Vec<(f32, f32)>,
+    pub axes: Vec<AxisLayout>,
+}
+
+/// [`frame`] has either drawn the axes or found nothing to draw.
+pub(crate) enum Framed {
+    /// The layout of an empty chart (no size, or no room for a plot).
+    Empty(LineLayout),
+    Ready(Frame),
+}
+
+/// Everything a line chart does before its series: x domain, y scales and ticks, label
+/// measurement, plot box, grid, axes, tick labels and units, recorded into `b` (reset first).
+///
+/// With `bars` (a mixed chart) the caller has validated the series, the x domain also covers the
+/// bars, a bar axis includes 0, and a category axis names the bars instead of ticking numbers.
+pub(crate) fn frame(
     cfg: &ChartConfig,
     series: &[Series],
     measurer: &dyn TextMeasurer,
-    scratch: &mut LineScratch,
     b: &mut Builder,
-) -> Result<LineLayout, ConfigError> {
+    bars: Option<&BarSet>,
+) -> Result<Framed, ConfigError> {
     b.reset(cfg.width, cfg.height, cfg.dpr); // an Err leaves an empty list, not a stale chart
-    validate_lines(cfg, series)?;
+    if bars.is_none() {
+        validate_lines(cfg, series)?;
+    }
     if cfg.width == 0.0 || cfg.height == 0.0 {
-        return Ok(empty_layout(b));
+        return Ok(Framed::Empty(empty_layout(b)));
     }
 
     let shown = || series.iter().filter(|s| s.visible);
     // each x is finite and sorted, so its ends are its extent (the filter only matters when the
     // caller of build_lines_prevalidated broke that promise)
-    let ends = shown()
+    let lines = || shown().filter(|s| s.kind == SeriesKind::Line);
+    let ends = lines()
         .filter_map(|s| s.x.first().copied().zip(s.x.last().copied()))
         .filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
         .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
+    // the bars add their outer edges, half a slot past the outer bars (only the bars are padded)
+    let ends = match bars {
+        Some(bs) if !bs.members.is_empty() || !bs.labels.is_empty() => bs
+            .at
+            .first()
+            .zip(bs.at.last())
+            .map(|(f, e)| (f.0 - bs.slot / 2.0, e.0 + bs.slot / 2.0))
+            .into_iter()
+            .chain(ends)
+            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d))),
+        _ => ends,
+    };
     let (x0, x1) = widen(cfg.x_domain.or(ends).unwrap_or((0.0, 1.0)), f64::MAX);
 
     // no axes listed: one left axis, taking the config's y domain
@@ -253,10 +315,11 @@ pub fn build_lines_prevalidated(
         .enumerate()
         .map(|(i, axis)| {
             // with both ends given the data need not be scanned
-            let extent = if axis.min.is_some() && axis.max.is_some() {
+            let given = axis.min.is_some() && axis.max.is_some();
+            let mut extent = if given {
                 None
             } else {
-                shown()
+                lines()
                     .filter(|s| usize::from(s.axis) == i)
                     .filter_map(|s| {
                         let lo = s.x.partition_point(|&v| v < x0);
@@ -265,12 +328,36 @@ pub fn build_lines_prevalidated(
                     })
                     .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
             };
+            // a bar of this axis in the window: its finite values join the extent and 0 must stay inside
+            let mut bar = false;
+            if let Some(bs) = bars.filter(|_| !given) {
+                let seen = bs.window(x0, x1);
+                for &(si, _) in bs
+                    .members
+                    .iter()
+                    .filter(|m| series.get(m.0).is_some_and(|s| usize::from(s.axis) == i))
+                {
+                    bar |= !seen.is_empty();
+                    let ys = series.get(si).map_or(&[][..], |s| s.y);
+                    for v in seen.iter().filter_map(|p| ys.get(p.1).copied()) {
+                        if v.is_finite() {
+                            extent = Some(extent.map_or((v, v), |(a, b)| (a.min(v), b.max(v))));
+                        }
+                    }
+                }
+            }
             // the window works in f32; the y scale uses the same narrowed domain so ticks
             // match the data
-            let domain = if shared {
-                axes::whole_rows(extent, axis.min, axis.max, cfg.y_ticks)
-            } else {
-                axes::single_domain(extent, axis.min, axis.max)
+            let domain = match (bar, shared) {
+                (true, true) => axes::whole_rows(
+                    extent.map(|(a, b)| (a.min(0.0), b.max(0.0))),
+                    axis.min,
+                    axis.max,
+                    cfg.y_ticks,
+                ),
+                (true, false) => axes::bar_domain(extent, axis.min, axis.max),
+                (false, true) => axes::whole_rows(extent, axis.min, axis.max, cfg.y_ticks),
+                (false, false) => axes::single_domain(extent, axis.min, axis.max),
             };
             let (d0, d1) = (f64::from(domain.0), f64::from(domain.1));
             let (ticks, labels): (Vec<f64>, Vec<(String, f64)>) = if shared {
@@ -306,8 +393,25 @@ pub fn build_lines_prevalidated(
         })
         .collect();
 
-    let (x_ticks, x_labels): (Vec<f64>, Vec<(String, f64)>) = match &cfg.x_time {
-        None => {
+    // a category axis names the bars whose centre is in the window
+    let category = bars.filter(|bs| !bs.labels.is_empty());
+    let (x_ticks, x_labels): (Vec<f64>, Vec<(String, f64)>) = match (category, &cfg.x_time) {
+        (Some(bs), _) => {
+            let kept: Vec<&(f64, usize)> =
+                bs.at.iter().filter(|p| p.0 >= x0 && p.0 <= x1).collect();
+            let labels = kept
+                .iter()
+                .map(|p| {
+                    measured(
+                        bs.labels
+                            .get(p.1)
+                            .map_or_else(String::new, |s| (*s).to_owned()),
+                    )
+                })
+                .collect();
+            (kept.iter().map(|p| p.0).collect(), labels)
+        }
+        (None, None) => {
             let ticks = nice_ticks(x0, x1, cfg.x_ticks);
             let step = tick_step(&ticks, x0, x1);
             let labels = ticks
@@ -316,7 +420,7 @@ pub fn build_lines_prevalidated(
                 .collect();
             (ticks, labels)
         }
-        Some(t) => {
+        (None, Some(t)) => {
             let ticks = time_ticks(x0, x1, cfg.x_ticks, &*t.offsets);
             let labels = ticks
                 .iter()
@@ -356,7 +460,7 @@ pub fn build_lines_prevalidated(
         // the width is reported even when only the height fails, so a host can tell them apart
         let width = f64::from(cfg.width) - (used[0] + pad) - (used[1] + pad);
         layout.plot.w = width.floor().max(0.0) as f32;
-        return Ok(layout);
+        return Ok(Framed::Empty(layout));
     };
     let (r, bt) = (l + plot_w, t + plot_h);
     let xs = Linear {
@@ -417,7 +521,8 @@ pub fn build_lines_prevalidated(
             b.line(lf, py, rf, py, GRID_STROKE, cfg.grid_rgba, 0);
         }
     }
-    for &v in &x_ticks {
+    // a category axis has no vertical grid
+    for &v in x_ticks.iter().filter(|_| category.is_none()) {
         let px = snap(xs.map(v));
         if !lines_x.contains(&px) {
             b.line(px, tf, px, bf, GRID_STROKE, cfg.grid_rgba, 0);
@@ -483,13 +588,83 @@ pub fn build_lines_prevalidated(
         }
     }
 
+    Ok(Framed::Ready(Frame {
+        plot,
+        x: xs,
+        x0,
+        x1,
+        plot_w,
+        x_ticks,
+        domains: scaled.iter().map(|a| a.domain).collect(),
+        axes: axes_out,
+    }))
+}
+
+/// [`build_lines`] without the O(n) x scan; every other config and length rule is still checked.
+/// The caller guarantees each x is finite and non-decreasing (checked once with [`validate_x`], or
+/// maintained incrementally on append). If that guarantee is broken the chart is garbage but
+/// safe: the call is total, never panics, and the list stays finite and decodable.
+pub fn build_lines_prevalidated(
+    cfg: &ChartConfig,
+    series: &[Series],
+    measurer: &dyn TextMeasurer,
+    scratch: &mut LineScratch,
+    b: &mut Builder,
+) -> Result<LineLayout, ConfigError> {
+    let f = match frame(cfg, series, measurer, b, None)? {
+        Framed::Empty(layout) => return Ok(layout),
+        Framed::Ready(f) => f,
+    };
+    draw_lines(cfg, series, &f, scratch, b);
+    let Frame {
+        plot,
+        x,
+        x_ticks,
+        axes,
+        ..
+    } = f;
+    let Some(first) = axes.first() else {
+        return Ok(empty_layout(b));
+    };
+    let (y, y_ticks) = (first.y, first.ticks.clone());
+    Ok(LineLayout {
+        plot,
+        x,
+        y,
+        x_ticks,
+        y_ticks,
+        axes,
+    })
+}
+
+/// The visible line series of `series` inside the clip of the plot, after the frame.
+pub(crate) fn draw_lines(
+    cfg: &ChartConfig,
+    series: &[Series],
+    f: &Frame,
+    scratch: &mut LineScratch,
+    b: &mut Builder,
+) {
+    let Frame {
+        plot,
+        x0,
+        x1,
+        plot_w,
+        domains,
+        ..
+    } = f;
+    let (plot, x0, x1, plot_w) = (*plot, *x0, *x1, *plot_w);
     // plot is finite (checked above), so the clip is never dropped and Restore balances it
     b.clip_rect(plot.x, plot.y, plot.w, plot.h);
     let (out, breaks) = (&mut scratch.out, &mut scratch.breaks);
     // one buffer: each series is downsampled and recorded before the next one
-    for (i, s) in series.iter().enumerate().filter(|(_, s)| s.visible) {
+    let lines = series
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.visible && s.kind == SeriesKind::Line);
+    for (i, s) in lines {
         // validated: every series names an axis that exists
-        let Some(a) = scaled.get(usize::from(s.axis)) else {
+        let Some(&domain) = domains.get(usize::from(s.axis)) else {
             continue;
         };
         let window = Window {
@@ -497,8 +672,8 @@ pub fn build_lines_prevalidated(
             x1,
             width_px: plot_w as usize, // <= MAX_WIDTH_PX
             height_px: plot.h,
-            y_min: a.domain.0,
-            y_max: a.domain.1,
+            y_min: domain.0,
+            y_max: domain.1,
             ox: plot.x,
             oy: plot.y,
         };
@@ -510,18 +685,6 @@ pub fn build_lines_prevalidated(
         b.polyline_runs(out, breaks, SERIES_STROKE, rgba, 0);
     }
     b.restore();
-
-    let Some(first) = axes_out.first() else {
-        return Ok(empty_layout(b));
-    };
-    Ok(LineLayout {
-        plot,
-        x: xs,
-        y: first.y,
-        x_ticks,
-        y_ticks: first.ticks.clone(),
-        axes: axes_out,
-    })
 }
 
 #[cfg(test)]

@@ -1,0 +1,39 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=35 floats=149 ints=98 text=38
+Line x0=19.20 y0=117.50 x1=311.20 y1=117.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=80.50 x1=311.20 y1=80.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=44.50 x1=311.20 y1=44.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=8.50 x1=311.20 y1=8.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=32.50 y0=8.00 x1=32.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=56.50 y0=8.00 x1=56.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=79.50 y0=8.00 x1=79.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=103.50 y0=8.00 x1=103.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=126.50 y0=8.00 x1=126.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=150.50 y0=8.00 x1=150.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=173.50 y0=8.00 x1=173.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=197.50 y0=8.00 x1=197.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=220.50 y0=8.00 x1=220.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=244.50 y0=8.00 x1=244.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=267.50 y0=8.00 x1=267.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=291.50 y0=8.00 x1=291.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.50 y0=8.00 x1=19.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=19.20 y0=153.50 x1=311.20 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=15.20 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=15.20 y=117.20 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "2"
+Text x=15.20 y=80.80 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "4"
+Text x=15.20 y=44.40 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "6"
+Text x=15.20 y=8.00 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "8"
+Text x=32.63 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 22"
+Text x=79.61 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 5"
+Text x=126.60 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 19"
+Text x=173.59 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 2"
+Text x=220.58 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 16"
+Text x=267.57 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mon 2"
+FillRect x=28.60 y=80.80 w=75.18 h=72.80 r=0.00 rgba=#2C5282FF
+FillRect x=132.64 y=8.00 w=75.18 h=145.60 r=0.00 rgba=#2C5282FF
+FillRect x=226.62 y=44.40 w=75.18 h=109.20 r=0.00 rgba=#2C5282FF
+ClipRect x=19.20 y=8.00 w=292.00 h=145.60
+Polyline w=1.50 rgba=#D9621EFF dash=0 caps=butt n=3 pts=(66.19,99.00) (170.23,62.60) (264.21,26.20)
+Restore

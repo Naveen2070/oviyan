@@ -40,19 +40,44 @@ pub struct BarLayout {
 /// The bars to draw as (x, value), in x order, and their slot. A later bar at an x already taken
 /// is dropped; the slot is the smallest gap between the x that remain.
 fn place(bars: &Bars) -> Result<(Vec<(f64, f32)>, f64), ConfigError> {
-    let n = bars.values.len();
-    if !bars.labels.is_empty() {
-        let pairs = bars.values.iter().enumerate();
-        return Ok((pairs.map(|(i, &v)| (i as f64, v)).collect(), 1.0));
+    // an index from `slots` is below `n`; the NaN fallback only keeps this total
+    slots(bars.labels, bars.x, bars.values.len(), |i| {
+        bars.values.get(i).copied().unwrap_or(f32::NAN)
+    })
+}
+
+/// Bar positions as (x, `pick` of the index of the first source value at that x), in x order, and
+/// the slot. With `labels` bar i sits at x = i and the slot is 1; otherwise `x` is a value axis.
+pub(crate) fn slots<T>(
+    labels: &[&str],
+    x: &[f64],
+    n: usize,
+    pick: impl Fn(usize) -> T,
+) -> Result<(Vec<(f64, T)>, f64), ConfigError> {
+    if labels.is_empty() && x.len() == n {
+        validate_x(x)?;
     }
-    if bars.x.len() != n {
+    spread(labels, x, n, pick)
+}
+
+/// [`slots`] for an `x` already known to be finite and sorted (a promise like
+/// `build_lines_prevalidated`'s); a broken promise gives odd bars, never a panic.
+pub(crate) fn spread<T>(
+    labels: &[&str],
+    x: &[f64],
+    n: usize,
+    pick: impl Fn(usize) -> T,
+) -> Result<(Vec<(f64, T)>, f64), ConfigError> {
+    if !labels.is_empty() {
+        return Ok(((0..n).map(|i| (i as f64, pick(i))).collect(), 1.0));
+    }
+    if x.len() != n {
         return Err(ConfigError::LengthMismatch);
     }
-    validate_x(bars.x)?;
-    let mut pairs: Vec<(f64, f32)> = Vec::with_capacity(n);
-    for (&x, &v) in bars.x.iter().zip(bars.values) {
+    let mut pairs: Vec<(f64, T)> = Vec::with_capacity(n);
+    for (i, &x) in x.iter().enumerate() {
         if pairs.last().is_none_or(|l| l.0 != x) {
-            pairs.push((x, v));
+            pairs.push((x, pick(i)));
         }
     }
     let gap = pairs
@@ -64,6 +89,15 @@ fn place(bars: &Bars) -> Result<(Vec<(f64, f32)>, f64), ConfigError> {
         return Err(ConfigError::UnsortedX);
     }
     Ok((pairs, if gap.is_finite() { gap } else { 1.0 }))
+}
+
+/// Data-x left and right of bar `k` of `n` in the slot around `x`: the padded slot is split into
+/// `n` equal widths. `n` counts every bar series, hidden ones too; `n == 0` is treated as 1.
+pub(crate) fn group_rect(x: f64, slot: f64, k: usize, n: usize) -> (f64, f64) {
+    let n = n.max(1) as f64;
+    let width = slot * (1.0 - BAR_PADDING) / n;
+    let centre = x + (k as f64 - (n - 1.0) / 2.0) * width;
+    (centre - width / 2.0, centre + width / 2.0)
 }
 
 /// The indices of the bars that show in the window `x0` to `x1`: those with any part of their
@@ -887,6 +921,54 @@ mod tests {
     fn a_zero_width_window_is_widened_not_refused() {
         let (l, _) = run_all(&window(4.0, 4.0), &[], &WX, &WV).unwrap();
         assert!(l.x.d0 < 4.0 && l.x.d1 > 4.0);
+    }
+
+    #[test]
+    fn group_rect_single_equals_today() {
+        for (x, slot) in [(0.0, 1.0), (7.5, 0.5), (-3.0, 1e9)] {
+            let half = slot * (1.0 - BAR_PADDING) / 2.0;
+            assert_eq!(group_rect(x, slot, 0, 1), (x - half, x + half));
+            assert_eq!(group_rect(x, slot, 0, 0), (x - half, x + half));
+        }
+    }
+
+    #[test]
+    fn slots_keep_first_duplicate_and_closest_gap() {
+        let (p, slot) = slots(&[], &[0.0, 1.0, 1.0, 3.0], 4, |i| i).unwrap();
+        assert_eq!(p, [(0.0, 0), (1.0, 1), (3.0, 3)]);
+        assert_eq!(slot, 1.0);
+        let (p, slot) = slots(&["a", "b"], &[], 2, |i| i).unwrap();
+        assert_eq!((p, slot), (vec![(0.0, 0), (1.0, 1)], 1.0));
+    }
+
+    #[test]
+    fn slots_overflowing_gap_is_unsorted_x() {
+        assert_eq!(
+            slots(&[], &[-f64::MAX, f64::MAX], 2, |i| i).unwrap_err(),
+            ConfigError::UnsortedX
+        );
+        assert_eq!(
+            slots(&[], &[0.0], 2, |i| i).unwrap_err(),
+            ConfigError::LengthMismatch
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn group_rects_tile_inside_the_slot(n in 1usize..=32, slot in 0.001f64..1e9, x in -1e6f64..1e6) {
+            let rs: Vec<(f64, f64)> = (0..n).map(|k| group_rect(x, slot, k, n)).collect();
+            let tol = slot * 1e-9 + 1e-9;
+            let (lo, hi) = (x - slot * 0.4, x + slot * 0.4);
+            for w in rs.windows(2) {
+                prop_assert!(w[0].1 <= w[1].0 + tol, "{rs:?}");
+            }
+            for r in &rs {
+                prop_assert!(r.0 < r.1);
+                prop_assert!(r.0 >= lo - tol && r.1 <= hi + tol, "{r:?}");
+            }
+            let total: f64 = rs.iter().map(|r| r.1 - r.0).sum();
+            prop_assert!((total - slot * 0.8).abs() <= tol, "{total}");
+        }
     }
 
     fn any_f32() -> impl Strategy<Value = f32> {

@@ -34,6 +34,8 @@ pub enum ConfigError {
     InvalidAxisIndex = 19,
     /// A y axis unit longer than `MAX_UNIT_BYTES`.
     UnitTooLong = 20,
+    /// Bar series of one chart do not share one x.
+    BarXMismatch = 21,
 }
 
 impl ConfigError {
@@ -64,6 +66,7 @@ impl ConfigError {
             18 => TooManyAxes,
             19 => InvalidAxisIndex,
             20 => UnitTooLong,
+            21 => BarXMismatch,
             _ => return None,
         })
     }
@@ -75,7 +78,7 @@ mod tests {
 
     #[test]
     fn config_error_codes_are_stable() {
-        const LAST_CODE: u32 = 20;
+        const LAST_CODE: u32 = 21;
         assert_eq!(ConfigError::InvalidDpr.code(), 1);
         assert_eq!(ConfigError::InvalidFontSize.code(), 11);
         assert_eq!(ConfigError::OptionsTruncated.code(), 12);
@@ -87,6 +90,7 @@ mod tests {
         assert_eq!(ConfigError::TooManyAxes.code(), 18);
         assert_eq!(ConfigError::InvalidAxisIndex.code(), 19);
         assert_eq!(ConfigError::UnitTooLong.code(), 20);
+        assert_eq!(ConfigError::BarXMismatch.code(), 21);
         for c in 1..=LAST_CODE {
             assert_eq!(ConfigError::from_code(c).map(ConfigError::code), Some(c));
         }

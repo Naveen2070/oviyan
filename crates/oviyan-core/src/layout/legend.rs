@@ -2,7 +2,7 @@
 //! scroll box beside or below the chart.
 
 use super::line::{build_lines_prevalidated, validate_lines, validate_x, LineLayout, LineScratch};
-use super::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, PALETTE};
+use super::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, PALETTE};
 use crate::dl::ops::{HAlign, VAlign};
 use crate::dl::Builder;
 use crate::error::ConfigError;
@@ -25,6 +25,8 @@ const MIN_LINE_VIEW: f64 = 60.0;
 const MAX_ITEM_WIDTH: f64 = 200.0;
 const MARK_WIDTH: f64 = 12.0;
 const MARK_HEIGHT: f64 = 3.0;
+/// A bar series' mark is a small filled bar.
+const BAR_MARK_HEIGHT: f64 = 8.0;
 /// The mark and the space to the text.
 const TEXT_X: f64 = MARK_WIDTH + 6.0;
 /// Between columns, and between the items of a line.
@@ -221,6 +223,27 @@ pub fn build_chart_prevalidated(
     b.reset(cfg.width, cfg.height, cfg.dpr);
     legend.reset(0.0, 0.0, cfg.dpr);
     validate_lines(cfg, series)?; // bounds the series count and the names before any work
+    let (lines, legend, items) = compose(cfg, series, measurer, legend, |c| {
+        build_lines_prevalidated(c, series, measurer, scratch, b)
+    })?;
+    Ok(ChartLayout {
+        lines,
+        legend,
+        items,
+    })
+}
+
+/// The legend half of [`build_chart_prevalidated`] around any inner layout: plans the legend,
+/// calls `inner` with the config shrunk by the legend's area (or the config as it is when no
+/// legend is asked for or none fits), then draws the legend into `legend`. The caller has
+/// validated the series.
+pub(crate) fn compose<L>(
+    cfg: &ChartConfig,
+    series: &[Series],
+    measurer: &dyn TextMeasurer,
+    legend: &mut Builder,
+    inner: impl FnOnce(&ChartConfig) -> Result<L, ConfigError>,
+) -> Result<(L, Option<LegendBox>, Vec<LegendItem>), ConfigError> {
     let items = legend_items(cfg, series);
     // with one axis the unit already stands above it
     let units = cfg.y_axes.len() > 1;
@@ -257,30 +280,29 @@ pub fn build_chart_prevalidated(
         },
     )) = planned
     else {
-        let lines = build_lines_prevalidated(cfg, series, measurer, scratch, b)?;
-        return Ok(ChartLayout {
-            lines,
-            legend: None,
-            items,
-        });
+        return Ok((inner(cfg)?, None, items));
     };
 
-    let mut inner = cfg.clone();
+    let mut shrunk = cfg.clone();
     if settings.position == LegendPosition::Bottom {
-        inner.height = (cfg.height - area.height).max(0.0);
+        shrunk.height = (cfg.height - area.height).max(0.0);
     } else {
-        inner.width = (cfg.width - area.width).max(0.0);
+        shrunk.width = (cfg.width - area.width).max(0.0);
     }
-    let lines = build_lines_prevalidated(&inner, series, measurer, scratch, b)?;
+    let laid = inner(&shrunk)?;
 
     let row = (f64::from(font) * 9.0 / 5.0).ceil();
     legend.reset(area.content_width, area.content_height, cfg.dpr);
     for (item, (x, y, max)) in items.iter().zip(places) {
+        let mark = match item.kind {
+            SeriesKind::Bar => BAR_MARK_HEIGHT,
+            SeriesKind::Line => MARK_HEIGHT,
+        };
         legend.fill_rect(
             x as f32,
-            (y + (row - MARK_HEIGHT) / 2.0) as f32,
+            (y + (row - mark) / 2.0) as f32,
             MARK_WIDTH as f32,
-            MARK_HEIGHT as f32,
+            mark as f32,
             0.0,
             item.rgba,
         );
@@ -296,11 +318,7 @@ pub fn build_chart_prevalidated(
             &text,
         );
     }
-    Ok(ChartLayout {
-        lines,
-        legend: Some(area),
-        items,
-    })
+    Ok((laid, Some(area), items))
 }
 
 /// What the legend says about one series.
@@ -314,6 +332,8 @@ pub struct LegendItem {
     pub unit: String,
     pub axis: u8,
     pub visible: bool,
+    /// Bar series get a filled bar mark, line series a thin line mark.
+    pub kind: SeriesKind,
 }
 
 /// One per series, in series order.
@@ -333,6 +353,7 @@ pub fn legend_items(cfg: &ChartConfig, series: &[Series]) -> Vec<LegendItem> {
                 .map_or_else(String::new, |a| a.unit.clone()),
             axis: s.axis,
             visible: s.visible,
+            kind: s.kind,
         })
         .collect()
 }
@@ -427,6 +448,7 @@ mod tests {
             unit: unit.into(),
             axis,
             visible,
+            kind: SeriesKind::Line,
         };
         assert_eq!(
             items,
@@ -525,6 +547,51 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn bar_item_mark_is_12_by_8_on_the_same_row() {
+        let bar = Series {
+            kind: SeriesKind::Bar,
+            ..series("a", 0)
+        };
+        let cfg = view(640.0, 360.0, Legend::default());
+        let mut l = Builder::new();
+        compose(
+            &cfg,
+            &[bar, series("b", 0)],
+            &FixedWidth::default(),
+            &mut l,
+            |_| Ok(()),
+        )
+        .unwrap();
+        let list = decode(l.finish().bytes).unwrap();
+        let marks: Vec<_> = list
+            .ops
+            .iter()
+            .filter_map(|op| match *op {
+                Op::FillRect { x, y, w, h, .. } => Some((x, y, w, h)),
+                _ => None,
+            })
+            .collect();
+        // row 18 at font 10
+        assert_eq!(marks.len(), 2);
+        assert_eq!(marks[0].2, 12.0);
+        assert_eq!(marks[0].3, 8.0);
+        assert_eq!(marks[1].3, 3.0);
+        assert_eq!(marks[1].2, 12.0);
+        // centred on the same row middle
+        assert_eq!(marks[0].1 + 4.0, marks[1].1 + 1.5);
+        // the second item is to the right on the same row: text x is mark x plus TEXT_X
+        let xs: Vec<f32> = list
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { x, .. } => Some(*x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(xs[0] - marks[0].0, xs[1] - marks[1].0);
     }
 
     #[test]

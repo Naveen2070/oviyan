@@ -1,0 +1,945 @@
+//! One entry point for every chart: routes pure line and pure bar charts to their layouts and
+//! everything else to the mixed path.
+
+use super::bar::{build_bar, group_rect, spread, BarLayout, Bars};
+use super::legend::{
+    build_chart, build_chart_prevalidated, compose, ChartLayout, LegendBox, LegendItem,
+};
+use super::line::{
+    draw_lines, frame, validate_lines, validate_x, AxisLayout, BarSet, Frame, Framed, LineScratch,
+};
+use super::{validate_view, widen, ChartConfig, Rect, Series, SeriesKind, PALETTE};
+use crate::dl::ops::FLAG_HAD_GAPS;
+use crate::dl::Builder;
+use crate::error::ConfigError;
+use crate::limits::{
+    within_point_budget, MAX_BARS, MAX_LABELS, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN,
+    MAX_UNIT_BYTES, MAX_Y_AXES,
+};
+use crate::scale::Linear;
+use crate::text::TextMeasurer;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Route {
+    PureLine,
+    PureBar,
+    Mixed,
+}
+
+/// Which layout a chart takes. All series count, hidden ones too.
+pub(crate) fn route(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Route {
+    let bars = series.iter().filter(|s| s.kind == SeriesKind::Bar).count();
+    if series.is_empty() || (bars == 0 && labels.is_empty()) {
+        return Route::PureLine;
+    }
+    let plain = cfg.y_axes.is_empty() && cfg.legend.is_none() && cfg.x_time.is_none();
+    match series {
+        [s] if s.kind == SeriesKind::Bar && s.axis == 0 && plain => Route::PureBar,
+        _ => Route::Mixed,
+    }
+}
+
+/// Where a mixed chart's parts ended up (filled by the mixed path).
+#[derive(Clone, Debug)]
+pub struct MixedLayout {
+    pub plot: Rect,
+    pub x: Linear,
+    pub slot: f64,
+    pub axes: Vec<AxisLayout>,
+    pub x_ticks: Vec<f64>,
+    /// `None` when no legend is asked for or none fits.
+    pub legend: Option<LegendBox>,
+    pub items: Vec<LegendItem>,
+}
+
+#[derive(Debug)]
+pub enum Laid {
+    Line(ChartLayout),
+    Bar(BarLayout),
+    Mixed(MixedLayout),
+}
+
+/// The checks that need no data scan (O(series)); the same order as `validate_lines` for a
+/// pure line chart.
+pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result<(), ConfigError> {
+    use ConfigError::*;
+    if route(cfg, series, labels) == Route::PureLine {
+        return validate_lines(cfg, series);
+    }
+    validate_view(cfg)?;
+    if cfg.y_axes.len() > MAX_Y_AXES {
+        return Err(TooManyAxes);
+    }
+    for a in &cfg.y_axes {
+        if a.unit.len() > MAX_UNIT_BYTES {
+            return Err(UnitTooLong);
+        }
+        let reversed = a.min.zip(a.max).is_some_and(|(lo, hi)| lo > hi);
+        if reversed || ![a.min, a.max].iter().flatten().all(|v| v.is_finite()) {
+            return Err(InvalidDomain);
+        }
+    }
+    if series.len() > MAX_SERIES {
+        return Err(TooManySeries);
+    }
+    // a category axis has one place per name and the lines carry the index as x; otherwise every
+    // series has an x per value
+    let want = |s: &Series| {
+        if labels.is_empty() {
+            s.x.len()
+        } else {
+            labels.len()
+        }
+    };
+    for s in series {
+        if s.name.len() > MAX_NAME_BYTES {
+            return Err(NameTooLong);
+        }
+        if usize::from(s.axis) >= cfg.y_axes.len().max(1) {
+            return Err(InvalidAxisIndex);
+        }
+        if s.y.len() != want(s) || (s.kind == SeriesKind::Line && s.x.len() != s.y.len()) {
+            return Err(LengthMismatch);
+        }
+        if s.y.len() > MAX_SERIES_LEN {
+            return Err(TooManyItems);
+        }
+    }
+    if labels.len() > MAX_LABELS {
+        return Err(TooManyItems);
+    }
+    // grouped bars share one length (and, checked in `build`, one x)
+    let mut shown_bars = series
+        .iter()
+        .filter(|s| s.kind == SeriesKind::Bar && s.visible);
+    if let Some(first) = shown_bars.next() {
+        if shown_bars.any(|s| s.y.len() != first.y.len()) {
+            return Err(LengthMismatch);
+        }
+    }
+    if !within_point_budget(series.iter().map(|s| s.y.len()), cfg.max_points) {
+        return Err(TooManyItems);
+    }
+    Ok(())
+}
+
+/// Lays any chart out into `b` and `legend`. `prevalidated` skips the O(n) x scan of a line
+/// chart, under the promise of `build_lines_prevalidated`.
+#[allow(clippy::too_many_arguments)]
+pub fn build(
+    cfg: &ChartConfig,
+    series: &[Series],
+    labels: &[&str],
+    prevalidated: bool,
+    measurer: &dyn TextMeasurer,
+    scratch: &mut LineScratch,
+    b: &mut Builder,
+    legend: &mut Builder,
+) -> Result<Laid, ConfigError> {
+    match route(cfg, series, labels) {
+        Route::PureLine => if prevalidated {
+            build_chart_prevalidated(cfg, series, measurer, scratch, b, legend)
+        } else {
+            build_chart(cfg, series, measurer, scratch, b, legend)
+        }
+        .map(Laid::Line),
+        Route::PureBar => {
+            b.reset(cfg.width, cfg.height, cfg.dpr);
+            legend.reset(0.0, 0.0, cfg.dpr);
+            validate(cfg, series, labels)?;
+            // route guarantees exactly one series
+            let s = series.first().ok_or(ConfigError::LengthMismatch)?;
+            let cfg = ChartConfig {
+                line_rgba: s.rgba.unwrap_or(PALETTE[0]),
+                ..cfg.clone()
+            };
+            let bars = Bars {
+                labels,
+                x: s.x,
+                values: s.y,
+            };
+            build_bar(&cfg, &bars, measurer, b).map(Laid::Bar)
+        }
+        Route::Mixed => {
+            b.reset(cfg.width, cfg.height, cfg.dpr);
+            legend.reset(0.0, 0.0, cfg.dpr);
+            validate(cfg, series, labels)?;
+            let bars = || {
+                series
+                    .iter()
+                    .filter(|s| s.kind == SeriesKind::Bar && s.visible)
+            };
+            let first = bars().next();
+            // a category axis has one place per name; otherwise the bars share the first shown
+            // bar's x
+            let (x, n) = match (labels.is_empty(), first) {
+                (false, _) => (&[][..], labels.len()),
+                (true, Some(s)) => (s.x, s.y.len()),
+                (true, None) => (&[][..], 0),
+            };
+            if !prevalidated {
+                // x of a category bar is never read; the lines carry the index
+                for s in series {
+                    if labels.is_empty() || s.kind == SeriesKind::Line {
+                        validate_x(s.x)?;
+                    }
+                }
+            }
+            // cheap (one slice compare per extra bar series), so it holds even when prevalidated
+            if labels.is_empty() && bars().any(|s| s.x != x) {
+                return Err(ConfigError::BarXMismatch);
+            }
+            let (at, slot) = spread(labels, x, n, |i| i)?;
+            let mut members = Vec::new();
+            let mut places = 0;
+            for (i, s) in series.iter().enumerate() {
+                if s.kind == SeriesKind::Bar {
+                    if s.visible {
+                        members.push((i, places));
+                    }
+                    places += 1;
+                }
+            }
+            let set = BarSet {
+                at,
+                slot,
+                labels,
+                n: places,
+                members,
+            };
+            // the bars in the window, with room kept for what each line may take (about a
+            // bar's worth of the section per pixel column)
+            // (the window is widened as the frame widens it, so the count matches what is drawn)
+            let in_window = cfg.x_domain.map_or(set.at.len(), |w| {
+                let (a, z) = widen(w, f64::MAX);
+                set.window(a, z).len()
+            });
+            let lines = series
+                .iter()
+                .filter(|s| s.visible && s.kind == SeriesKind::Line)
+                .count();
+            let room = MAX_BARS.saturating_sub(lines.saturating_mul(cfg.width as usize));
+            if in_window.saturating_mul(set.members.len()) > room {
+                return Err(ConfigError::TooManyItems);
+            }
+            let (mut laid, legend_box, items) = compose(cfg, series, measurer, legend, |c| {
+                let f = match frame(c, series, measurer, b, Some(&set))? {
+                    Framed::Empty(l) => {
+                        return Ok(MixedLayout {
+                            plot: l.plot,
+                            x: l.x,
+                            slot,
+                            axes: l.axes,
+                            x_ticks: l.x_ticks,
+                            legend: None,
+                            items: Vec::new(),
+                        })
+                    }
+                    Framed::Ready(f) => f,
+                };
+                draw_bars(series, &set, &f, b);
+                draw_lines(c, series, &f, scratch, b);
+                Ok(MixedLayout {
+                    plot: f.plot,
+                    x: f.x,
+                    slot,
+                    axes: f.axes,
+                    x_ticks: f.x_ticks,
+                    legend: None,
+                    items: Vec::new(),
+                })
+            })?;
+            laid.legend = legend_box;
+            laid.items = items;
+            Ok(Laid::Mixed(laid))
+        }
+    }
+}
+
+/// The bars of every visible bar series, side by side in each slot, clamped to the plot box.
+fn draw_bars(series: &[Series], set: &BarSet, f: &Frame, b: &mut Builder) {
+    let (l, t) = (f64::from(f.plot.x), f64::from(f.plot.y));
+    let (r, bt) = (l + f64::from(f.plot.w), t + f64::from(f.plot.h));
+    for &(si, k) in &set.members {
+        let Some((s, a)) = series
+            .get(si)
+            .zip(series.get(si).and_then(|s| f.axes.get(usize::from(s.axis))))
+        else {
+            continue;
+        };
+        let zero = a.y.map(0.0);
+        let rgba = s.rgba.unwrap_or(PALETTE[si % PALETTE.len()]);
+        for &(x, vi) in set.window(f.x0, f.x1) {
+            let v = s.y.get(vi).copied().unwrap_or(f32::NAN);
+            if !v.is_finite() {
+                b.set_flag(FLAG_HAD_GAPS);
+                continue;
+            }
+            let py = a.y.map(f64::from(v));
+            let (top, bottom) = (py.min(zero).max(t), py.max(zero).min(bt));
+            let (from, to) = group_rect(x, set.slot, k, set.n);
+            let (left, right) = (f.x.map(from).max(l), f.x.map(to).min(r));
+            if top > bottom || right <= left {
+                continue; // wholly outside the plot
+            }
+            b.fill_rect(
+                left as f32,
+                top as f32,
+                (right - left) as f32,
+                (bottom - top) as f32,
+                0.0,
+                rgba,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::{Legend, TimeAxis, YAxis};
+    use crate::text::FixedWidth;
+
+    fn s<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
+        Series {
+            x,
+            y,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind,
+            axis: 0,
+        }
+    }
+
+    const X: [f64; 2] = [0.0, 1.0];
+    const Y: [f32; 2] = [1.0, 2.0];
+
+    fn line() -> Series<'static> {
+        s(SeriesKind::Line, &X, &Y)
+    }
+    fn bar() -> Series<'static> {
+        s(SeriesKind::Bar, &X, &Y)
+    }
+
+    type Run = (Result<Laid, ConfigError>, Vec<u8>, Vec<u8>);
+
+    fn run(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Run {
+        let (mut b, mut l) = (Builder::new(), Builder::new());
+        let r = build(
+            cfg,
+            series,
+            labels,
+            false,
+            &FixedWidth::default(),
+            &mut LineScratch::default(),
+            &mut b,
+            &mut l,
+        );
+        (r, b.finish().bytes.to_vec(), l.finish().bytes.to_vec())
+    }
+
+    /// `build_chart`'s bytes for the same inputs.
+    fn reference(cfg: &ChartConfig, series: &[Series]) -> (Vec<u8>, Vec<u8>) {
+        let (mut b, mut l) = (Builder::new(), Builder::new());
+        let m = FixedWidth::default();
+        build_chart(cfg, series, &m, &mut LineScratch::default(), &mut b, &mut l).unwrap();
+        (b.finish().bytes.to_vec(), l.finish().bytes.to_vec())
+    }
+
+    #[test]
+    fn route_pure_line() {
+        let plain = ChartConfig::default();
+        let with = ChartConfig {
+            legend: Some(Legend::default()),
+            y_axes: vec![YAxis::default()],
+            ..Default::default()
+        };
+        let two = [line(), line()];
+        for cfg in [&plain, &with] {
+            assert_eq!(route(cfg, &two, &[]), Route::PureLine);
+            let (r, bytes, lbytes) = run(cfg, &two, &[]);
+            assert!(matches!(r, Ok(Laid::Line(_))));
+            assert_eq!((bytes, lbytes), reference(cfg, &two));
+        }
+    }
+
+    #[test]
+    fn route_pure_bar() {
+        let cfg = ChartConfig::default();
+        let one = [bar()];
+        let labels = ["a", "b"];
+        assert_eq!(route(&cfg, &one, &labels), Route::PureBar);
+        assert_eq!(route(&cfg, &one, &[]), Route::PureBar);
+        let (r, bytes, _) = run(&cfg, &one, &labels);
+        assert!(matches!(r, Ok(Laid::Bar(_))));
+        let mut b = Builder::new();
+        let bars = Bars {
+            labels: &labels,
+            x: &X,
+            values: &Y,
+        };
+        let cfg = ChartConfig {
+            line_rgba: PALETTE[0],
+            ..cfg
+        };
+        build_bar(&cfg, &bars, &FixedWidth::default(), &mut b).unwrap();
+        assert_eq!(bytes, b.finish().bytes);
+    }
+
+    #[test]
+    fn route_single_bar_with_option_is_mixed() {
+        let one = [bar()];
+        let mut with_axis = bar();
+        with_axis.axis = 1;
+        let cfgs = [
+            ChartConfig {
+                y_axes: vec![YAxis::default()],
+                ..Default::default()
+            },
+            ChartConfig {
+                legend: Some(Legend::default()),
+                ..Default::default()
+            },
+            ChartConfig {
+                x_time: Some(TimeAxis::utc()),
+                ..Default::default()
+            },
+        ];
+        for cfg in &cfgs {
+            assert_eq!(route(cfg, &one, &["a", "b"]), Route::Mixed);
+        }
+        assert_eq!(
+            route(&ChartConfig::default(), &[with_axis], &[]),
+            Route::Mixed
+        );
+    }
+
+    #[test]
+    fn route_mixed_kinds() {
+        let cfg = ChartConfig::default();
+        assert_eq!(route(&cfg, &[bar(), bar()], &[]), Route::Mixed);
+        assert_eq!(route(&cfg, &[bar(), line()], &[]), Route::Mixed);
+        assert_eq!(route(&cfg, &[line(), line()], &["a", "b"]), Route::Mixed);
+        let mut hidden = line();
+        hidden.visible = false;
+        assert_eq!(route(&cfg, &[bar(), hidden], &[]), Route::Mixed);
+    }
+
+    #[test]
+    fn zero_series_with_labels_is_empty_chart() {
+        let cfg = ChartConfig::default();
+        let (r, bytes, lbytes) = run(&cfg, &[], &["a"]);
+        assert!(matches!(r, Ok(Laid::Line(_))));
+        assert_eq!((bytes, lbytes), reference(&cfg, &[]));
+    }
+
+    #[test]
+    fn config_error_order_is_kept() {
+        let cfg = ChartConfig {
+            dpr: 0.0,
+            ..Default::default()
+        };
+        let x = [1.0, 0.0];
+        let unsorted = [s(SeriesKind::Line, &x, &Y)];
+        let (r, _, _) = run(&cfg, &unsorted, &[]);
+        assert_eq!(r.unwrap_err(), ConfigError::InvalidDpr);
+        let (r, _, _) = run(&ChartConfig::default(), &unsorted, &[]);
+        assert_eq!(r.unwrap_err(), ConfigError::UnsortedX);
+    }
+
+    // the mixed path
+
+    use crate::dl::ops::FLAG_DROPPED_OPS;
+    use crate::dl::{decode, Op};
+
+    const IDX: [f64; 3] = [0.0, 1.0, 2.0];
+    const V: [f32; 3] = [3.0, 5.0, 4.0];
+    const NAMES: [&str; 3] = ["a", "b", "c"];
+
+    fn mixed(r: Result<Laid, ConfigError>) -> MixedLayout {
+        match r.expect("builds") {
+            Laid::Mixed(m) => m,
+            other => panic!("not mixed: {other:?}"),
+        }
+    }
+
+    fn ops(bytes: &[u8]) -> Vec<Op> {
+        decode(bytes).expect("decodes").ops
+    }
+
+    fn category_chart() -> [Series<'static>; 2] {
+        [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Line, &IDX, &V)]
+    }
+
+    /// Vertical lines in the grid colour: the x grid of a numeric axis.
+    fn vertical_grid(o: &[Op], grid: u32) -> usize {
+        o.iter()
+            .filter(|o| matches!(o, Op::Line { x0, x1, rgba, .. } if x0 == x1 && *rgba == grid))
+            .count()
+    }
+
+    #[test]
+    fn bars_are_emitted_before_the_clip() {
+        let (r, bytes, _) = run(&ChartConfig::default(), &category_chart(), &NAMES);
+        mixed(r);
+        let o = ops(&bytes);
+        let clip = o
+            .iter()
+            .position(|o| matches!(o, Op::ClipRect { .. }))
+            .unwrap();
+        let fills: Vec<usize> = (0..o.len())
+            .filter(|&i| matches!(o[i], Op::FillRect { .. }))
+            .collect();
+        assert_eq!(fills.len(), 3);
+        assert!(fills.iter().all(|&i| i < clip));
+        let poly = o
+            .iter()
+            .position(|o| matches!(o, Op::Polyline { .. }))
+            .unwrap();
+        assert!(poly > clip);
+    }
+
+    #[test]
+    fn single_bar_with_legend_is_drawn_with_legend() {
+        let one = [s(SeriesKind::Bar, &IDX, &V)];
+        let plain = match run(&ChartConfig::default(), &one, &NAMES).0.unwrap() {
+            Laid::Bar(l) => l,
+            other => panic!("{other:?}"),
+        };
+        let cfg = ChartConfig {
+            legend: Some(Legend::default()),
+            ..Default::default()
+        };
+        let (r, _, legend) = run(&cfg, &one, &NAMES);
+        let m = mixed(r);
+        assert!(m.legend.is_some());
+        assert!(m.plot.h < plain.plot.h);
+        assert!(!ops(&legend).is_empty());
+    }
+
+    #[test]
+    fn single_bar_axis_has_baseline_on_the_axis() {
+        let cfg = ChartConfig {
+            y_axes: vec![YAxis::default()],
+            ..Default::default()
+        };
+        let one = [s(SeriesKind::Bar, &X, &Y)];
+        let m = mixed(run(&cfg, &one, &[]).0);
+        let y = m.axes[0].y;
+        assert_eq!((y.d0, y.d1), (0.0, 2.0));
+        let bottom = f64::from(m.plot.y) + f64::from(m.plot.h);
+        assert!((y.map(0.0) - bottom).abs() < 1e-3);
+    }
+
+    #[test]
+    fn two_axes_share_rows_and_zero_is_a_tick_row() {
+        let cfg = ChartConfig {
+            y_axes: vec![
+                YAxis::default(),
+                YAxis {
+                    unit: "%".into(),
+                    side: crate::layout::Side::Right,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let hi = [5.0f32, 9.0, 7.0];
+        let rate = [0.1f32, 0.4, 0.2];
+        let sr = [
+            s(SeriesKind::Bar, &IDX, &hi),
+            Series {
+                axis: 1,
+                ..s(SeriesKind::Line, &IDX, &rate)
+            },
+        ];
+        let m = mixed(run(&cfg, &sr, &NAMES).0);
+        assert_eq!(m.axes[0].ticks.len(), m.axes[1].ticks.len());
+        assert!(m.axes[0].y.d0 <= 0.0);
+        assert!(
+            m.axes[0].ticks.iter().any(|t| t.abs() < 1e-9),
+            "{:?}",
+            m.axes[0].ticks
+        );
+    }
+
+    #[test]
+    fn window_without_bars_uses_line_fit() {
+        let bx: Vec<f64> = (0..5).map(f64::from).collect();
+        let by = [1.0f32; 5];
+        let lx: Vec<f64> = (0..=20).map(f64::from).collect();
+        let ly: Vec<f32> = (0..=20).map(|i| i as f32).collect();
+        let sr = [s(SeriesKind::Bar, &bx, &by), s(SeriesKind::Line, &lx, &ly)];
+        let cfg = ChartConfig {
+            x_domain: Some((10.0, 20.0)),
+            ..Default::default()
+        };
+        let (r, bytes, _) = run(&cfg, &sr, &[]);
+        let m = mixed(r);
+        let want = crate::layout::axes::single_domain(Some((10.0, 20.0)), None, None);
+        assert_eq!((m.axes[0].y.d0 as f32, m.axes[0].y.d1 as f32), want);
+        assert!(ops(&bytes).iter().any(|o| matches!(o, Op::Polyline { .. })));
+    }
+
+    #[test]
+    fn line_wider_than_bars_is_not_padded() {
+        let bx: Vec<f64> = (0..5).map(f64::from).collect();
+        let by = [1.0f32; 5];
+        let lx = [-10.0, 10.0];
+        let sr = [s(SeriesKind::Bar, &bx, &by), s(SeriesKind::Line, &lx, &Y)];
+        let m = mixed(run(&ChartConfig::default(), &sr, &[]).0);
+        assert_eq!((m.x.d0, m.x.d1), (-10.0, 10.0));
+    }
+
+    #[test]
+    fn category_axis_draws_names_and_no_vertical_grid() {
+        let cfg = ChartConfig::default();
+        let (r, bytes, _) = run(&cfg, &category_chart(), &NAMES);
+        let m = mixed(r);
+        assert_eq!((m.x.d0, m.x.d1), (-0.5, 2.5));
+        let o = ops(&bytes);
+        for n in NAMES {
+            assert!(
+                o.iter()
+                    .any(|o| matches!(o, Op::Text { text, .. } if text == n)),
+                "{n}"
+            );
+        }
+        assert!(!o
+            .iter()
+            .any(|o| matches!(o, Op::Text { text, .. } if text == "0.5")));
+        assert_eq!(vertical_grid(&o, cfg.grid_rgba), 0);
+        // a value axis has vertical grid lines
+        let sr = [s(SeriesKind::Bar, &X, &Y), s(SeriesKind::Line, &X, &Y)];
+        let (_, bytes, _) = run(&cfg, &sr, &[]);
+        assert!(vertical_grid(&ops(&bytes), cfg.grid_rgba) > 0);
+    }
+
+    #[test]
+    fn category_bar_chart_with_legend_has_no_vertical_grid() {
+        let cfg = ChartConfig {
+            legend: Some(Legend::default()),
+            ..Default::default()
+        };
+        let one = [s(SeriesKind::Bar, &IDX, &V)];
+        let (r, bytes, _) = run(&cfg, &one, &NAMES);
+        mixed(r);
+        assert_eq!(vertical_grid(&ops(&bytes), cfg.grid_rgba), 0);
+    }
+
+    #[test]
+    fn hidden_bar_series_leaves_its_place_empty() {
+        let big = [1000.0f32, 1000.0, 1000.0];
+        let sr = [
+            s(SeriesKind::Bar, &IDX, &V),
+            Series {
+                visible: false,
+                ..s(SeriesKind::Bar, &IDX, &big)
+            },
+        ];
+        let (r, bytes, _) = run(&ChartConfig::default(), &sr, &NAMES);
+        let m = mixed(r);
+        let fills: Vec<(f32, f32)> = ops(&bytes)
+            .iter()
+            .filter_map(|o| match o {
+                Op::FillRect { x, w, .. } => Some((*x, *w)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills.len(), 3);
+        // place 0 of 2: left of the slot centre, not centred on it
+        let (x, w) = fills[0];
+        assert!(f64::from(x + w) <= m.x.map(0.0) + 1e-3);
+        // the hidden values do not stretch the axis
+        assert_eq!(m.axes[0].y.d1, 5.0);
+    }
+
+    // grouped bars and the checks of the mixed route
+
+    fn run_pre(cfg: &ChartConfig, series: &[Series], labels: &[&str], pre: bool) -> Run {
+        let (mut b, mut l) = (Builder::new(), Builder::new());
+        let r = build(
+            cfg,
+            series,
+            labels,
+            pre,
+            &FixedWidth::default(),
+            &mut LineScratch::default(),
+            &mut b,
+            &mut l,
+        );
+        (r, b.finish().bytes.to_vec(), l.finish().bytes.to_vec())
+    }
+
+    fn err(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> ConfigError {
+        run(cfg, series, labels).0.unwrap_err()
+    }
+
+    fn fills(bytes: &[u8]) -> Vec<(f32, f32)> {
+        ops(bytes)
+            .iter()
+            .filter_map(|o| match o {
+                Op::FillRect { x, w, .. } => Some((*x, *w)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn two_bar_series_with_different_x_values_is_bar_x_mismatch() {
+        let (a, b) = ([0.0, 1.0, 2.0], [0.0, 1.0, 3.0]);
+        let sr = [s(SeriesKind::Bar, &a, &V), s(SeriesKind::Bar, &b, &V)];
+        let e = err(&ChartConfig::default(), &sr, &[]);
+        assert_eq!(e, ConfigError::BarXMismatch);
+        assert_eq!(e.code(), 21);
+        // config errors come first
+        let cfg = ChartConfig {
+            dpr: 0.0,
+            ..Default::default()
+        };
+        assert_eq!(err(&cfg, &sr, &[]), ConfigError::InvalidDpr);
+    }
+
+    #[test]
+    fn two_bar_series_with_different_lengths_is_length_mismatch() {
+        let sr = [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Bar, &X, &Y)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &[]),
+            ConfigError::LengthMismatch
+        );
+    }
+
+    #[test]
+    fn series_with_x_and_y_of_different_lengths_is_length_mismatch() {
+        let sr = [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Line, &IDX, &Y)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &[]),
+            ConfigError::LengthMismatch
+        );
+    }
+
+    #[test]
+    fn category_chart_line_length_must_equal_labels() {
+        let (x4, y4) = ([0.0, 1.0, 2.0, 3.0], [1.0f32, 2.0, 3.0, 4.0]);
+        for sr in [
+            [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Line, &X, &Y)],
+            [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Line, &x4, &y4)],
+        ] {
+            assert_eq!(
+                err(&ChartConfig::default(), &sr, &NAMES),
+                ConfigError::LengthMismatch
+            );
+        }
+        // a bar series too
+        let sr = [s(SeriesKind::Bar, &X, &Y), s(SeriesKind::Line, &IDX, &V)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &NAMES),
+            ConfigError::LengthMismatch
+        );
+        // a line whose x is shorter than its values would be misdrawn
+        let sr = [s(SeriesKind::Line, &X, &V)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &NAMES),
+            ConfigError::LengthMismatch
+        );
+    }
+
+    #[test]
+    fn too_many_labels_is_too_many_items() {
+        let n = crate::limits::MAX_LABELS + 1;
+        let names: Vec<String> = (0..n).map(|i| i.to_string()).collect();
+        let labels: Vec<&str> = names.iter().map(String::as_str).collect();
+        let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
+        let y = vec![1.0f32; n];
+        let sr = [s(SeriesKind::Bar, &x, &y), s(SeriesKind::Line, &x, &y)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &labels),
+            ConfigError::TooManyItems
+        );
+    }
+
+    #[test]
+    fn point_budget_covers_every_series() {
+        let cfg = ChartConfig {
+            max_points: 3,
+            ..Default::default()
+        };
+        let sr = [s(SeriesKind::Bar, &X, &Y), s(SeriesKind::Line, &X, &Y)];
+        assert_eq!(err(&cfg, &sr, &[]), ConfigError::TooManyItems);
+        let cfg = ChartConfig {
+            max_points: 4,
+            ..Default::default()
+        };
+        assert!(run(&cfg, &sr, &[]).0.is_ok());
+    }
+
+    #[test]
+    fn bar_x_mismatch_holds_when_prevalidated() {
+        let (a, b) = ([0.0, 1.0, 2.0], [0.0, 1.0, 3.0]);
+        let sr = [s(SeriesKind::Bar, &a, &V), s(SeriesKind::Bar, &b, &V)];
+        let (mut bl, mut lg) = (Builder::new(), Builder::new());
+        let r = build(
+            &ChartConfig::default(),
+            &sr,
+            &[],
+            true,
+            &FixedWidth::default(),
+            &mut LineScratch::default(),
+            &mut bl,
+            &mut lg,
+        );
+        assert_eq!(r.unwrap_err(), ConfigError::BarXMismatch);
+    }
+
+    #[test]
+    fn prevalidated_skips_the_x_scans() {
+        let bad = [1.0, 0.0];
+        let sr = [s(SeriesKind::Bar, &bad, &Y), s(SeriesKind::Bar, &bad, &Y)];
+        let cfg = ChartConfig::default();
+        assert_eq!(
+            run_pre(&cfg, &sr, &[], false).0.unwrap_err(),
+            ConfigError::UnsortedX
+        );
+        assert!(run_pre(&cfg, &sr, &[], true).0.is_ok());
+        // the shared-x compare is cheap and stays on
+        let other = [0.0, 3.0];
+        let sr = [s(SeriesKind::Bar, &X, &Y), s(SeriesKind::Bar, &other, &Y)];
+        assert_eq!(
+            run_pre(&cfg, &sr, &[], false).0.unwrap_err(),
+            ConfigError::BarXMismatch
+        );
+        assert_eq!(
+            run_pre(&cfg, &sr, &[], true).0.unwrap_err(),
+            ConfigError::BarXMismatch
+        );
+        // lengths are config, checked either way
+        let sr = [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Bar, &X, &Y)];
+        assert_eq!(
+            run_pre(&cfg, &sr, &[], true).0.unwrap_err(),
+            ConfigError::LengthMismatch
+        );
+    }
+
+    #[test]
+    fn unsorted_line_x_is_found_on_a_category_chart() {
+        let bad = [1.0, 0.0, 2.0];
+        let sr = [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Line, &bad, &V)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &NAMES),
+            ConfigError::UnsortedX
+        );
+    }
+
+    #[test]
+    fn grouped_bars_one_nan_keeps_the_other_bar() {
+        let b = [3.0f32, f32::NAN, 4.0];
+        let sr = [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Bar, &IDX, &b)];
+        let (r, bytes, _) = run(&ChartConfig::default(), &sr, &NAMES);
+        let m = mixed(r);
+        let f = fills(&bytes);
+        assert_eq!(f.len(), 5);
+        assert_ne!(decode(&bytes).unwrap().header.flags & FLAG_HAD_GAPS, 0);
+        let at = |k: usize| m.x.map(group_rect(1.0, 1.0, k, 2).0) as f32;
+        assert!(f.iter().any(|p| (p.0 - at(0)).abs() < 1e-3));
+        assert!(!f.iter().any(|p| (p.0 - at(1)).abs() < 1e-3));
+    }
+
+    #[test]
+    fn grouped_bars_are_side_by_side() {
+        let sr = [s(SeriesKind::Bar, &IDX, &V), s(SeriesKind::Bar, &IDX, &V)];
+        let (r, bytes, _) = run(&ChartConfig::default(), &sr, &NAMES);
+        let m = mixed(r);
+        let f = fills(&bytes);
+        assert_eq!(f.len(), 6);
+        let (a, b) = (f[0], f[3]); // position 0 of each series
+        assert!((a.0 + a.1 - b.0).abs() < 1e-3);
+        let slot_px = (m.x.map(1.0) - m.x.map(0.0)).abs() as f32;
+        assert!(((a.1 + b.1) - 0.8 * slot_px).abs() < 1e-3);
+    }
+
+    #[test]
+    fn too_many_bars_with_lines_is_too_many_items() {
+        let n = crate::limits::MAX_BARS - 10;
+        let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
+        let y = vec![1.0f32; n];
+        // bars across series
+        let sr = [s(SeriesKind::Bar, &x, &y), s(SeriesKind::Bar, &x, &y)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &[]),
+            ConfigError::TooManyItems
+        );
+        // room is kept for the line
+        let sr = [s(SeriesKind::Bar, &x, &y), s(SeriesKind::Line, &x, &y)];
+        assert_eq!(
+            err(&ChartConfig::default(), &sr, &[]),
+            ConfigError::TooManyItems
+        );
+        // a window with few bars is fine
+        let cfg = ChartConfig {
+            x_domain: Some((0.0, 100.0)),
+            ..Default::default()
+        };
+        let (r, bytes, _) = run(&cfg, &sr, &[]);
+        mixed(r);
+        assert_eq!(decode(&bytes).unwrap().header.flags & FLAG_DROPPED_OPS, 0);
+    }
+
+    #[test]
+    fn error_16_is_reserved() {
+        assert_eq!(ConfigError::BarSeriesUnsupported.code(), 16);
+        let cfg = ChartConfig::default();
+        let sr = [bar(), line()];
+        assert!(run(&cfg, &sr, &[]).0.is_ok());
+        assert_eq!(
+            validate_lines(&cfg, &sr),
+            Err(ConfigError::BarSeriesUnsupported)
+        );
+        let (mut b, mut l) = (Builder::new(), Builder::new());
+        let m = FixedWidth::default();
+        let mut sc = LineScratch::default();
+        assert_eq!(
+            crate::layout::line::build_lines(&cfg, &sr, &m, &mut sc, &mut b).unwrap_err(),
+            ConfigError::BarSeriesUnsupported
+        );
+        assert_eq!(
+            build_chart(&cfg, &sr, &m, &mut sc, &mut b, &mut l).unwrap_err(),
+            ConfigError::BarSeriesUnsupported
+        );
+    }
+
+    #[test]
+    fn hidden_series_do_not_shift_the_group() {
+        let sr = [
+            s(SeriesKind::Bar, &IDX, &V),
+            Series {
+                visible: false,
+                ..s(SeriesKind::Bar, &IDX, &V)
+            },
+            s(SeriesKind::Bar, &IDX, &V),
+        ];
+        let (r, bytes, _) = run(&ChartConfig::default(), &sr, &NAMES);
+        let m = mixed(r);
+        let f = fills(&bytes);
+        assert_eq!(f.len(), 6);
+        let at = |k: usize| m.x.map(group_rect(0.0, 1.0, k, 3).0) as f32;
+        assert!((f[0].0 - at(0)).abs() < 1e-3);
+        assert!((f[3].0 - at(2)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn first_bar_series_hidden_still_gives_the_shared_x() {
+        let sr = [
+            Series {
+                visible: false,
+                ..s(SeriesKind::Bar, &X, &Y)
+            },
+            s(SeriesKind::Bar, &IDX, &V),
+        ];
+        // the hidden series is never drawn, so it may differ
+        let (r, bytes, _) = run(&ChartConfig::default(), &sr, &[]);
+        mixed(r);
+        assert_eq!(fills(&bytes).len(), 3);
+    }
+}

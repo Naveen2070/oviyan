@@ -1,0 +1,28 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=24 floats=100 ints=71 text=24
+Line x0=26.40 y0=121.50 x1=311.40 y1=121.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=26.40 y0=88.50 x1=311.40 y1=88.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=26.40 y0=56.50 x1=311.40 y1=56.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=26.40 y0=24.50 x1=311.40 y1=24.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=26.50 y0=8.00 x1=26.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=26.40 y0=153.50 x1=311.40 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=22.40 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=22.40 y=121.24 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "20"
+Text x=22.40 y=88.89 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "40"
+Text x=22.40 y=56.53 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "60"
+Text x=22.40 y=24.18 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "80"
+Text x=54.90 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Jan"
+Text x=111.90 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Feb"
+Text x=168.90 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mar"
+Text x=225.90 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Apr"
+Text x=282.90 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "May"
+FillRect x=32.10 y=105.07 w=45.60 h=48.53 r=0.00 rgba=#2C5282FF
+FillRect x=89.10 y=40.36 w=45.60 h=113.24 r=0.00 rgba=#2C5282FF
+FillRect x=146.10 y=72.71 w=45.60 h=80.89 r=0.00 rgba=#2C5282FF
+FillRect x=203.10 y=8.00 w=45.60 h=145.60 r=0.00 rgba=#2C5282FF
+FillRect x=260.10 y=137.42 w=45.60 h=16.18 r=0.00 rgba=#2C5282FF
+ClipRect x=26.40 y=8.00 w=285.00 h=145.60
+Polyline w=1.50 rgba=#D9621EFF dash=0 caps=butt n=5 pts=(54.90,88.89) (111.90,80.80) (168.90,56.53) (225.90,64.62) (282.90,24.18)
+Restore

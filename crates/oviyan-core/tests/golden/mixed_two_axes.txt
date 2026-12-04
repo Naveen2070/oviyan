@@ -1,0 +1,38 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000000
+counts ops=34 floats=134 ints=115 text=46
+Line x0=33.60 y0=129.50 x1=285.60 y1=129.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=105.50 x1=285.60 y1=105.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=80.50 x1=285.60 y1=80.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=56.50 x1=285.60 y1=56.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.60 y0=32.50 x1=285.60 y1=32.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=33.50 y0=32.40 x1=33.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=285.50 y0=32.40 x1=285.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=33.60 y0=153.50 x1=285.60 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=29.60 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "0"
+Text x=29.60 y=129.36 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "20"
+Text x=29.60 y=105.12 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "40"
+Text x=29.60 y=80.88 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "60"
+Text x=29.60 y=56.64 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "80"
+Text x=29.60 y=32.40 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "100"
+Text x=289.60 y=153.60 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0.0"
+Text x=289.60 y=129.36 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0.2"
+Text x=289.60 y=105.12 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0.4"
+Text x=289.60 y=80.88 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0.6"
+Text x=289.60 y=56.64 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "0.8"
+Text x=289.60 y=32.40 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "1.0"
+Text x=289.60 y=8.00 size=12.00 rgba=#1A202CFF font=0 align=left/top dir=auto "%"
+Text x=58.80 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Jan"
+Text x=109.20 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Feb"
+Text x=159.60 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Mar"
+Text x=210.00 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "Apr"
+Text x=260.40 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "May"
+FillRect x=38.64 y=117.24 w=40.32 h=36.36 r=0.00 rgba=#2C5282FF
+FillRect x=89.04 y=68.76 w=40.32 h=84.84 r=0.00 rgba=#2C5282FF
+FillRect x=139.44 y=93.00 w=40.32 h=60.60 r=0.00 rgba=#2C5282FF
+FillRect x=189.84 y=44.52 w=40.32 h=109.08 r=0.00 rgba=#2C5282FF
+FillRect x=240.24 y=141.48 w=40.32 h=12.12 r=0.00 rgba=#2C5282FF
+ClipRect x=33.60 y=32.40 w=252.00 h=121.20
+Polyline w=1.50 rgba=#D9621EFF dash=0 caps=butt n=5 pts=(58.80,141.48) (109.20,105.12) (159.60,129.36) (210.00,93.00) (260.40,117.24)
+Restore

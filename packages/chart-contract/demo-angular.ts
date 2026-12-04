@@ -5,6 +5,7 @@ import { Component, computed, signal } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { OviyanChartComponent, type Series } from "@oviyan/angular";
 import {
+  hoverTip,
   istAxis,
   middle,
   quarterAxis,
@@ -16,6 +17,7 @@ import {
   months,
   randomValues,
   rightLegend,
+  soloTip,
   spring,
   timed,
   two,
@@ -38,6 +40,8 @@ class Demo {
   readonly zoomBars = zoomBars;
   readonly zoomMixed = zoomMixed;
   readonly valueAxis = valueAxis;
+  readonly hoverTip = hoverTip;
+  readonly soloTip = soloTip;
   readonly volts = volts;
   readonly unitAxes = unitAxes;
   readonly many = many;
@@ -84,6 +88,9 @@ Component({
     <oviyan-chart [series]="many" [width]="600" [height]="260" />
     <oviyan-chart [series]="many" [legend]="lineLegend" [width]="600" [height]="220" />
     <oviyan-chart [series]="many" [legend]="rightLegend" [width]="600" [height]="220" />
+    <h2>Hover tooltip: grouped, then solo (one row); a tap pins it on a touch screen</h2>
+    <oviyan-chart [series]="two" [tooltip]="hoverTip" [width]="600" [height]="220" />
+    <oviyan-chart [series]="two" [tooltip]="soloTip" [width]="600" [height]="220" />
     <h2>Time axis in UTC, then in IST through an offset</h2>
     <oviyan-chart [series]="timed" [xAxis]="utcAxis" [width]="600" [height]="220" />
     <oviyan-chart [series]="timed" [xAxis]="istAxis" [width]="600" [height]="220" />

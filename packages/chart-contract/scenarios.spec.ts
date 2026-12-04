@@ -593,3 +593,90 @@ test("more than 10,000 bars log one warning, however often the chart redraws", a
   expect(warnings).toHaveLength(1);
   expect(await errors(page)).toEqual([]);
 });
+
+const hoverLines = (tooltip: Props["tooltip"] = {}): Props => ({
+  series: [
+    { type: "line", name: "a", x: [0, 1, 2, 3, 4], y: [1, 3, 2, 5, 4] },
+    { type: "line", name: "b", x: [0, 1, 2, 3, 4], y: [2, 2, 3, 3, 4] },
+  ],
+  tooltip,
+});
+const tip = (page: Page) => page.locator("#host .oviyan-tooltip");
+const rows = (page: Page) => tip(page).locator("> div").count();
+const hovers = (page: Page) => page.evaluate(() => window.contract.hovers);
+
+test("shows a tooltip on hover with the series values", async ({ page }) => {
+  await drawn(page, hoverLines());
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect(tip(page)).toBeVisible();
+  await expect(tip(page)).toContainText("a: ");
+  await expect(tip(page)).toContainText("b: ");
+  expect(await rows(page)).toBe(3);
+  expect((await hovers(page)).at(-1)).toMatchObject({ mode: "grouped", rows: 2 });
+  // a re-render with an equal, new tooltip object keeps the box (no re-attach, no clear)
+  await set(page, hoverLines());
+  await expect(tip(page)).toBeVisible();
+  expect(await errors(page)).toEqual([]);
+});
+
+test("formats x through formatX", async ({ page }) => {
+  await drawn(page, hoverLines({ formatX: true }));
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect(tip(page)).toContainText(/^x=\d/);
+});
+
+test("solo shows one row", async ({ page }) => {
+  await drawn(page, hoverLines({ mode: "solo" }));
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect(tip(page)).toBeVisible();
+  expect(await rows(page)).toBe(2);
+  expect((await hovers(page)).at(-1)).toMatchObject({ mode: "solo", rows: 1 });
+});
+
+test("onHover receives null on leave", async ({ page }) => {
+  await drawn(page, hoverLines());
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect.poll(async () => (await hovers(page)).length).toBeGreaterThan(0);
+  await page.mouse.move(2, 2);
+  await expect.poll(async () => (await hovers(page)).at(-1)).toBeNull();
+  await expect(tip(page)).toBeHidden();
+});
+
+test("unmounting while the tooltip is shown removes it and ends with onHover(null)", async ({ page }) => {
+  await drawn(page, hoverLines());
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect(tip(page)).toBeVisible();
+  await page.evaluate(() => window.contract.unmount());
+  await expect(tip(page)).toHaveCount(0);
+  expect((await hovers(page)).at(-1)).toBeNull();
+  expect(await errors(page)).toEqual([]);
+});
+
+test("tooltip.render writes the box itself", async ({ page }) => {
+  await drawn(page, hoverLines({ render: true }));
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect(tip(page)).toHaveText("custom:2");
+  expect((await hovers(page)).at(-1)).toMatchObject({ mode: "grouped", rows: 2 });
+  expect(await errors(page)).toEqual([]);
+});
+
+test("a formatX that throws is contained: the chart keeps drawing and a warning is logged", async ({ page }) => {
+  const [thrown, warnings]: string[][] = [[], []];
+  page.on("pageerror", (e) => thrown.push(e.message));
+  page.on("console", (m) => m.type() === "warning" && warnings.push(m.text()));
+  await drawn(page, hoverLines({ formatX: "throw" }));
+  const p = await plot(page);
+  await page.mouse.move(p.x(0.5), p.y);
+  await expect.poll(() => warnings.some((w) => w.includes("tooltip callback threw"))).toBe(true);
+  const before = (await look(page)).ink;
+  await set(page, { ...hoverLines({ formatX: "throw" }), series: [{ type: "line", y: [5, 1, 4, 2, 8] }] });
+  await expect.poll(async () => (await look(page)).ink).not.toBe(before);
+  expect(thrown).toEqual([]);
+  expect(await errors(page)).toEqual([]);
+});

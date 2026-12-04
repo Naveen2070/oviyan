@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import { createApplication } from "@angular/platform-browser";
 import { OviyanChartComponent } from "@oviyan/angular";
-import { frames, install, type OnError, type View } from "./adapter.ts";
+import { frames, install, onHover, tooltipOf, type OnError, type View } from "./adapter.ts";
 
 declare const Zone: { current: { name: string } };
 
@@ -32,7 +32,7 @@ let current: OnError = () => {};
 let recording = false;
 let watched: View | undefined;
 const many: ComponentRef<OviyanChartComponent>[] = [];
-const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport", "group", "interactive", "drag", "slider"] as const;
+const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport", "group", "interactive", "drag", "slider", "tooltip"] as const;
 
 /** An ordinary parent whose template binds the chart's error, starting with invalid options. */
 class Parent {
@@ -65,12 +65,13 @@ install({
       const element = host.appendChild(document.createElement("oviyan-chart"));
       chart = createComponent(OviyanChartComponent, { environmentInjector: app.injector, hostElement: element });
       chart.instance.viewport$.subscribe(({ min, max, seq }) => (watched = { min, max, seq }));
+      chart.instance.hover.subscribe(onHover);
       chart.instance.chartError.subscribe(({ code, message }) => {
         errorsInZone.push(NgZone.isInAngularZone());
         current(code, message);
       });
     }
-    for (const name of inputs) chart.setInput(name, props[name]);
+    for (const name of inputs) chart.setInput(name, name === "tooltip" ? tooltipOf(props.tooltip) : props[name]);
     if (!recording) {
       recording = true;
       // on top of the adapter's counter, which install() has put in place by now
@@ -96,7 +97,7 @@ install({
         many[i] = createComponent(OviyanChartComponent, { environmentInjector: app.injector, hostElement: element });
         many[i].instance.chartError.subscribe(({ code, message }) => current(code, message));
       }
-      for (const name of inputs) many[i].setInput(name, props[name]);
+      for (const name of inputs) many[i].setInput(name, name === "tooltip" ? tooltipOf(props.tooltip) : props[name]);
     });
     app.injector.get(NgZone).run(() => {
       for (const ref of many) if (!ref.hostView.destroyed) app.attachView(ref.hostView);

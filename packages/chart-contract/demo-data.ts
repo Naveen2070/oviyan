@@ -21,6 +21,10 @@ export const zoomMixed = [
   { type: "line" as const, name: "Line", x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 50 + 25 * Math.sin(i / 6)) },
 ];
 
+/** Tooltip settings for the hover demos; constants, so the components never see a new object. */
+export const hoverTip = {};
+export const soloTip = { mode: "solo" as const };
+
 /** Several line series: one per step 2a-2c page section. */
 export const two = [
   { type: "line" as const, name: "Inlet", y: [1, 2, 1, 2, 1] },

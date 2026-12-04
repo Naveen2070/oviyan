@@ -16,9 +16,16 @@ export type Props = {
   interactive?: boolean;
   drag?: "pan" | "zoom";
   slider?: boolean;
+  /**
+   * Functions cannot cross from the test page, so markers stand for them: `formatX: true` is
+   * `x=<value>`, `formatX: "throw"` throws, `render: true` writes `custom:<rows>` into the box.
+   */
+  tooltip?: false | { mode?: "grouped" | "solo"; formatX?: true | "throw"; render?: true };
 };
 export type View = { min: number; max: number; seq: number };
 export type Event = View & { final: boolean };
+/** What `onHover` last said, cut down to what the scenarios compare. */
+export type Hovered = { mode: string; x: number; rows: number } | null;
 export type OnError = (code: number, message: string) => void;
 
 /** The viewport calls of the mounted component, however its framework exposes them. */
@@ -61,11 +68,29 @@ export interface Contract {
   unlisten(id: number): void;
   events: (Event & { id: number })[];
   watched(): View | undefined;
+  hovers: Hovered[];
   errors: { handler: number; code: number }[];
   /** How many times any chart canvas was cleared for a redraw. */
   draws(): number;
   memory(): number;
 }
+
+export const hovers: Hovered[] = [];
+/** The same `onHover` for every render, recording into `contract.hovers`. */
+export const onHover = (e: { mode: string; x: number; hits: unknown[] } | null) =>
+  void hovers.push(e && { mode: e.mode, x: e.x, rows: e.hits.length });
+/** The props as the component takes them: the `formatX` marker becomes a function. */
+export const tooltipOf = (p: Props["tooltip"]) =>
+  p && {
+    ...p,
+    formatX: p.formatX
+      ? (x: number) => {
+          if (p.formatX === "throw") throw new Error("host formatX bug");
+          return `x=${x}`;
+        }
+      : undefined,
+    render: p.render ? (e: { hits: unknown[] }, box: HTMLElement) => void (box.textContent = `custom:${e.hits.length}`) : undefined,
+  };
 
 export const frames = async (n = 2) => {
   for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
@@ -108,6 +133,7 @@ export function install(framework: Framework): void {
     unlisten: (id) => (listeners.get(id)?.(), void listeners.delete(id)),
     events,
     watched: () => framework.watched(),
+    hovers,
     errors,
     draws: () => draws,
     memory: memoryBytes,

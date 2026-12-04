@@ -1,8 +1,11 @@
 export type {
   ChartOptions,
+  HoverEvent,
+  HoverHit,
   Legend,
   Series,
   TimeTier,
+  TooltipOptions,
   ViewportEvent,
   ViewportRange,
   XAxis,

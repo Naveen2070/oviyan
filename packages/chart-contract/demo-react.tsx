@@ -3,6 +3,7 @@ import { Chart, useViewport, type ChartViewportHandle, type Series } from "@oviy
 import { StrictMode, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  hoverTip,
   istAxis,
   middle,
   quarterAxis,
@@ -14,6 +15,7 @@ import {
   months,
   randomValues,
   rightLegend,
+  soloTip,
   spring,
   timed,
   two,
@@ -56,6 +58,9 @@ function Demo() {
       <Chart series={many} width={600} height={260} />
       <Chart series={many} legend={lineLegend} width={600} height={220} />
       <Chart series={many} legend={rightLegend} width={600} height={220} />
+      <h2>Hover tooltip: grouped, then solo (one row); a tap pins it on a touch screen</h2>
+      <Chart series={two} tooltip={hoverTip} width={600} height={220} />
+      <Chart series={two} tooltip={soloTip} width={600} height={220} />
       <h2>Time axis in UTC, then in IST through an offset</h2>
       <Chart series={timed} xAxis={utcAxis} width={600} height={220} />
       <Chart series={timed} xAxis={istAxis} width={600} height={220} />

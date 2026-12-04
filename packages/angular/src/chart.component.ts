@@ -3,16 +3,16 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   effect,
   ElementRef,
   inject,
   input,
   NgZone,
+  type OnDestroy,
   output,
   PLATFORM_ID,
 } from "@angular/core";
-import type { Legend, Series, ViewportEvent, ViewportRange, XAxis, YAxis } from "@oviyan/chart";
+import type { HoverEvent, Legend, Series, TooltipOptions, ViewportEvent, ViewportRange, XAxis, YAxis } from "@oviyan/chart";
 import { mountChart, type ComponentOptions, type Mounted } from "@oviyan/chart/internal";
 import { Subject, type Observable } from "rxjs";
 
@@ -28,6 +28,7 @@ export interface ChartError {
  * again. `legend` is compared by its values. `viewport` and `defaultViewport` are compared by value.
  * The window is read and set through `getViewport`, `setViewport`, `clearViewport`, `subscribe`,
  * the `viewportChange` output and the `viewport$` Observable.
+ * `tooltip` turns on the hover tooltip (the `hover` output emits the event, or null on leave).
  */
 @Component({
   selector: "oviyan-chart",
@@ -39,7 +40,7 @@ export interface ChartError {
     "[style.height.px]": "height() ?? null",
   },
 })
-export class OviyanChartComponent {
+export class OviyanChartComponent implements OnDestroy {
   readonly series = input.required<Series[]>();
   readonly xAxis = input<XAxis>();
   /** Line charts only: 1 to 4 y axes, one left axis when unset. */
@@ -65,6 +66,10 @@ export class OviyanChartComponent {
   readonly drag = input<"pan" | "zoom">();
   /** A slider strip under the chart. */
   readonly slider = input<boolean>();
+  /** A tooltip, crosshair and markers on hover; `false` or unset for none. An inline object is fine: only `mode` re-attaches. */
+  readonly tooltip = input<false | TooltipOptions>();
+  /** The hit under the pointer, or `null` when it leaves. */
+  readonly hover = output<HoverEvent | null>();
   readonly chartError = output<ChartError>();
   /** The window the chart draws, after it changed. */
   readonly viewportChange = output<ViewportEvent>();
@@ -84,7 +89,6 @@ export class OviyanChartComponent {
       const options = this.options();
       this.zone.runOutsideAngular(() => this.chart?.set(options));
     });
-    inject(DestroyRef).onDestroy(() => this.chart?.destroy());
     if (!isPlatformBrowser(inject(PLATFORM_ID))) return; // a server renders only the sized element
     // after change detection, so an error raised while mounting cannot change a checked template
     afterNextRender(() => {
@@ -97,6 +101,11 @@ export class OviyanChartComponent {
         this.pending = undefined;
       });
     });
+  }
+
+  // ngOnDestroy runs before the outputs close, so the last onHover(null) still reaches `hover`
+  ngOnDestroy(): void {
+    this.chart?.destroy();
   }
 
   /** The window the chart draws, with the `seq` of the last change. */
@@ -137,6 +146,8 @@ export class OviyanChartComponent {
       interactive: this.interactive(),
       drag: this.drag(),
       slider: this.slider(),
+      tooltip: this.tooltip(),
+      onHover: this.hovered,
       onViewportChange: this.announce,
       onError: this.report,
     };
@@ -147,6 +158,10 @@ export class OviyanChartComponent {
       this.viewportChange.emit(event);
       this.events.next(event);
     });
+  };
+
+  private readonly hovered = (event: HoverEvent | null): void => {
+    this.zone.run(() => this.hover.emit(event));
   };
 
   // it cannot tell whether anyone listens to chartError, so it always logs as well

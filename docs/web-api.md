@@ -2,7 +2,7 @@
 
 > Experimental, `0.x`. Implemented in `packages/chart`, not published.
 
-Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0017.
+Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0018.
 
 ## Words used
 
@@ -267,6 +267,83 @@ The React and Angular components take `interactive` (and `drag`, `slider`) and l
 - **Added elements.** The container gets a "Reset zoom" button, shown only while the window is not the one a reset gives; a visually hidden `role="status"` region that says `Showing <min> to <max>` when a gesture ends (a time axis as UTC `YYYY-MM-DD HH:MM`, numbers with 6 significant digits); and with `slider`, two range inputs named "Window start" and "Window end" over the data's x extent, laid over the bottom edge of the chart. The strip can cover the x labels; give the chart room or leave it off.
 - **Gutter.** A drag that starts on the y labels or below the plot pans like one on the plot; the labels do not stay fixed during a gesture.
 
+## Tooltip
+
+Set `tooltip` to show a crosshair, a marker on each point found and a text box when the pointer is over the plot. It is a pointer feature and off by default. A chart without `tooltip` loads nothing extra: the code is the lazy `@oviyan/chart/hover` entry, fetched only when `tooltip` is set (React and Angular do it for you; with `createChart` call `attachHover(chart, () => ({ tooltip, onHover }))` from `@oviyan/chart/hover`, which returns the function that turns it off). The engine finds the points (wasm API 8) and draws the crosshair and markers as a second display list on a second canvas above the chart, replayed by the same player.
+
+```ts
+interface TooltipOptions {
+  mode?: "grouped" | "solo"; // default "grouped"
+  formatX?(x: number, ctx: HoverContext): string;
+  formatY?(y: number, series: HoverSeries): string;
+  render?(event: HoverEvent, box: HTMLElement): void;
+}
+interface HoverContext {
+  axis: "time" | "value" | "category";
+  tz?: string;
+  category?: string;
+  index: number;
+}
+interface HoverSeries {
+  name: string;
+  index: number;
+  unit?: string;
+}
+interface HoverHit {
+  series: number;
+  name: string;
+  color: string;
+  kind: "line" | "bar";
+  index: number;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+}
+interface HoverEvent {
+  mode: "grouped" | "solo";
+  x: number;
+  px: number;
+  py: number;
+  hits: HoverHit[];
+  nearest: number;
+}
+```
+
+- `tooltip`: `false` or absent for none, or an object. A value that is neither, a `mode` other than the two, or a `formatX`, `formatY` or `render` that is not a function is reported as `InvalidOption` (1002) through `onError`.
+- `mode`: `"grouped"` lists every series with a point within 24 CSS px of the anchor column (the x of the point or bar slot nearest the pointer); `"solo"` lists only the nearest point, within 40 CSS px. In both, `nearest` is the index into `hits` of the closest one, or -1.
+- `HoverEvent`: `x` is the anchor x in data units; `px`, `py` are the pointer in CSS pixels of the plot canvas. Each hit has the series index and name, its colour as drawn, `kind`, the sample `index`, the sample `x` and `y`, and `px`, `py`, its position in CSS pixels.
+- `formatX(x, ctx)` and `formatY(y, series)` replace the text of the default box. `render(event, box)` replaces the content of the box completely: you fill `box` yourself. A callback that throws is caught and written to `console.warn`; the chart keeps drawing.
+- `render` is trusted code: whatever it puts in the box is yours, so never put untrusted text in as HTML.
+- `onHover(event | null)`: called with the event when a tooltip is shown and with `null` when it hides (also when the chart is destroyed). React takes it as the `onHover` prop and Angular as the `hover` output.
+- **Frame rate.** A pointer move can call `onHover` as often as once per frame (60 times a second or more). Setting React state or running Angular change detection from it re-renders at that rate: keep the work small, or copy what you need into a ref or a throttled update.
+
+### The default box
+
+- One `div` with the class `oviyan-tooltip`, a child of the chart's container, `position: absolute`, `pointer-events: none` and `aria-hidden="true"`. It has a bold x line and a row for each hit: a colour swatch, the series name and the y value. Text is set with `textContent` only, never as HTML.
+- Style it with CSS variables on the container or any ancestor: `--oviyan-tooltip-font` (default `inherit`), `--oviyan-tooltip-color` (`#1a202c`), `--oviyan-tooltip-bg` (`rgba(255, 255, 255, 0.96)`) and `--oviyan-tooltip-border` (`#cbd5e0`).
+- The box sits 12 px right of and below the pointer, and flips to the left or above when it would leave the container. The container is made `position: relative` when it is static, and put back when the tooltip is removed.
+- Default x text: a time axis shows `YYYY-MM-DD HH:mm:ss` in the axis `tz` (`"local"` is the browser's zone; with no `tz` it is UTC), the same text in every locale; a category axis shows the category (the index when it has none); a value axis shows the number with up to 10 significant digits. Default y text is the number with up to 10 significant digits, then the axis unit when there is one.
+
+### Pointers
+
+- **Mouse and pen.** The tooltip follows the pointer, at most once per frame, and hides when the pointer leaves the plot. It is hidden while a pan or box zoom of `interactive` is under way. After a zoom or a data change the tooltip is looked up again under the resting pointer.
+- **Touch.** A tap pins the tooltip at that point; it stays until a tap elsewhere, Escape, or any change of the viewport or data. A touch that stays put for 350 ms (a long press) starts following: the tooltip moves with the finger, the page does not scroll, and lifting the finger, a cancel or a second finger ends it. A touch that moves 8 px before the 350 ms is a pan or a page scroll as usual.
+- With `interactive` and a tooltip, a pan starts only after 8 px of movement, so a tap and a long press are not pans.
+- While a tooltip is set the plot's context menu is blocked (a long press must not open it), so right-click "Save image" is not available on that chart, and text selection on the plot is off.
+- The plot gets `touch-action: pan-y` when it has no other value, so a vertical swipe still scrolls the page. The hover entry keeps one non-passive `touchmove` listener, which can add a little latency to a page scroll that starts on the chart in Chrome on Android.
+- **Escape** dismisses the tooltip.
+
+### Accessibility
+
+Hover is a pointer feature. The box and the overlay canvas are `aria-hidden`, so a screen reader does not read them, and a keyboard user gets no tooltip: Escape only dismisses one. If the values matter to those users, show them another way, for instance from `onHover` into your own text, or from the data you already hold.
+
+### Other changes in this step
+
+- The wasm API is 8: the engine answers `hit_test`, and `hover_ptr`, `hover_len`, `hits` and `nearest` read the result. Any change to data or layout drops the stored result.
+- `getLegendItems()` now returns one item for a chart of a lone bar series (it was empty before).
+- New package export: `@oviyan/chart/hover`.
+
 ## Legend
 
 A chart with two or more series shows a legend below the plot. Each item is a short mark in the series colour and its name; the mark of a line series is 12 x 3, that of a bar series a filled 12 x 8 mark on the same row.
@@ -353,7 +430,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `interactive`, `drag`, `slider`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `interactive`, `drag`, `slider`, `tooltip`, `onHover`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 A ref gives the viewport calls (`getViewport`, `setViewport`, `clearViewport`, `subscribe`), and `useViewport(ref)` returns the window as `{ min, max, seq }`, or `undefined` until the first event, re-rendering on each event:
 
@@ -384,7 +461,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`. Outputs: `chartError` with `{ code, message }` and `viewportChange` with a `ViewportEvent`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `tooltip`. Outputs: `chartError` with `{ code, message }`, `viewportChange` with a `ViewportEvent`, and `hover` with a `HoverEvent` or `null`. Errors are also written to `console.warn`.
 
 The component instance has `getViewport()`, `setViewport()`, `clearViewport()` and `subscribe()`, and `viewport$`, an RxJS `Observable<ViewportEvent>` of the same events (hot, with no replay). `rxjs` 7 is a peer dependency. The chart is created after the first render, so a call made before then is kept and applied when it exists.
 
@@ -418,7 +495,7 @@ Without the entry the build still succeeds, but the chart stays blank and report
 - `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.
 - **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
 - Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values. Changing an array in place is not seen.
-- `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` is attached once and never causes an update.
+- `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` is attached once and never causes an update. `tooltip` may be an inline object: only turning it on or off, or changing its `mode`, re-attaches the hover; the formatters and `render` are read from the latest object. `onHover` never causes an update.
 - There is no ready event yet, so no `getLegendItems()` on a component.
 
 ## Errors

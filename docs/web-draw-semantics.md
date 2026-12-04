@@ -20,6 +20,8 @@ How the Canvas 2D player (`packages/chart/src/player.ts`) draws a [display list]
 | `Text`     | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif`                       |
 
 - `dash_id` other than 0 draws solid.
+- A `Polyline` of two equal points with round caps draws a filled circle whose diameter is the stroke width. The overlay uses it for hover markers.
+- The hover overlay is a second display list, drawn by the same player on a second canvas stacked above the chart canvas.
 - Header flags do not change drawing.
 - Colours are written as `#rrggbbaa`.
 

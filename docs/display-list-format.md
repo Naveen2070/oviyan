@@ -25,7 +25,7 @@ Total length = `48 + align4(n_ops) + 4*n_floats + 4*n_ints + align4(text_bytes)`
 - `magic` = `u32::from_le_bytes(*b"OVIY")`.
 - `version` = 0.
 - `n_ops` counts opcodes (one byte each). `n_floats` and `n_ints` count elements, not bytes. `text_bytes` counts bytes.
-- `epoch` is 0 until the overlay list exists.
+- `epoch` is 0 and unused. The hover overlay is a second, separate list in this same format, built apart from the chart's list; it does not use `epoch` either.
 - `width`, `height`, `dpr` are `f32` bit patterns (logical size and pixel ratio, for exporters).
 - `reserved` = 0.
 

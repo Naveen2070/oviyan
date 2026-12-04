@@ -12,16 +12,14 @@ export function sizes() {
   const wasm = fs.readFileSync(path.join(root, "packages/chart/src/wasm/oviyan_ffi_bg.wasm"));
   // everything a page loads as script: the package and the generated glue. The input layer is its
   // own entry, loaded on demand, so it is counted apart; code both share counts with the core.
-  const bundle = buildSync({
-    entryPoints: { core: path.join(root, "packages/chart/src/index.ts"), interact: path.join(root, "packages/chart/src/interact/index.ts") },
-    outdir: "out",
-    bundle: true,
-    splitting: true,
-    minify: true,
-    format: "esm",
-    write: false,
-    logLevel: "error",
-  });
+  const build = (entryPoints) =>
+    buildSync({ entryPoints, outdir: "out", bundle: true, splitting: true, minify: true, format: "esm", write: false, logLevel: "error" });
+  const src = (f) => path.join(root, "packages/chart/src", f);
+  const bundle = build({ core: src("index.ts"), interact: src("interact/index.ts") });
+  // the hover entry is built beside the core alone, so what it shares with the core stays counted there
+  const hover = build({ core: src("index.ts"), hover: src("hover/index.ts") }).outputFiles.filter((f) => path.basename(f.path) === "hover.js");
+  // likewise the internal entry the wrappers import (mount glue), beside the core alone
+  const internal = build({ core: src("index.ts"), internal: src("internal.ts") }).outputFiles.filter((f) => path.basename(f.path) === "internal.js");
   const gz = (files) => gzipSync(Buffer.concat(files.map((f) => f.contents))).length;
   const isInteract = (f) => path.basename(f.path) === "interact.js";
   const files = bundle.outputFiles;
@@ -29,6 +27,8 @@ export function sizes() {
     wasmGzip: gzipSync(wasm).length,
     jsGzip: gz(files.filter((f) => !isInteract(f))),
     interactJsGzip: gz(files.filter(isInteract)),
+    hoverJsGzip: gz(hover),
+    internalJsGzip: gz(internal),
   };
 }
 

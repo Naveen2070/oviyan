@@ -19,6 +19,7 @@ A chart shows all of its data. Step 3 lets the host and the user choose the visi
 - **Bars.** Bar zoom and the numeric bar x scale are in [ADR 0007](0007-x-model-and-axis-types.md). A bar chart takes the same request, limits, events, groups and input as a line chart (3c-ii); its whole extent is padded by half a slot.
 - **Names, confirmed 2026-12-03.** Options: `viewport`, `defaultViewport`, `group`, `interactive`, `drag`, `onViewportChange`, `xAxis.minRange`, `xAxis.maxRange`. Handle: `getViewport`, `setViewport`, `clearViewport`, `subscribe`. React `useViewport`; Angular `viewportChange` and `viewport$`.
 - Step 4 defines the display-list epoch word. Step 3 guarantees only `seq`.
+- **Amendment (step 4, [ADR 0018](0018-hover-overlay.md)).** Step 4 uses the viewport `seq` as the staleness tag for a pinned tooltip, and the display list's `epoch` header word stays unused. With a tooltip set, the interact pan starts only after 8 px (amendment to the input pipeline above).
 
 ## Rejected
 

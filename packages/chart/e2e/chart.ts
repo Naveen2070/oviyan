@@ -77,4 +77,4 @@ const barZoom = createChart(box("bar-zoom"), {
 });
 attachInteraction(barZoom);
 attachInteraction(createChart(box("slid"), { series: [wave], onError }), { slider: true });
-Object.assign(window, { __errors: errors, __ready: true, __zoomed: zoomed, __live: live, __barZoom: barZoom });
+Object.assign(window, { __create: createChart, __errors: errors, __ready: true, __zoomed: zoomed, __live: live, __barZoom: barZoom });

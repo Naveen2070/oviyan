@@ -1,0 +1,170 @@
+// Mixed charts in a real browser. Colours are the palette (series 0 #2C5282, series 1 #D9621E, core layout/mod.rs).
+import { expect, test, type Page } from "@playwright/test";
+
+type Opts = Record<string, unknown>;
+type Handle = { ready: Promise<void>; setViewport(v: { min: number; max: number }): void; getViewport(): { min: number; max: number } };
+declare const window: Window & { __create(box: HTMLElement, o: Opts): Handle; __errors: string[]; __h: Record<string, Handle> };
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/e2e/chart.html");
+  await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true);
+});
+
+/** Makes a 520x220 chart in a new box under `id`, waits for its first picture. */
+async function make(page: Page, id: string, options: Opts) {
+  await page.evaluate(
+    async ([id, options]) => {
+      const box = document.createElement("div");
+      box.id = id;
+      box.style.cssText = "width:520px;height:220px";
+      document.body.append(box);
+      const h = window.__create(box, { ...options, width: 520, height: 220 });
+      (window.__h ??= {})[id] = h;
+      await h.ready;
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+    },
+    [id, options] as const,
+  );
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+}
+
+const frames = (page: Page) => page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); });
+
+/** Scans the chart's first canvas: columns/rows holding a colour (as [r,g,b]), plus a hash of every pixel. */
+const scan = (page: Page, id: string, rgb: [number, number, number][] = []) =>
+  page.evaluate(
+    ([id, rgb]) => {
+      const canvas = document.querySelector<HTMLCanvasElement>(`#${id} canvas`)!;
+      const r = devicePixelRatio;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      const near = (i: number, c: number[]) =>
+        data[i + 3] > 200 && Math.abs(data[i] - c[0]) + Math.abs(data[i + 1] - c[1]) + Math.abs(data[i + 2] - c[2]) < 40;
+      let hash = 0;
+      for (let i = 0; i < data.length; i++) hash = (hash * 31 + data[i]) | 0;
+      const out = rgb.map((c) => {
+        const cols = new Set<number>();
+        let top = Infinity;
+        for (let i = 0; i < data.length; i += 4)
+          if (near(i, c)) {
+            cols.add((i / 4) % canvas.width);
+            top = Math.min(top, Math.floor(i / 4 / canvas.width));
+          }
+        // runs of columns, in CSS pixels
+        const runs: [number, number][] = [];
+        for (const x of [...cols].sort((a, b) => a - b)) {
+          const last = runs[runs.length - 1];
+          if (last && last[1] === x) last[1] = x + 1;
+          else runs.push([x, x + 1]);
+        }
+        return { runs: runs.map(([a, b]) => [a / r, b / r]), top: top / r };
+      });
+      // the y axis: the column with most axis-grey pixels
+      const counts = new Map<number, number>();
+      for (let i = 0; i < data.length; i += 4) if (near(i, [0x4a, 0x55, 0x68])) counts.set((i / 4) % canvas.width, (counts.get((i / 4) % canvas.width) ?? 0) + 1);
+      const axis = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+      return { out, hash, axis: axis / r, width: canvas.width / r };
+    },
+    [id, rgb] as const,
+  );
+
+const BLUE: [number, number, number] = [0x2c, 0x52, 0x82];
+const ORANGE: [number, number, number] = [0xd9, 0x62, 0x1e];
+const names = ["a", "b", "c", "d", "e", "f"];
+
+test("a mixed chart draws bars and a line", async ({ page }) => {
+  // the line stays low (20), so it crosses inside every bar (40 to 80)
+  await make(page, "m1", {
+    series: [
+      { type: "bar", y: [40, 60, 50, 80, 55, 70] },
+      { type: "line", y: [20, 21, 20, 21, 20, 21] },
+    ],
+    xAxis: { categories: names },
+  });
+  const { out } = await scan(page, "m1", [BLUE, ORANGE]);
+  const [bars, line] = out;
+  expect(bars.runs.length).toBe(6);
+  expect(line.runs.length).toBeGreaterThan(0);
+  // the line spans the plot, from the first bar to the last
+  expect(line.runs[0][0]).toBeLessThan(bars.runs[1][0]);
+  expect(line.runs[line.runs.length - 1][1]).toBeGreaterThan(bars.runs[4][1]);
+  // the line colour is present in the middle of a bar, so the line is over the bars, not under them
+  const mid = (bars.runs[3][0] + bars.runs[3][1]) / 2;
+  const hit = await page.evaluate((mid) => {
+    const c = document.querySelector<HTMLCanvasElement>("#m1 canvas")!;
+    const r = devicePixelRatio;
+    const d = c.getContext("2d")!.getImageData(Math.floor(mid * r), 0, 1, c.height).data;
+    const rows = { blue: [] as number[], orange: [] as number[] };
+    for (let y = 0; y < c.height; y++) {
+      const [R, B, A] = [d[4 * y], d[4 * y + 2], d[4 * y + 3]];
+      if (A > 200 && B - R > 40) rows.blue.push(y);
+      if (A > 200 && R - B > 100 && R > 180) rows.orange.push(y);
+    }
+    return rows;
+  }, mid);
+  expect(hit.orange.length).toBeGreaterThan(0);
+  expect(Math.min(...hit.blue)).toBeLessThan(Math.min(...hit.orange)); // bar above the line
+  expect(Math.max(...hit.blue)).toBeGreaterThan(Math.max(...hit.orange)); // and below it
+});
+
+/** The whole extent on a category axis is [-0.5, n - 0.5]; with a wider line on value axes, the line's. */
+test("a request equal to the whole extent draws what no request draws", async ({ page }) => {
+  const same = async (id: string, options: Opts, extent: { min: number; max: number }) => {
+    await make(page, `${id}-none`, options);
+    await make(page, `${id}-whole`, { ...options, viewport: extent });
+    const [a, b] = [await scan(page, `${id}-none`), await scan(page, `${id}-whole`)];
+    expect(a.hash).toBe(b.hash);
+  };
+  const bars = { type: "bar", y: [40, 60, 50, 80, 55, 70] };
+  await same("cat", { series: [bars, { type: "line", y: [20, 21, 20, 21, 20, 21] }], xAxis: { categories: names } }, { min: -0.5, max: 5.5 });
+  await same(
+    "wide",
+    {
+      series: [
+        { type: "bar", x: [0, 1, 2, 3, 4], y: [40, 60, 50, 80, 55] },
+        { type: "line", x: [0, 10], y: [20, 30] },
+      ],
+      xAxis: { type: "value" },
+    },
+    { min: -0.5, max: 10 },
+  );
+});
+
+test("zoom keeps y fitted and bars clamped", async ({ page }) => {
+  await make(page, "z", {
+    series: [
+      { type: "bar", y: [80, 90, 70, 85, 20, 10, 20, 15, 12, 18] },
+      { type: "line", y: [40, 45, 35, 42, 10, 5, 10, 7, 6, 9] },
+    ],
+    xAxis: { categories: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] },
+  });
+  const whole = await scan(page, "z", [BLUE]);
+  await page.evaluate(() => window.__h.z.setViewport({ min: 4.2, max: 9.5 }));
+  await expect.poll(async () => (await scan(page, "z")).hash).not.toBe(whole.hash);
+  await frames(page);
+  const zoomed = await scan(page, "z", [BLUE]);
+  const [bars] = zoomed.out;
+  // the tallest visible bar (20) now reaches the top, as the tallest (90) did before: y refitted
+  expect(Math.abs(bars.top - whole.out[0].top)).toBeLessThanOrEqual(2);
+  // the bar cut by the window edge stops at the y axis, the last one stays inside the canvas
+  expect(bars.runs[0][0]).toBeGreaterThanOrEqual(zoomed.axis - 1);
+  expect(bars.runs[bars.runs.length - 1][1]).toBeLessThanOrEqual(zoomed.width);
+  expect(bars.runs.length).toBeGreaterThanOrEqual(5);
+  expect(bars.runs.length).toBeLessThanOrEqual(6);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});
+
+test("a single bar with a legend shows the legend", async ({ page }) => {
+  await make(page, "l", { series: [{ type: "bar", name: "Revenue", y: [3, 7, 5] }], xAxis: { categories: ["a", "b", "c"] }, legend: true });
+  const legend = page.locator("#l [aria-label=legend] canvas");
+  await expect(legend).toHaveCount(1);
+  await expect(page.locator("#l [aria-label=legend] canvas")).toHaveAttribute("aria-label", /Revenue/);
+  // the legend mark of a bar is a filled block of the series colour
+  const blue = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>("#l [aria-label=legend] canvas")!;
+    const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i + 2] - d[i] > 40) n++;
+    return n / devicePixelRatio ** 2;
+  });
+  expect(blue).toBeGreaterThan(60); // 12 x 8 = 96 px
+});

@@ -5,6 +5,9 @@ import { createRoot } from "react-dom/client";
 import {
   istAxis,
   middle,
+  quarterAxis,
+  revenue,
+  revenueAxes,
   nyAxis,
   lineLegend,
   many,
@@ -16,11 +19,13 @@ import {
   two,
   unevenBars,
   zoomBars,
+  zoomMixed,
   unitAxes,
   utcAxis,
   valueAxis,
   volts,
   wave,
+  years,
 } from "./demo-data.ts";
 
 const xAxis = { categories: months }; // a constant, so it is never copied again
@@ -60,6 +65,12 @@ function Demo() {
       <Chart series={unevenBars} xAxis={valueAxis} width={600} height={220} />
       <h2>Bars you can zoom: 60 bars; try the wheel or a drag (more than 10,000 are not recommended)</h2>
       <Chart series={zoomBars} xAxis={valueAxis} width={600} height={220} interactive />
+      <h2>Bars and a line you can zoom: 60 bars; try the wheel, a drag or a pinch</h2>
+      <Chart series={zoomMixed} xAxis={valueAxis} width={600} height={220} interactive />
+      <h2>Revenue bars with a trend line on a right axis</h2>
+      <Chart series={revenue} xAxis={quarterAxis} yAxis={revenueAxes} width={600} height={220} />
+      <h2>Two bar series side by side</h2>
+      <Chart series={years} xAxis={quarterAxis} width={600} height={220} />
       <h2>Window set by the host</h2>
       <button onClick={() => handle.current?.setViewport(middle)}>Zoom to the middle</button>
       <button onClick={() => handle.current?.clearViewport()}>Reset window</button>

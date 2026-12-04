@@ -15,6 +15,12 @@ export const zoomBars = [
   { type: "bar" as const, x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 20 + ((i * 37) % 61)) },
 ];
 
+/** Sixty bars with a line over them on a value axis: a mixed chart to zoom and pan. */
+export const zoomMixed = [
+  { type: "bar" as const, name: "Bars", x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 20 + ((i * 37) % 61)) },
+  { type: "line" as const, name: "Line", x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 50 + 25 * Math.sin(i / 6)) },
+];
+
 /** Several line series: one per step 2a-2c page section. */
 export const two = [
   { type: "line" as const, name: "Inlet", y: [1, 2, 1, 2, 1] },
@@ -57,3 +63,18 @@ export const wave = [
   },
 ];
 export const middle = { min: 80, max: 120 };
+
+/** Revenue bars with a trend line on a right axis in percent. */
+export const quarters = ["Q1", "Q2", "Q3", "Q4"];
+export const revenue = [
+  { type: "bar" as const, name: "Revenue", y: [30, 45, 38, 52] },
+  { type: "line" as const, name: "Trend", y: [1.2, 1.5, 1.4, 1.9], yAxis: 1 },
+];
+export const revenueAxes = [{ unit: "USD k" }, { unit: "%", side: "right" as const }];
+export const quarterAxis = { categories: quarters };
+
+/** Two bar series compared, side by side. */
+export const years = [
+  { type: "bar" as const, name: "2025", y: [30, 45, 38, 52] },
+  { type: "bar" as const, name: "2026", y: [36, 41, 47, 60] },
+];

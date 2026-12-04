@@ -7,6 +7,9 @@ import { OviyanChartComponent, type Series } from "@oviyan/angular";
 import {
   istAxis,
   middle,
+  quarterAxis,
+  revenue,
+  revenueAxes,
   nyAxis,
   lineLegend,
   many,
@@ -18,11 +21,13 @@ import {
   two,
   unevenBars,
   zoomBars,
+  zoomMixed,
   unitAxes,
   utcAxis,
   valueAxis,
   volts,
   wave,
+  years,
 } from "./demo-data.ts";
 
 class Demo {
@@ -31,6 +36,7 @@ class Demo {
   readonly two = two;
   readonly unevenBars = unevenBars;
   readonly zoomBars = zoomBars;
+  readonly zoomMixed = zoomMixed;
   readonly valueAxis = valueAxis;
   readonly volts = volts;
   readonly unitAxes = unitAxes;
@@ -44,6 +50,10 @@ class Demo {
   readonly nyAxis = nyAxis;
   readonly wave = wave;
   readonly middle = middle;
+  readonly quarterAxis = quarterAxis;
+  readonly revenue = revenue;
+  readonly revenueAxes = revenueAxes;
+  readonly years = years;
   private readonly values = signal(randomValues());
   // computed: a new series object copies the data into the engine again
   readonly line = computed<Series[]>(() => [{ type: "line", y: this.values() }]);
@@ -83,6 +93,12 @@ Component({
     <oviyan-chart [series]="unevenBars" [xAxis]="valueAxis" [width]="600" [height]="220" />
     <h2>Bars you can zoom: 60 bars; try the wheel or a drag (more than 10,000 are not recommended)</h2>
     <oviyan-chart [series]="zoomBars" [xAxis]="valueAxis" [width]="600" [height]="220" [interactive]="true" />
+    <h2>Bars and a line you can zoom: 60 bars; try the wheel, a drag or a pinch</h2>
+    <oviyan-chart [series]="zoomMixed" [xAxis]="valueAxis" [width]="600" [height]="220" [interactive]="true" />
+    <h2>Revenue bars with a trend line on a right axis</h2>
+    <oviyan-chart [series]="revenue" [xAxis]="quarterAxis" [yAxis]="revenueAxes" [width]="600" [height]="220" />
+    <h2>Two bar series side by side</h2>
+    <oviyan-chart [series]="years" [xAxis]="quarterAxis" [width]="600" [height]="220" />
     <h2>Window set by the host</h2>
     <button (click)="zoomed.setViewport(middle)">Zoom to the middle</button>
     <button (click)="zoomed.clearViewport()">Reset window</button>

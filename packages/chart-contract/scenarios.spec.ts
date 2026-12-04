@@ -155,12 +155,61 @@ test("draws a bar chart on a value axis", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
-test("refuses a value-axis bar chart without x and a time axis for bars", async ({ page }) => {
-  await drawn(page, bar);
-  await set(page, { series: [{ type: "bar", y: [3, 7] }], xAxis: { type: "value" } });
+test("draws bars on a time axis, and still refuses bar series with different x or a line of the wrong length", async ({ page }) => {
+  const day = [0, 24, 48].map((h) => Date.UTC(2026, 0, 1, h));
+  await drawn(page, { series: [{ type: "bar", x: day, y: [3, 7, 5] }], xAxis: { type: "time" } });
+  expect(await errors(page)).toEqual([]);
+  await set(page, { series: [{ type: "bar", y: [3, 7] }], xAxis: { type: "value" } }); // a value axis still needs x
   await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002]);
-  await set(page, { series: [{ type: "bar", y: [3, 7] }], xAxis: { type: "time" } });
-  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002, 1002]);
+  await set(page, {
+    series: [
+      { type: "bar", x: [0, 1, 2], y: [1, 2, 3] },
+      { type: "bar", x: [0, 1, 3], y: [1, 2, 3] },
+    ],
+    xAxis: { type: "value" },
+  });
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toContain(21);
+  await set(page, { series: [bar.series[0], { type: "line", y: [1, 2] }], xAxis: bar.xAxis });
+  await expect.poll(async () => (await errors(page)).map((e) => e.code)).toEqual([1002, 21, 1002]); // the web layer checks the length against the categories
+});
+
+test("revenue bars with a trend line on a right axis", async ({ page }) => {
+  await drawn(page, {
+    series: [
+      { type: "bar", name: "Revenue", y: [30, 45, 38, 52] },
+      { type: "line", name: "Trend", y: [1.2, 1.5, 1.4, 1.9], yAxis: 1 },
+    ],
+    xAxis: { categories: ["Q1", "Q2", "Q3", "Q4"] },
+    yAxis: [{ unit: "USD" }, { unit: "%", side: "right" }],
+  });
+  expect((await look(page)).label).toBe("bar and line chart, 2 series");
+  await expect.poll(async () => (await look(page)).canvases).toBe(2); // the chart and its legend
+  expect(await errors(page)).toEqual([]);
+});
+
+test("two bar series side by side", async ({ page }) => {
+  await drawn(page, {
+    series: [
+      { type: "bar", name: "2025", y: [3, 7, 5] },
+      { type: "bar", name: "2026", y: [4, 6, 8] },
+    ],
+    xAxis: { categories: ["a", "b", "c"] },
+  });
+  expect((await look(page)).label).toBe("bar chart, 2 series");
+  await expect.poll(async () => (await look(page)).canvases).toBe(2);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("categories with lines only", async ({ page }) => {
+  await drawn(page, {
+    series: [
+      { type: "line", y: [1, 5, 3] },
+      { type: "line", y: [2, 4, 6] },
+    ],
+    xAxis: { categories: ["a", "b", "c"] },
+  });
+  expect((await look(page)).label).toBe("line chart, 2 series");
+  expect(await errors(page)).toEqual([]);
 });
 
 test("changes from a line to a bar chart", async ({ page }) => {

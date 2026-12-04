@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  barXMismatch,
   checkOptions,
   encodeLabels,
   encodeOptions,
@@ -120,6 +121,42 @@ describe("checkOptions", () => {
     expect(checkOptions({ ...bar, legend: false })).toBeNull();
   });
 
+  it("a chart may mix bar and line series", () => {
+    const mixed: ChartOptions = {
+      series: [{ type: "bar", x: [0, 1, 2], y: [1, 2, 3] }, { type: "line", x: [0, 2], y: [1, 2] }],
+      xAxis: { type: "value" },
+    };
+    expect(checkOptions(mixed)).toBeNull();
+    expect(checkOptions({ ...mixed, series: mixed.series.slice().reverse() })).toBeNull();
+    const cats: ChartOptions = {
+      series: [{ type: "bar", y: [1, 2] }, { type: "line", y: [2, 1] }],
+      xAxis: { categories: ["a", "b"] },
+    };
+    expect(checkOptions(cats)).toBeNull();
+  });
+
+  it("categories are allowed with line series only", () => {
+    const o: ChartOptions = { series: [{ type: "line", y: [1, 2] }, { type: "line", y: [2, 1] }], xAxis: { categories: ["a", "b"] } };
+    expect(checkOptions(o)).toBeNull();
+    expect(checkOptions({ ...o, xAxis: { type: "category", categories: ["a", "b"] } })).toBeNull();
+  });
+
+  it("bar series with a legend, y axes and a time axis are accepted", () => {
+    expect(checkOptions({ ...bar, legend: true, yAxis: [{}, { unit: "u" }], colorAxisUnits: true })).toBeNull();
+    expect(checkOptions({ series: [{ ...bar.series[0], yAxis: 1 }], xAxis: bar.xAxis, yAxis: [{}, {}] })).toBeNull();
+    expect(checkOptions({ series: [{ type: "bar", x: [0, 1000], y: [1, 2] }], xAxis: { type: "time" } })).toBeNull();
+  });
+
+  it("bar series with different x values are rejected by checkOptions with code 21", () => {
+    const o: ChartOptions = {
+      series: [{ type: "bar", x: [0, 1, 2], y: [1, 2, 3] }, { type: "bar", x: [0, 1, 3], y: [1, 2, 3] }],
+      xAxis: { type: "value" },
+    };
+    expect(checkOptions(o)).toContain("share one x");
+    expect(barXMismatch(o)).toBe(checkOptions(o)); // the chart reports this message as code 21
+    expect(barXMismatch({ ...o, xAxis: bar.xAxis })).toBeNull(); // a category axis has no x
+  });
+
   const series = (extra: object) => ({ series: [{ ...line.series[0], ...extra }] });
   it.each<[string, unknown, string]>([
     ["no options", undefined, "options"],
@@ -153,10 +190,6 @@ describe("checkOptions", () => {
     ["a legend height of 0", { ...line, legend: { height: 0 } }, "legend.height"],
     ["a NaN legend height", { ...line, legend: { height: NaN } }, "legend.height"],
     ["a legend width as text", { ...line, legend: { position: "left", width: "5" } }, "legend.width"],
-    ["a bar with a legend", { ...bar, legend: true }, "legend"],
-    ["a bar with yAxis", { ...bar, yAxis: [{}] }, "yAxis"],
-    ["a bar with colorAxisUnits", { ...bar, colorAxisUnits: true }, "colorAxisUnits"],
-    ["a bar series on an axis", { ...bar, series: [{ ...bar.series[0], yAxis: 0 }] }, "series[0].yAxis"],
     ["null entry", { series: [null] }, "series"],
     ["unknown type", series({ type: "pie" }), "type"],
     ["missing y", series({ y: undefined }), "y"],
@@ -165,14 +198,16 @@ describe("checkOptions", () => {
     ["BigInt y", series({ y: new BigInt64Array(2) }), "y"],
     ["bigint inside y", series({ y: [1, 2n] }), "y"],
     ["BigInt x", series({ x: new BigUint64Array(2) }), "x"],
-    ["line with category axis", { ...line, xAxis: { type: "category" } }, "xAxis.type"],
-    ["line with categories", { ...line, xAxis: { categories: ["a"] } }, "xAxis.categories"],
+    ["line with a category axis and no categories", { ...line, xAxis: { type: "category" } }, "xAxis.categories"],
+    ["a line shorter than the categories", { ...line, xAxis: { categories: ["a", "b", "c"] } }, "series[0] has 2 values but there are 3 categories"],
+    ["a line longer than the categories", { ...line, xAxis: { categories: ["a"] } }, "series[0] has 2 values but there are 1 categories"],
+    ["bar series with different x values", { series: [{ type: "bar", x: [0, 1], y: [1, 2] }, { type: "bar", x: [0, 2], y: [1, 2] }], xAxis: { type: "value" } }, "share one x"],
+    ["a bar without x on a time axis", { series: [{ type: "bar", y: [1, 2] }, { type: "line", x: [0, 1], y: [1, 2] }], xAxis: { type: "time" } }, "series[0].x is required with a time axis"],
     ["bar with value axis and categories", { ...bar, xAxis: { type: "value", categories: ["a", "b"] } }, "xAxis.categories applies to a category axis only"],
     ["bar with value axis and no x", { series: bar.series, xAxis: { type: "value" } }, "series[0].x is required with a value axis"],
     ["bar value x unsorted", { series: [{ type: "bar", x: [2, 1], y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be finite"],
     ["bar value x not finite", { series: [{ type: "bar", x: [1, NaN], y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be finite"],
-    ["bar value x not numbers", { series: [{ type: "bar", x: 5, y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be finite"],
-    ["bar with time axis", { series: bar.series, xAxis: { type: "time" } }, 'xAxis.type "time" is not supported for bar charts'],
+    ["bar value x not numbers", { series: [{ type: "bar", x: 5, y: [1, 2] }], xAxis: { type: "value" } }, "series[0].x must be an array"],
     ["bar without categories", { series: bar.series }, "xAxis.categories"],
     ["categories not strings", { ...bar, xAxis: { categories: [1, 2] } }, "xAxis.categories"],
     ["negative width", { ...line, width: -1 }, "width"],
@@ -203,8 +238,7 @@ describe("time axis options", () => {
     ).toBeNull();
   });
   it.each<[string, unknown, string]>([
-    ["a time axis on bars", { ...bar, xAxis: { type: "time", categories: ["a", "b"] } }, "xAxis.type"],
-    ["a category axis on a line", timeLine({ type: "category" }), "xAxis.type"],
+    ["a category axis without categories", timeLine({ type: "category" }), "xAxis.categories"],
     ["an offset that is not a function", timeLine({ type: "time", offset: 5 }), "xAxis.offset"],
     ["a formatter that is not a function", timeLine({ type: "time", formatTick: "x" }), "xAxis.formatTick"],
     ["a formatter without a time axis", timeLine({ formatTick: () => "x" }), "xAxis.formatTick"],

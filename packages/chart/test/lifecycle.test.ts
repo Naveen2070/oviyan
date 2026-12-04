@@ -32,6 +32,15 @@ const texts = (box: FakeContainer) => named(calls(box), "fillText").map((c) => c
 const strokeStyles = (box: FakeContainer) => named(calls(box), "set strokeStyle").map((c) => c[1]);
 
 describe("drawing", () => {
+  it("reports malformed series as an invalid option without throwing", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    for (const series of [[null], [{ type: "line", x: [0, 1], y: [1, 2] }, null], 5]) {
+      expect(() => createChart(box, { series, onError } as unknown as ChartOptions)).not.toThrow();
+    }
+    expect(onError).toHaveBeenCalled();
+  });
+
   it("draws a line chart on one labelled canvas", async () => {
     const { dom, createChart, onError } = await setup();
     const box = dom.container();
@@ -333,8 +342,8 @@ describe("several series", () => {
   it.each<[string, ChartOptions, number]>([
     ["33 series", { series: Array.from({ length: 33 }, () => ys(y)) }, 14],
     ["a name of 257 bytes", { series: [{ ...ys(y), name: "n".repeat(257) }] }, 15],
-    ["a bar after a line", { series: [ys(y), { type: "bar", y }] }, 16],
-    ["two bars", { series: [{ type: "bar", y }, { type: "bar", y }], xAxis: categories }, 16],
+    ["bar series with different x", { series: [{ type: "bar", x: [0, 1], y }, { type: "bar", x: [0, 2], y }], xAxis: { type: "value" } }, 21],
+    ["a line of the wrong length on categories", { series: [{ type: "bar", y }, ys([1, 2, 3])], xAxis: categories }, 1002],
   ])("reports the engine's code for %s", async (_name, options, code) => {
     const { dom, createChart, onError } = await setup();
     createChart(dom.container(), { ...options, onError });
@@ -920,8 +929,8 @@ describe("legend", () => {
     expect(chart.getLegendItems()).toEqual([]);
     s.dom.tick();
     const want = [
-      { name: "Series 1", color: "#2c5282ff", unit: "V", axis: 0, visible: true },
-      { name: "b", color: "#d9621eff", unit: "A", axis: 1, visible: true },
+      { name: "Series 1", color: "#2c5282ff", unit: "V", axis: 0, visible: true, kind: "line" },
+      { name: "b", color: "#d9621eff", unit: "A", axis: 1, visible: true, kind: "line" },
     ];
     const items = chart.getLegendItems();
     expect(items).toEqual(want);
@@ -1274,6 +1283,106 @@ describe("viewport", () => {
     expect(drawn(box)).not.toBe(before);
     expect(set).toHaveBeenCalledWith(10, 20);
     expect(chart.getViewport()).toMatchObject({ min: 10, max: 20 });
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("mixed charts", () => {
+  const cats = { categories: ["a", "b", "c"] };
+  const mixed = (extra: Partial<ChartOptions> = {}): ChartOptions => ({
+    series: [
+      { type: "bar", y: [1, 2, 3] },
+      { type: "line", y: [3, 1, 2] },
+    ],
+    xAxis: cats,
+    ...extra,
+  });
+
+  it("draws bars and a line on one chart", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    createChart(box, mixed({ onError }));
+    dom.tick();
+    expect(onError).not.toHaveBeenCalled();
+    expect(texts(box)).toEqual(expect.arrayContaining(["a", "b", "c"]));
+    expect(named(calls(box), "stroke").length).toBeGreaterThan(0);
+  });
+
+  it("one bridge is kept when the first series type changes", async () => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const free = vi.spyOn(bridge.Bridge.prototype, "free");
+    const sent = vi.spyOn(bridge.Bridge.prototype, "setData");
+    const box = dom.container();
+    const chart = createChart(box, line({ onError }));
+    dom.tick();
+    chart.update({ series: [{ type: "bar", y: [1, 2, 3] }, { type: "line", y: [3, 1, 2] }], xAxis: cats });
+    dom.tick();
+    chart.update({ series: [{ type: "line", y: [3, 1, 2] }, { type: "bar", y: [1, 2, 3] }] });
+    dom.tick();
+    expect(onError).not.toHaveBeenCalled();
+    expect(sent).toHaveBeenCalledTimes(3);
+    expect(new Set(sent.mock.contexts).size).toBe(1);
+    expect(free).not.toHaveBeenCalled();
+  });
+
+  it("the bar-count warning counts bars over all bar series once", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { dom, createChart } = await setup();
+    const x = Array.from({ length: 6000 }, (_, i) => i);
+    const y = Array.from({ length: 6000 }, () => 1);
+    const bars = (): ChartOptions["series"] => [
+      { type: "bar", x, y },
+      { type: "bar", x, y },
+    ];
+    const warned = () => spy.mock.calls.filter((c) => String(c[0]).includes("bars"));
+    const chart = createChart(dom.container(), { series: bars(), xAxis: { type: "value" } });
+    dom.tick();
+    expect(warned()).toHaveLength(1);
+    expect(String(warned()[0][0])).toContain("12000 bars");
+    chart.update({ series: bars() });
+    dom.tick();
+    expect(warned()).toHaveLength(1);
+  });
+
+  it("aria-label names the series types of a mixed chart", async () => {
+    const { dom, createChart } = await setup();
+    const box = dom.container();
+    createChart(box, mixed());
+    dom.tick();
+    expect(canvasOf(box).attributes["aria-label"]).toBe("bar and line chart, 2 series");
+  });
+
+  it("a category chart sends no x for any series", async () => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const sent = vi.spyOn(bridge.Bridge.prototype, "setData");
+    createChart(dom.container(), mixed({ onError }));
+    dom.tick();
+    const data = sent.mock.calls[0][0];
+    expect(data.series.map((s) => s.x.length)).toEqual([0, 0]);
+    expect(data.series.map((s) => s.y.length)).toEqual([3, 3]);
+    expect(data.labels?.joined).toBe("abc");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("always sends the labels, an empty list clearing the last ones", async () => {
+    const { dom, createChart, onError } = await setup();
+    const { WasmChart } = await import("../src/wasm/oviyan_ffi.js");
+    const labels = vi.spyOn(WasmChart.prototype, "set_labels");
+    const box = dom.container();
+    const chart = createChart(box, mixed({ onError }));
+    dom.tick();
+    chart.update({ series: [{ type: "line", x: [0, 1, 2], y: [1, 3, 2] }], xAxis: { type: "value" } });
+    dom.tick();
+    expect(labels).toHaveBeenCalledTimes(2);
+    expect(labels.mock.calls[1]).toEqual(["", new Uint32Array([0])]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("the legend item carries the series kind", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), mixed({ onError }));
+    dom.tick();
+    expect(chart.getLegendItems().map((i) => i.kind)).toEqual(["bar", "line"]);
     expect(onError).not.toHaveBeenCalled();
   });
 });

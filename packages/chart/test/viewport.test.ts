@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clamp, parseRequest, shapeOf, type Limits, type Request, type Shape } from "../src/viewport.ts";
+import { barSlot, clamp, parseRequest, shapeOf, type Limits, type Request, type Shape } from "../src/viewport.ts";
 
 const value: Limits = { time: false };
 const time: Limits = { time: true };
@@ -127,32 +128,60 @@ describe("pan", () => {
 });
 
 describe("shapeOf", () => {
+  const bar = (x: number[] | undefined, y: number[]) => ({ type: "bar" as const, x, y });
   it("reads an omitted x as 0 to n-1 and takes the union of series", () => {
     expect(shapeOf([{ y: [1, 2, 3] }, { x: [10, 20], y: [1, 2] }], false)).toEqual({ extent: [0, 20], maxN: 3 });
   });
   it("skips non-finite x", () => {
     expect(shapeOf([{ x: [NaN, 4, Infinity, 9], y: [1, 2, 3, 4] }], false).extent).toEqual([4, 9]);
   });
-  it("is the index extent for a bar chart, whatever x says", () => {
-    expect(shapeOf([{ x: [100, 200], y: [1, 2, 3, 4] }], true)).toEqual({ extent: [0, 3], maxN: 4 });
+  it("is the index extent, a half slot out, for a category chart, whatever x says", () => {
+    expect(shapeOf([{ x: [100, 200], y: [1, 2, 3, 4] }], true)).toEqual({ extent: [-0.5, 3.5], maxN: 4 });
+    expect(shapeOf([bar(undefined, [1, 2, 3, 4])], true)).toEqual({ extent: [-0.5, 3.5], maxN: 4 });
   });
-  it("is the x extent for a bar chart on a value axis", () => {
-    expect(shapeOf([{ x: [100, 200, 500], y: [1, 2, 3] }], false)).toEqual({ extent: [100, 500], maxN: 3 });
-  });
-  it("pads a bar chart by half a slot: unit slots by index", () => {
-    expect(shapeOf([{ y: [1, 2, 3, 4] }], true, true)).toEqual({ extent: [-0.5, 3.5], maxN: 4 });
+  it("is the x extent for a bar chart on a value axis, a half slot out", () => {
+    expect(shapeOf([bar([100, 200, 500], [1, 2, 3])], false)).toEqual({ extent: [50, 550], maxN: 3 });
   });
   it("pads a value axis by half its closest gap", () => {
-    expect(shapeOf([{ x: [0, 1, 4, 5, 9], y: [1, 2, 3, 4, 5] }], false, true).extent).toEqual([-0.5, 9.5]);
-    expect(shapeOf([{ x: [10, 10.5, 12], y: [1, 2, 3] }], false, true).extent).toEqual([9.75, 12.25]);
+    expect(shapeOf([bar([0, 1, 4, 5, 9], [1, 2, 3, 4, 5])], false).extent).toEqual([-0.5, 9.5]);
+    expect(shapeOf([bar([10, 10.5, 12], [1, 2, 3])], false).extent).toEqual([9.75, 12.25]);
   });
   it("gives one bar a slot of 1, and ignores repeated and non-finite x when finding the slot", () => {
-    expect(shapeOf([{ x: [3], y: [1] }], false, true).extent).toEqual([2.5, 3.5]);
-    expect(shapeOf([{ x: [0, 0, NaN, 2], y: [1, 2, 3, 4] }], false, true).extent).toEqual([-1, 3]);
+    expect(shapeOf([bar([3], [1])], false).extent).toEqual([2.5, 3.5]);
+    expect(shapeOf([bar([0, 0, NaN, 2], [1, 2, 3, 4])], false).extent).toEqual([-1, 3]);
+  });
+  it("extent pads only the bar extent", () => {
+    const line = { type: "line" as const, x: [-10, 10], y: [1, 2] };
+    expect(shapeOf([bar([0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), line], false).extent).toEqual([-10, 10]);
+    expect(shapeOf([bar([0, 1, 2, 3, 4], [1, 2, 3, 4, 5])], false).extent).toEqual([-0.5, 4.5]);
+    const narrow = { type: "line" as const, x: [1, 3], y: [1, 2] };
+    expect(shapeOf([bar([0, 2, 4], [1, 2, 3]), narrow], false).extent).toEqual([-1, 5]);
+  });
+  it("slot comes from the shared bar x, not series[0]", () => {
+    const line = { type: "line" as const, x: [0, 0.25, 100], y: [1, 2, 3] };
+    expect(barSlot([line, bar([0, 10, 20], [1, 2, 3])], false)).toBe(10);
+    expect(shapeOf([line, bar([0, 10, 20], [1, 2, 3])], false).extent).toEqual([-5, 100]);
+    expect(barSlot([line], false)).toBe(1); // no bars: no slot of its own
+    expect(barSlot([bar([0, 10, 20], [1, 2, 3])], true)).toBe(1);
   });
   it("has no extent without points", () => {
     expect(shapeOf([], false)).toEqual({ extent: null, maxN: 0 });
     expect(shapeOf([{ y: [] }], false).extent).toBeNull();
+  });
+  it("shapeOf matches the shared vectors", () => {
+    const vectors = JSON.parse(readFileSync(new URL("./fixtures/mixed-extent.json", import.meta.url), "utf8")) as {
+      name: string;
+      xAxis: string;
+      series: { type: "line" | "bar"; x?: number[]; y: number[] }[];
+      slot: number;
+      extent: [number, number];
+    }[];
+    expect(vectors.length).toBeGreaterThanOrEqual(5);
+    for (const v of vectors) {
+      const byIndex = v.xAxis === "category";
+      expect(barSlot(v.series, byIndex), `${v.name}: slot`).toBe(v.slot);
+      expect(shapeOf(v.series, byIndex).extent, `${v.name}: extent`).toEqual(v.extent);
+    }
   });
 });
 

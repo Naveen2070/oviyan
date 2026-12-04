@@ -3,6 +3,7 @@
 
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 use oviyan_core::layout::bar::BarLayout;
+use oviyan_core::layout::chart::MixedLayout;
 use oviyan_core::layout::line::LineLayout;
 
 /// Zero everywhere, with no axes, for a bar build, a failed build and a zero-size build.
@@ -50,6 +51,19 @@ impl View {
             } else {
                 Vec::new()
             },
+        }
+    }
+
+    /// Every y axis of a mixed chart, as for lines; none when the layout is empty.
+    pub fn of_mixed(layout: &MixedLayout) -> View {
+        View {
+            plot_left: layout.plot.x,
+            plot_top: layout.plot.y,
+            plot_width: layout.plot.w,
+            plot_height: layout.plot.h,
+            x_min: layout.x.d0,
+            x_max: layout.x.d1,
+            y: layout.axes.iter().map(|a| (a.y.d0, a.y.d1)).collect(),
         }
     }
 
@@ -166,6 +180,45 @@ mod tests {
         assert_eq!((v.y_min(0), v.y_max(0)), (l.y.d0, l.y.d1));
         let whole = View::of_bar(&bar_layout(&ChartConfig::default()));
         assert_eq!((whole.x_min, whole.x_max), (-0.5, 9.5));
+    }
+
+    #[test]
+    fn view_of_mixed_reports_plot_and_domains() {
+        use oviyan_core::layout::chart::{build, Laid};
+        let cfg = ChartConfig {
+            x_domain: Some((0.5, 2.5)),
+            y_axes: vec![YAxis::default(), YAxis::default()],
+            ..ChartConfig::default()
+        };
+        let (x, y) = ([0.0, 1.0, 2.0, 3.0], [1.0f32, 5.0, 2.0, 8.0]);
+        let mk = |kind, axis| Series {
+            x: &x,
+            y: &y,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind,
+            axis,
+        };
+        let series = [mk(SeriesKind::Bar, 0), mk(SeriesKind::Line, 1)];
+        let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
+        let m = FixedWidth::default();
+        let Ok(Laid::Mixed(lay)) = build(&cfg, &series, &[], false, &m, &mut s, &mut b, &mut l)
+        else {
+            panic!("not mixed")
+        };
+        let v = View::of_mixed(&lay);
+        assert_eq!(
+            (v.plot_left, v.plot_top, v.plot_width, v.plot_height),
+            (lay.plot.x, lay.plot.y, lay.plot.w, lay.plot.h)
+        );
+        assert_eq!((v.x_min, v.x_max), (0.5, 2.5));
+        assert_eq!(v.y_axis_count(), 2);
+        for i in 0..2 {
+            let y = lay.axes[i as usize].y;
+            assert_eq!((v.y_min(i), v.y_max(i)), (y.d0, y.d1));
+        }
     }
 
     #[test]

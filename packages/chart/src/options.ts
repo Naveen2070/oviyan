@@ -23,7 +23,7 @@ export interface YAxis {
 export type TimeTier = "year" | "month" | "day" | "hour" | "minute" | "second";
 
 export interface XAxis {
-  type?: "category" | "value" | "time"; // default 'value'; 'time' is for lines, x in epoch milliseconds
+  type?: "category" | "value" | "time"; // default 'category' with a bar series or categories, else 'value'; 'time': x in epoch milliseconds
   categories?: string[];
   /** Time axis: milliseconds to add to a UTC instant to get local time. UTC when absent. */
   offset?: (utcMs: number) => number;
@@ -66,14 +66,15 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
+  kind: "bar" | "line";
 }
 
 export interface ChartOptions {
-  series: Series[]; // up to 32 line series, or one bar series
+  series: Series[]; // up to 32 series, any mix of lines and bars; bar series share one x
   xAxis?: XAxis;
-  yAxis?: YAxis[]; // line charts only: 1 to 4 axes, one left axis when absent
+  yAxis?: YAxis[]; // 1 to 4 axes, one left axis when absent
   colorAxisUnits?: boolean; // writes each unit in its axis's first series colour
-  legend?: boolean | Legend; // line charts only; shown for two or more series when absent
+  legend?: boolean | Legend; // shown for two or more series when absent
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -109,12 +110,18 @@ const isNumbers = (v: unknown) =>
       !(v instanceof DataView || v instanceof BigInt64Array || v instanceof BigUint64Array);
 const isSize = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
 
+/** True when x is the position of a name (a category axis), not data: asked for, or implied by a bar or categories. */
+export function isCategory({ series, xAxis }: Partial<ChartOptions>): boolean {
+  const type = xAxis?.type;
+  return type === undefined ? !!series?.some((s) => s?.type === "bar") || xAxis?.categories !== undefined : type === "category";
+}
+
 /** What is wrong with one series, as the rest of a message that starts with its name. */
 function checkSeries(s: Series): string | null {
   if (!s || typeof s !== "object") return " must be an object";
   if (s.type !== "line" && s.type !== "bar") return ".type must be 'line' or 'bar'";
   if (!isNumbers(s.y)) return ".y must be an array of numbers";
-  if (s.type === "line" && s.x !== undefined && !isNumbers(s.x)) return ".x must be an array of numbers";
+  if (s.x !== undefined && !isNumbers(s.x)) return ".x must be an array of numbers";
   if (s.name !== undefined && typeof s.name !== "string") return ".name must be a string";
   if (s.color !== undefined && (typeof s.color !== "string" || parseColor(s.color) === null)) {
     return ".color must be '#RRGGBB' or '#RRGGBBAA'";
@@ -137,7 +144,7 @@ function checkAxis(a: YAxis): string | null {
   return null;
 }
 
-/** What is wrong with the y axis options of a line chart. */
+/** What is wrong with the y axis options. */
 function checkAxes({ yAxis, colorAxisUnits }: ChartOptions): string | null {
   if (yAxis !== undefined) {
     if (!Array.isArray(yAxis) || yAxis.length === 0) return "yAxis must be a non-empty array";
@@ -152,7 +159,7 @@ function checkAxes({ yAxis, colorAxisUnits }: ChartOptions): string | null {
 
 const POSITIONS = ["bottom", "left", "right"];
 
-/** What is wrong with the legend option of a line chart. */
+/** What is wrong with the legend option. */
 function checkLegend({ legend }: ChartOptions): string | null {
   if (legend === undefined || typeof legend === "boolean") return null;
   if (!legend || typeof legend !== "object") return "legend must be a boolean or an object";
@@ -173,9 +180,24 @@ function checkLegend({ legend }: ChartOptions): string | null {
 
 /** The legend to ask the engine for, or undefined for none. Assumes checked options. */
 export function resolveLegend({ legend, series }: ChartOptions): Legend | undefined {
-  if (legend === false || series[0]?.type === "bar") return undefined;
+  if (legend === false) return undefined;
   if (legend === undefined) return series.length > 1 ? {} : undefined;
   return legend === true ? {} : legend;
+}
+
+/** The message for bar series that do not share one x (engine code 21), or null. Assumes checked series. */
+export function barXMismatch({ series, xAxis }: ChartOptions): string | null {
+  if (isCategory({ series, xAxis })) return null; // the engine gives every bar the index
+  const bars = series.map((s, i) => [s, i] as const).filter(([s]) => s.type === "bar");
+  const [first, at] = bars[0] ?? [];
+  for (const [s, i] of bars.slice(1)) {
+    const a = first!.x;
+    const b = s.x;
+    if (a && b && a !== b && (a.length !== b.length || Array.prototype.some.call(a, (v, k) => v !== b[k]))) {
+      return `bar series of one chart must share one x (series[${i}].x differs from series[${at}].x)`;
+    }
+  }
+  return null;
 }
 
 /** `null`, or a message naming the first invalid option. Never throws. */
@@ -183,7 +205,7 @@ export function checkOptions(o: ChartOptions): string | null {
   if (!o || typeof o !== "object") return "options must be an object";
   const { series, xAxis } = o;
   if (!Array.isArray(series) || series.length === 0) return "series must be a non-empty array";
-  // the series count, name length and mixed types are the engine's rules: it answers with a code
+  // the series count and name length are the engine's rules: it answers with a code
   for (const [i, s] of series.entries()) {
     const problem = checkSeries(s);
     if (problem) return `series[${i}]${problem}`;
@@ -196,7 +218,6 @@ export function checkOptions(o: ChartOptions): string | null {
     if (o[key] !== undefined && typeof o[key] !== "boolean") return `${key} must be a boolean`;
   }
   if (o.drag !== undefined && o.drag !== "pan" && o.drag !== "zoom") return 'drag must be "pan" or "zoom"';
-  const bar = series[0].type === "bar";
   const axis = xAxis?.type;
   const categories = xAxis?.categories;
   for (const key of ["offset", "formatTick"] as const) {
@@ -221,32 +242,32 @@ export function checkOptions(o: ChartOptions): string | null {
   if (xAxis?.minRange !== undefined && xAxis.maxRange !== undefined && xAxis.minRange > xAxis.maxRange) {
     return "xAxis.minRange must not be above xAxis.maxRange";
   }
-  if (!bar) {
-    if (axis !== undefined && axis !== "value" && axis !== "time") return "xAxis.type must be 'time' or 'value' for a line";
-    if (categories !== undefined) return "xAxis.categories applies to bars only";
-    const noX = axis === "time" ? series.findIndex((s) => s.x === undefined) : -1;
-    if (noX >= 0) return `series[${noX}].x is required with a time axis`;
-    const problem = checkAxes(o) ?? checkLegend(o);
-    if (problem) return problem;
-  } else {
-    if (o.yAxis !== undefined) return "yAxis applies to lines only";
-    if (o.colorAxisUnits !== undefined) return "colorAxisUnits applies to lines only";
-    if (o.legend !== undefined && o.legend !== false) return "legend applies to lines only";
-    const onAxis = series.findIndex((s) => s.yAxis !== undefined);
-    if (onAxis >= 0) return `series[${onAxis}].yAxis applies to lines only`;
-    if (axis === "time") return 'xAxis.type "time" is not supported for bar charts';
-    if (axis !== undefined && axis !== "category" && axis !== "value") return "xAxis.type must be 'category' or 'value' for bars";
-    if (axis === "value") {
-      const x = series[0].x;
-      if (categories !== undefined) return "xAxis.categories applies to a category axis only";
-      if (x === undefined) return "series[0].x is required with a value axis";
-      if (!isNumbers(x) || !Array.from(x).every((v, i, a) => Number.isFinite(v) && (i === 0 || a[i - 1] <= v))) {
-        return "series[0].x must be finite numbers in non-decreasing order with a value axis";
-      }
-    } else if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) {
-      return "xAxis.categories must be an array of strings for bars";
-    }
+  if (axis !== undefined && axis !== "category" && axis !== "value" && axis !== "time") {
+    return "xAxis.type must be 'category', 'value' or 'time'";
   }
+  if (isCategory(o)) {
+    if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) {
+      return "xAxis.categories must be an array of strings on a category axis";
+    }
+    // the engine gives every series the index as x, so each needs one value per name
+    const short = series.findIndex((s) => s.type === "line" && s.y.length !== categories.length);
+    if (short >= 0) return `series[${short}] has ${series[short].y.length} values but there are ${categories.length} categories`;
+  } else {
+    if (categories !== undefined) return "xAxis.categories applies to a category axis only";
+    const noX = series.findIndex((s) => s.x === undefined && (axis === "time" || s.type === "bar"));
+    if (noX >= 0) return `series[${noX}].x is required with a ${axis === "time" ? "time" : "value"} axis`;
+    // a bar's x places it, so it must be finite and ordered; a line's is the engine's rule
+    for (const [i, s] of series.entries()) {
+      if (s.type !== "bar") continue;
+      if (!Array.from(s.x!).every((v, k, x) => Number.isFinite(v) && (k === 0 || x[k - 1] <= v))) {
+        return `series[${i}].x must be finite numbers in non-decreasing order with a ${axis === "time" ? "time" : "value"} axis`;
+      }
+    }
+    const different = barXMismatch(o);
+    if (different) return different;
+  }
+  const problem = checkAxes(o) ?? checkLegend(o);
+  if (problem) return problem;
   if (!isSize(o.width)) return "width must be a finite number, 0 or more";
   if (!isSize(o.height)) return "height must be a finite number, 0 or more";
   const max = o.maxPoints;

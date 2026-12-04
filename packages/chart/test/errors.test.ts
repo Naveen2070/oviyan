@@ -8,11 +8,17 @@ const doc = readFileSync(new URL("../../../docs/web-api.md", import.meta.url), "
 const rows = [...doc.matchAll(/^\| +(\d+) +\| +`(\w+)` +\|/gm)].map((m) => [m[2], Number(m[1])] as const);
 
 it("matches the documented table", () => {
-  expect(rows.length).toBe(23);
+  expect(rows.length).toBe(24);
   expect(ERRORS).toEqual(Object.fromEntries(rows));
 });
 
 it("names the error in its message", () => {
   for (const [name, code] of rows) expect(errorMessage(code)).toMatch(new RegExp(`^${name}: \\S`));
   expect(errorMessage(999)).toContain("999");
+});
+
+it("has BarXMismatch as code 21", () => {
+  expect(ERRORS.BarXMismatch).toBe(21);
+  expect(errorMessage(21)).toBe("BarXMismatch: bar series of one chart must share one x");
+  expect(errorMessage(16)).toMatch(/reserved/);
 });

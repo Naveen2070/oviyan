@@ -46,33 +46,63 @@ function slotOf(x: ArrayLike<number> | undefined): number {
   return Number.isFinite(gap) ? gap : 1;
 }
 
+/** A series as the extent rule sees it; `type` is absent for a line. */
+export interface ShapeSeries {
+  type?: "line" | "bar";
+  x?: ArrayLike<number>;
+  y: ArrayLike<number>;
+}
+
 /**
- * The extent and point count of the data. An omitted x is 0 to n-1 and a non-finite x is skipped.
- * With `byIndex` (a category bar chart) the extent is the index range of the values. With `pad` (a
- * bar chart) the extent reaches half a slot past the outer bars: what the engine draws at full view.
+ * A bar's slot: 1 on a category axis, else the closest gap of the bars' shared x (the first bar
+ * series'; the engine refuses bar series with different x). 1 without a bar.
  */
-export function shapeOf(series: { x?: ArrayLike<number>; y: ArrayLike<number> }[], byIndex: boolean, pad = false): Shape {
+export function barSlot(series: ShapeSeries[], byIndex: boolean): number {
+  return byIndex ? 1 : slotOf(series.find((s) => s.type === "bar")?.x);
+}
+
+/**
+ * The extent and point count of the data, as the engine draws it at full view. An omitted x is 0
+ * to n-1 and a non-finite x is skipped. A category chart (`byIndex`) uses the index range of its
+ * values for every series and reaches half a slot past it; on other axes only the bar series' own
+ * extent is padded by half the slot, then united with the line extents as they are.
+ */
+export function shapeOf(series: ShapeSeries[], byIndex: boolean): Shape {
   let lo = Infinity;
   let hi = -Infinity;
+  let blo = Infinity;
+  let bhi = -Infinity;
   let maxN = 0;
-  for (const { x, y } of series) {
+  for (const { type, x, y } of series) {
     const n = y.length;
     maxN = Math.max(maxN, n);
     if (n === 0) continue;
-    if (byIndex || !x) {
-      lo = Math.min(lo, 0);
-      hi = Math.max(hi, n - 1);
-      continue;
+    let a = 0;
+    let b = n - 1;
+    if (!byIndex && x) {
+      a = Infinity;
+      b = -Infinity;
+      for (let i = 0; i < x.length; i++) {
+        const v = x[i];
+        if (!Number.isFinite(v)) continue;
+        if (v < a) a = v;
+        if (v > b) b = v;
+      }
     }
-    for (let i = 0; i < x.length; i++) {
-      const v = x[i];
-      if (!Number.isFinite(v)) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+    if (type === "bar" || byIndex) {
+      blo = Math.min(blo, a);
+      bhi = Math.max(bhi, b);
+    } else {
+      lo = Math.min(lo, a);
+      hi = Math.max(hi, b);
     }
   }
-  const half = pad ? (byIndex ? 1 : slotOf(series[0]?.x)) / 2 : 0;
-  return { extent: lo <= hi ? [lo - half, hi + half] : null, maxN };
+  const half = barSlot(series, byIndex) / 2;
+  if (blo <= bhi) {
+    lo = Math.min(lo, blo - half);
+    hi = Math.max(hi, bhi + half);
+  }
+  return { extent: lo <= hi ? [lo, hi] : null, maxN };
 }
 
 /** A window of width `w` around `centre`, moved (never shrunk) to lie inside [e0, e1]. */

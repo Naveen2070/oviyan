@@ -5,6 +5,7 @@ pub use oviyan_core::DISPLAY_LIST_VERSION;
 #[cfg(target_arch = "wasm32")]
 mod chart;
 
+mod engine;
 mod host;
 mod measure;
 mod options;

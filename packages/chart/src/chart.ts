@@ -10,6 +10,8 @@ import {
   DEFAULT_MAX_POINTS,
   encodeLabels,
   encodeOptions,
+  barXMismatch,
+  isCategory,
   mergeOptions,
   resolveLegend,
   type ChartOptions,
@@ -29,7 +31,7 @@ import { clamp, parseRequest, shapeOf, type Limits, type Request, type Shape } f
 export interface ChartHandle {
   readonly ready: Promise<void>;
   update(options: Partial<Omit<ChartOptions, "mode">>): void;
-  /** One per series of the last drawn line chart, with or without a legend. */
+  /** One per series of the last drawn chart, with or without a legend. */
   getLegendItems(): LegendItem[];
   /** The window the chart draws, with the `seq` of the last event; before the first draw with no request, 0 to 1. */
   getViewport(): { min: number; max: number; seq: number };
@@ -65,14 +67,12 @@ function crash(error: unknown): void {
   for (const chart of [...charts]) chart.report(ERRORS.ChartEngineCrashed, String(error));
 }
 
-/** True when the chart's x is the position of a value (a category bar chart), not data. */
-const indexed = (o: Partial<ChartOptions>) => o.series?.[0]?.type === "bar" && o.xAxis?.type !== "value";
 /** The bar count above which the chart logs one warning: drawing that many bars is not recommended. */
 const BAR_WARN = 10_000;
 
-/** The guarded time axis callbacks of a line chart's options, or undefined ones. */
-function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => void) {
-  const time = series[0].type !== "bar" && xAxis?.type === "time";
+/** The guarded time axis callbacks of the options, or undefined ones. */
+function timeHooks({ xAxis }: ChartOptions, failed: (what: string) => void) {
+  const time = xAxis?.type === "time";
   const zone = time && xAxis.tz ? offsetFor(xAxis.tz) : undefined;
   const given = zone ?? (time ? xAxis.offset : undefined);
   const offset = given ? guard(given, () => failed("time offset")) : undefined;
@@ -92,13 +92,12 @@ function timeHooks({ series, xAxis }: ChartOptions, failed: (what: string) => vo
  */
 function toData(options: ChartOptions, failed: (what: string) => void): BuildData {
   const { series, xAxis, yAxis, colorAxisUnits, maxPoints } = options;
-  const bar = series[0].type === "bar";
-  const value = bar && xAxis?.type === "value"; // a value axis sends its x; a category axis has none
-  const time = !bar && xAxis?.type === "time";
+  const category = isCategory(options); // a category axis sends no x for any series: the engine builds the index
+  const time = xAxis?.type === "time";
   const { offset, formatTick } = timeHooks(options, failed);
   const data = series.map((s) => {
     const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
-    const x = bar && !value
+    const x = category
       ? new Float64Array(0)
       : s.x === undefined
         ? Float64Array.from({ length: y.length }, (_, i) => i)
@@ -108,19 +107,20 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
     return { x, y };
   });
   const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options), time);
-  return { series: data, blob, labels: bar ? encodeLabels(xAxis?.categories ?? []) : undefined, offset, formatTick };
+  return { series: data, blob, labels: category ? encodeLabels(xAxis?.categories ?? []) : undefined, offset, formatTick };
 }
 
 /**
  * The error code of data too large to copy into the engine, whose memory every chart shares; 0 if
  * it may be copied. A line's x counts too, so a long x beside a short y is refused here.
  */
-function overBudget({ series, maxPoints, xAxis }: ChartOptions): number {
-  const bar = series[0].type === "bar" && xAxis?.type !== "value"; // a category bar chart's x is not copied
+function overBudget(options: ChartOptions): number {
+  const { series, maxPoints } = options;
+  const category = isCategory(options); // a category chart's x is not copied
   let points = 0;
   let mismatch = false;
   for (const { x, y } of series) {
-    const xs = bar ? undefined : x?.length;
+    const xs = category ? undefined : x?.length;
     mismatch ||= xs !== undefined && xs !== y.length;
     points += Math.max(xs ?? 0, y.length);
   }
@@ -151,7 +151,6 @@ class Chart implements ChartHandle, groups.GroupMember {
   #canvas: HTMLCanvasElement;
   #context: CanvasRenderingContext2D | null;
   #bridge: Bridge | null = null;
-  #kind: 0 | 1 = 0;
   /** The engine does not yet hold the current data. */
   #stale = true;
   #frame: number | null = null;
@@ -249,7 +248,7 @@ class Chart implements ChartHandle, groups.GroupMember {
     const font = this.#options?.fontFamily;
     const changes = next ?? {};
     const before = this.#options?.xAxis;
-    const wasIndexed = indexed(this.#options ?? this.#initial ?? {});
+    const wasIndexed = isCategory(this.#options ?? this.#initial ?? {});
     if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
     const data = ["maxPoints", "yAxis", "colorAxisUnits", "legend"].some((key) => key in changes);
     // a new offset or formatter alone does not change what the engine holds: swap it in place
@@ -379,7 +378,9 @@ class Chart implements ChartHandle, groups.GroupMember {
   #accept(options: ChartOptions): boolean {
     const problem = checkOptions(options);
     if (problem) {
-      this.report(ERRORS.InvalidOption, problem);
+      // bar series with different x are the engine's code 21, found here without a build
+      const shared = problem.startsWith("bar series of one chart") && problem === barXMismatch(options);
+      this.report(shared ? ERRORS.BarXMismatch : ERRORS.InvalidOption, problem);
       return false;
     }
     this.#options = options;
@@ -390,7 +391,7 @@ class Chart implements ChartHandle, groups.GroupMember {
 
   isTime(): boolean {
     const o = this.#options ?? this.#initial;
-    return o.series[0].type !== "bar" && o.xAxis?.type === "time";
+    return o.xAxis?.type === "time";
   }
 
   /** The group's request changed, or this chart's own: draw again on the next frame. */
@@ -436,7 +437,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   /** The first request and the reset target: `viewport` if valid, else `defaultViewport`, else none. */
   #startViewport(options: ChartOptions): void {
     const { series, viewport, defaultViewport } = options;
-    this.#shape = shapeOf(series, indexed(options), series[0].type === "bar");
+    this.#shape = shapeOf(series, isCategory(options));
     const given = defaultViewport === undefined ? null : this.#parse(defaultViewport, "defaultViewport");
     this.#default = given;
     const first = viewport === undefined ? null : this.#parse(viewport, "viewport");
@@ -466,7 +467,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   #updateViewport(changes: Partial<ChartOptions>, before: ChartOptions["xAxis"], wasIndexed: boolean): void {
     const options = this.#options;
     if (!options) return;
-    if (changes.series !== undefined || indexed(options) !== wasIndexed) this.#shape = shapeOf(options.series, indexed(options), options.series[0].type === "bar");
+    if (changes.series !== undefined || isCategory(options) !== wasIndexed) this.#shape = shapeOf(options.series, isCategory(options));
     // the units changed: a window in one is meaningless in the other
     if (changes.xAxis !== undefined && (before?.type ?? "value") !== (options.xAxis?.type ?? "value")) {
       this.#leave(false);
@@ -526,7 +527,8 @@ class Chart implements ChartHandle, groups.GroupMember {
 
   #label({ series }: ChartOptions): void {
     const count = series.length > 1 ? `, ${series.length} series` : "";
-    this.#canvas.setAttribute("aria-label", `${series[0].type} chart${count}`);
+    const types = [...new Set(series.map((s) => s.type))].join(" and "); // in order of first appearance
+    this.#canvas.setAttribute("aria-label", `${types} chart${count}`);
   }
 
   #render(): void {
@@ -561,25 +563,22 @@ class Chart implements ChartHandle, groups.GroupMember {
       const start = performance.now();
       const viewStart = this.#viewStart ?? start;
       this.#viewStart = undefined;
-      const kind = options.series[0].type === "bar" ? 1 : 0;
-      if (this.#bridge && this.#kind !== kind) this.#free();
       if (!this.#bridge) {
         const measure = createMeasure(
           context,
           () => this.#options?.fontFamily || DEFAULT_FONT,
           () => (this.#measureFailed = true),
         );
-        this.#bridge = new Bridge(kind, measure);
-        this.#kind = kind;
+        this.#bridge = new Bridge(measure);
         this.#stale = true;
       }
       if (this.#stale) {
         const refused = overBudget(options);
         if (refused) return this.report(refused);
-        const first = options.series[0];
-        if (!this.#warnedBars && first.type === "bar" && first.y.length > BAR_WARN) {
+        const bars = options.series.reduce((n, s) => n + (s.type === "bar" ? s.y.length : 0), 0);
+        if (!this.#warnedBars && bars > BAR_WARN) {
           this.#warnedBars = true;
-          console.warn(`oviyan: ${first.y.length} bars is more than the ${BAR_WARN} that drawing and zooming are meant for`);
+          console.warn(`oviyan: ${bars} bars is more than the ${BAR_WARN} that drawing and zooming are meant for`);
         }
         const code = this.#bridge.setData(toData(options, (what) => this.#failed.add(what)));
         if (code) return this.report(code);

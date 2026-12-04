@@ -2,8 +2,8 @@
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem } from "./options.ts";
 
-/** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/chart.rs. */
-export const WASM_API_VERSION = 6;
+/** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
+export const WASM_API_VERSION = 7;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -78,15 +78,17 @@ export interface View {
 export interface Built {
   code: number;
   bytes: Uint8Array | null;
-  /** The width a line chart leaves for its plot (also when only the height leaves no room), else 0. */
+  /** The width a chart leaves for its plot (also when only the height leaves no room), else 0. */
   plotWidth: number;
-  /** Null for a bar, failed or zero-size build. */
+  /** Null for a failed or zero-size build. */
   view: View | null;
   /** The legend's place and its display list, or null without one. */
   legend: { box: LegendBox; bytes: Uint8Array } | null;
-  /** One per series of a line chart, with or without a legend. */
+  /** One per series, with or without a legend. */
   items: LegendItem[];
 }
+
+const NO_LABELS = new Uint32Array(1);
 
 /** One chart inside the engine. */
 export class Bridge {
@@ -94,8 +96,8 @@ export class Bridge {
   /** The items of the current data, once a build has read them. */
   #items: LegendItem[] | null = null;
 
-  constructor(kind: 0 | 1, measure: (text: string, size: number) => number) {
-    this.#chart = new WasmChart(kind);
+  constructor(measure: (text: string, size: number) => number) {
+    this.#chart = new WasmChart();
     this.#chart.set_measure(measure);
   }
 
@@ -108,7 +110,8 @@ export class Bridge {
     if (code) return code;
     this.#chart.clear_series();
     for (const { x, y } of series) this.#chart.add_series(x, y);
-    return labels ? this.#chart.set_labels(labels.joined, labels.offsets) : 0;
+    // always sent: an empty list clears the labels of the last data, or a line would meet a stale category count
+    return this.#chart.set_labels(labels?.joined ?? "", labels?.offsets ?? NO_LABELS);
   }
 
   /** Swaps the time axis callbacks; the data stays where it is. */
@@ -117,7 +120,7 @@ export class Bridge {
     this.#chart.set_format_tick(formatTick);
   }
 
-  /** Lays line charts out in this x window until cleared; no data is copied. Finite, ordered values only. */
+  /** Lays the chart out in this x window until cleared (bars and lines alike); no data is copied. Finite, ordered values only. */
   setViewport(min: number, max: number): void {
     this.#chart.set_viewport(min, max);
   }
@@ -131,7 +134,7 @@ export class Bridge {
     this.#chart.clear_measure_cache();
   }
 
-  /** Lays the chart out and returns copies of its display lists, or an error code. */
+  /** Lays the chart out, bars and lines, and returns copies of its display lists, or an error code. */
   build(width: number, height: number, dpr: number): Built {
     const code = this.#chart.build(width, height, dpr);
     if (code || !memory) return { code, bytes: null, plotWidth: 0, view: null, legend: null, items: [] };
@@ -163,12 +166,14 @@ export class Bridge {
 
   #readItems(): LegendItem[] {
     const [units, meta] = [this.#chart.legend_units(), this.#chart.legend_meta()];
+    // four words per item: colour, axis, visible, kind (0 line, 1 bar)
     return this.#chart.legend_names().map((name, i) => ({
       name,
-      color: `#${meta[3 * i].toString(16).padStart(8, "0")}`,
+      color: `#${meta[4 * i].toString(16).padStart(8, "0")}`,
       unit: units[i],
-      axis: meta[3 * i + 1],
-      visible: meta[3 * i + 2] === 1,
+      axis: meta[4 * i + 1],
+      visible: meta[4 * i + 2] === 1,
+      kind: meta[4 * i + 3] === 1 ? ("bar" as const) : ("line" as const),
     }));
   }
 

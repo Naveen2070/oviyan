@@ -56,7 +56,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 3c-ii       | Bar zoom                                                          | **Done**    |
 | Mixed chart | Bars and lines together                                           | **Done**    |
 | 4           | Overlay, hit-testing, tooltip                                     | **Done**    |
-| 5           | Legend toggling                                                   | Not started |
+| 5           | Legend toggling                                                   | **Done**    |
 
 ### Step 3 parity checklist
 

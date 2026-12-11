@@ -26,3 +26,5 @@ Sizes at the end of the step and the costs of each raise:
 - Accepted costs of touch support: the hover entry registers one non-passive `touchmove` listener for the canvas's life (it only calls `preventDefault` while following), which on Chrome Android makes the canvas a blocking touch region and can add a little latency to a page scroll that starts on the chart. The context menu is blocked for every pointer type while a tooltip is enabled, so desktop right-click "Save image" is lost on such a chart.
 
 Baseline before the work: wasm 85,399 B, JS 14,815 B, interact 2,676 B.
+
+Amendment, 2026-12-11: hiding a series (see [ADR 0019](0019-legend-toggle.md)) needs no new staleness signal. The tooltip's draw hook re-queries after every draw, and a hidden series gets no hit. A toggle does not bump the viewport `seq`. The size limits of the legend toggle are recorded in ADR 0019.

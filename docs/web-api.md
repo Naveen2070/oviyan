@@ -25,6 +25,7 @@ export type CreationMode = 'deferred' | 'async' | 'sync';
 
 export interface Series {
   type: 'line' | 'bar';
+  id?: string; // the series key for hiddenSeries; 1 to 256 UTF-16 units, not starting with '#', unique; default '#' and the 0-based index
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
   x?: Float64Array | number[];
@@ -68,9 +69,11 @@ export interface Legend {
   layout?: 'grid' | 'line'; // bottom only, default 'grid'
   height?: number; // bottom grid only, CSS pixels
   width?: number; // left and right only, CSS pixels
+  toggle?: boolean; // click an entry to hide or show its series; default on with two or more series
 }
 
 export interface LegendItem {
+  id: string; // the series id, or '#' and its 0-based index
   name: string; // the series name, or 'Series N'; never cut
   color: string; // as drawn, lower-case '#rrggbbaa'
   unit: string; // the unit of its y axis, or ''
@@ -85,6 +88,9 @@ export interface ChartOptions {
   yAxis?: YAxis[]; // 1 to 4
   colorAxisUnits?: boolean; // default false
   legend?: boolean | Legend; // shown for two or more series when absent
+  hiddenSeries?: string[]; // series keys to hide; makes the chart controlled; see Legend toggling
+  defaultHiddenSeries?: string[]; // the start of an uncontrolled chart; only the first accepted options count
+  onHiddenSeriesChange?: (keys: string[]) => void; // a viewer's toggle or solo; never on mount or for a host change
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -269,7 +275,7 @@ The React and Angular components take `interactive` (and `drag`, `slider`) and l
 
 ## Tooltip
 
-Set `tooltip` to show a crosshair, a marker on each point found and a text box when the pointer is over the plot. It is a pointer feature and off by default. A chart without `tooltip` loads nothing extra: the code is the lazy `@oviyan/chart/hover` entry, fetched only when `tooltip` is set (React and Angular do it for you; with `createChart` call `attachHover(chart, () => ({ tooltip, onHover }))` from `@oviyan/chart/hover`, which returns the function that turns it off). The engine finds the points (wasm API 8) and draws the crosshair and markers as a second display list on a second canvas above the chart, replayed by the same player.
+Set `tooltip` to show a crosshair, a marker on each point found and a text box when the pointer is over the plot. It is a pointer feature and off by default. A chart without `tooltip` loads nothing extra: the code is the lazy `@oviyan/chart/hover` entry, fetched only when `tooltip` is set (React and Angular do it for you; with `createChart` call `attachHover(chart, () => ({ tooltip, onHover }))` from `@oviyan/chart/hover`, which returns the function that turns it off). The engine finds the points (wasm API 9) and draws the crosshair and markers as a second display list on a second canvas above the chart, replayed by the same player.
 
 ```ts
 interface TooltipOptions {
@@ -340,7 +346,7 @@ Hover is a pointer feature. The box and the overlay canvas are `aria-hidden`, so
 
 ### Other changes in this step
 
-- The wasm API is 8: the engine answers `hit_test`, and `hover_ptr`, `hover_len`, `hits` and `nearest` read the result. Any change to data or layout drops the stored result.
+- The wasm API is 9: the engine answers `hit_test`, and `hover_ptr`, `hover_len`, `hits` and `nearest` read the result; `set_hidden` hides series by a bit mask and `legend_box` also returns one cell per legend item. Any change to data or layout drops the stored result.
 - `getLegendItems()` now returns one item for a chart of a lone bar series (it was empty before).
 - New package export: `@oviyan/chart/hover`.
 
@@ -369,8 +375,29 @@ createChart(box, { series, legend: { position: "right", width: 180 } });
 - With two or more y axes, an axis unit follows the name: `L1 current (A)`. An item is at most 200 wide (a side legend: its column); a longer name is cut with `…`, never inside a character, and the unit is never cut: a long one widens its bottom item, or the whole side legend within its limits. A unit wider than that, or than the chart, runs off the edge.
 - A series without a name shows `Series N`, counted from 1.
 - `getLegendItems()` returns one item per series of the last drawn chart, with its `kind`, also with `legend: false`, so a host can build its own. It is empty before the first drawing and after `destroy`.
-- With a legend the container holds one `div` with the chart's canvas and the legend (`role="group"`, `aria-label="legend"`); without one it holds the canvas alone.
-- Clicking an item does nothing yet.
+- With a legend the container holds one `div` with the chart's canvas and the legend (`role="group"`, `aria-label="legend"`); without one it holds the canvas alone. With toggling on, the legend also holds one plain `<button>` per item over the legend canvas (see Legend toggling).
+- Clicking an item hides or shows its series; see Legend toggling.
+
+### Legend toggling
+
+A viewer can hide a series, show it again, or see one series alone; a host can set the same view from code. Toggling is on for a chart with a legend and two or more series; `legend: { toggle: false }` turns it off. A chart with one series ignores `hiddenSeries` and shows no toggle.
+
+```ts
+const chart = createChart(box, {
+  series: [{ type: "line", id: "in", y }, { type: "line", id: "out", y: y2 }],
+  defaultHiddenSeries: ["out"],
+  onHiddenSeriesChange: (keys) => save(keys),
+});
+```
+
+- **Keys.** A series is named by `Series.id`, or `"#"` and its 0-based index when it has none (`"#1"`). An id is 1 to 256 UTF-16 code units, may not start with `#`, and may not repeat; otherwise the options are rejected with error 1002. Keys that match no series are ignored; a toggle keeps them in the set it reports, a solo drops them. `getLegendItems()` gives each item's `id`.
+- **State.** `hiddenSeries` makes the chart controlled: it shows what the host says and changes only when the host passes a new array. `defaultHiddenSeries` is the start of an uncontrolled chart (the first accepted options only); the chart then keeps the set itself. `hiddenSeries` wins when both are given. When `hiddenSeries` goes back to `undefined`, the chart keeps the last set the host gave.
+- **Event.** `onHiddenSeriesChange(keys)` fires once for each real change made by a viewer's gesture, with the new full set. It never fires on mount or for a host change, and not when a gesture changes nothing. A controlled chart does not change by itself: a host that ignores the event vetoes the click, and one that passes the set back applies it. A listener that throws is caught and written to `console.warn`.
+- **Gestures.** A click, tap, Enter or Space on an entry toggles its series. Shift, Alt or Meta plus click (Ctrl too, except on a Mac) or Shift plus Enter or Space shows only that series; the same on the only shown series shows all. A viewer cannot hide the last shown series (its button has `aria-disabled="true"`); a host can hide all of them.
+- **Look.** A hidden entry keeps its place and is drawn at 40% of its colour's alpha. The plot, the y axis fit, bar slots, the tooltip and hover skip a hidden series. The x axis keeps the window it had, so it does not rescale when the series that spans it is hidden.
+- **Buttons.** Each entry is a plain `<button type="button">` over its cell, one Tab stop each (up to 32). `aria-pressed` is `"true"` while the series is shown and `"false"` while it is hidden; `aria-label` is the entry's full text, with its unit; the legend canvas is `aria-hidden` while buttons exist. Rows are about 22 px high.
+- **A failed show.** If showing a series makes the build fail (for example, too many bars together), the chart reports the error through `onError`, keeps the last good picture, and fires no event; a second click on the same entry tries again. `onError` fires once for each failing set.
+- **Cost.** A toggle redraws the chart once and does not copy the data again. The core takes the hidden set as one 32-bit mask (wasm API 9).
 
 ### Narrow charts
 
@@ -430,7 +457,7 @@ export function Sales() {
 }
 ```
 
-Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `interactive`, `drag`, `slider`, `tooltip`, `onHover`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
+Props: `series`, `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `hiddenSeries`, `defaultHiddenSeries`, `onHiddenSeriesChange`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `interactive`, `drag`, `slider`, `tooltip`, `onHover`, `onViewportChange`, `onError`, and any attribute of a `div` (`className`, `style`, `id`, `aria-label`, `data-*`). Without `onError`, errors go to `console.warn`.
 
 A ref gives the viewport calls (`getViewport`, `setViewport`, `clearViewport`, `subscribe`), and `useViewport(ref)` returns the window as `{ min, max, seq }`, or `undefined` until the first event, re-rendering on each event:
 
@@ -461,7 +488,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `tooltip`. Outputs: `chartError` with `{ code, message }`, `viewportChange` with a `ViewportEvent`, and `hover` with a `HoverEvent` or `null`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `hiddenSeries`, `defaultHiddenSeries`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `tooltip`. Outputs: `chartError` with `{ code, message }`, `hiddenSeriesChange` with the new `string[]`, `viewportChange` with a `ViewportEvent`, and `hover` with a `HoverEvent` or `null`. Errors are also written to `console.warn`.
 
 The component instance has `getViewport()`, `setViewport()`, `clearViewport()` and `subscribe()`, and `viewport$`, an RxJS `Observable<ViewportEvent>` of the same events (hot, with no replay). `rxjs` 7 is a peer dependency. The chart is created after the first render, so a call made before then is kept and applied when it exists.
 
@@ -494,8 +521,8 @@ Without the entry the build still succeeds, but the chart stays blank and report
 
 - `width` and `height` size the element. Without them the chart fills whatever CSS gives it. The creation mode is always `'deferred'`.
 - **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
-- Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values. Changing an array in place is not seen.
-- `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` is attached once and never causes an update. `tooltip` may be an inline object: only turning it on or off, or changing its `mode`, re-attaches the hover; the formatters and `render` are read from the latest object. `onHover` never causes an update.
+- Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values, `hiddenSeries` and `defaultHiddenSeries` as sets of keys in any order (an inline array is no change). Changing an array in place is not seen.
+- `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` and `onHiddenSeriesChange` are attached once and never cause an update. `tooltip` may be an inline object: only turning it on or off, or changing its `mode`, re-attaches the hover; the formatters and `render` are read from the latest object. `onHover` never causes an update.
 - There is no ready event yet, so no `getLegendItems()` on a component.
 
 ## Errors
@@ -569,7 +596,7 @@ Rules:
 
 Series data does not cross in the blob: the engine is given one `x` and `y` pair per series record, in the same order, and a count that differs returns `OptionsBadValue`.
 
-The engine's WASM API version is 7 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
+The engine's WASM API version is 9 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
 
 What does not cross in the blob:
 

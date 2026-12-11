@@ -23,10 +23,10 @@ oviyan/
 │   │   ├── src/  lib.rs  limits.rs  error.rs  math.rs  scale.rs  ticks.rs  timefmt.rs  text.rs
 │   │   │   ├── downsample/{mod,scan,pyramid}.rs    linear scan, min/max pyramid, shared window mapping
 │   │   │   ├── dl/{mod,ops,builder,decode,disasm}.rs   display list: opcode table, builder, reader, text dump
-│   │   │   └── layout/{mod,axes,labels,line,bar,legend,chart,hit}.rs   chart layout into the builder; chart.rs routes lines, bars and mixed charts; hit.rs finds the hover hits and builds the overlay list
+│   │   │   └── layout/{mod,axes,labels,line,bar,legend,chart,hit}.rs   chart layout into the builder; legend.rs also gives each item's rectangle and dims hidden ones; chart.rs routes lines, bars and mixed charts; hit.rs finds the hover hits and builds the overlay list
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs, perf_hit.rs      5M-point layout and hover hit-test perf guards (release)
-│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 8 (adds hit_test, hover_ptr, hover_len, hits, nearest); C ABI later
+│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 9 (adds hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
 │   └── oviyan-export/            SVG/PNG/PDF exporter (empty scaffold)
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts
@@ -57,7 +57,7 @@ oviyan/
     ├── web-toolchain.md          version pins for the web layer
     ├── web-draw-semantics.md     how the web player draws a display list
     └── adr/  0001-display-list-v0.md   decisions for the display list
-              0002 to 0018              decisions for the web layer (0018: hover overlay)
+              0002 to 0019              decisions for the web layer (0018: hover overlay, 0019: legend toggle)
 ```
 
 ## Where to look
@@ -68,7 +68,7 @@ oviyan/
 | Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`             |
 | Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                  |
 | Web API, error codes, options blob                     | `docs/web-api.md`                              |
-| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0018-*.md`            |
+| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0019-*.md`            |
 | Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                             |
 | Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs` |
 

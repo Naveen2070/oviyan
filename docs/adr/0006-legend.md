@@ -17,7 +17,7 @@ Several series need a legend. Native players and export need the same one; some 
 - Names are cut between grapheme clusters, found with the `unicode-segmentation` crate, the core's second runtime dependency.
 - With the legend off, output is byte-identical to a chart without one. The core's default is off; the web package decides when to ask for it.
 - Colour follows the series index. Hidden series leave the y domain and stay in the legend.
-- The `visible` flag exists without a public setter; `setSeriesVisible` and legend clicks arrive in step 5.
+- A hidden series stays in the legend with its mark and text drawn at 40% alpha, in the same place. Viewers hide, show or solo a series from the legend; see [ADR 0019](0019-legend-toggle.md). There is no `setSeriesVisible`: the host sets the hidden set with `hiddenSeries`.
 
 ## Rejected
 
@@ -33,7 +33,7 @@ Two renderers and two canvases on the web, space reserved in layout, more measur
 
 ## Not covered yet
 
-Hiding a series by clicking, more than eight palette colours, `getLegendItems()` on the framework components, and the legend in exported images.
+More than eight palette colours, `getLegendItems()` on the framework components, and the legend in exported images.
 
 Amendment, 2026-12-04: legends on bar and mixed charts are now drawn. A bar series has a filled 12 x 8 mark, a line keeps 12 x 3, and `getLegendItems()` items carry a `kind`. Error 16 is no longer returned.
 
@@ -56,4 +56,4 @@ Sizes are CSS pixels and include the two 20 px arrow strips.
 | Columns and truncation                                                  | equal columns as wide as the widest item; an item at most 200 (a side legend: its column), the unit never cut (an item or a side legend widens for it, within the side limits) |
 | Unit after the name                                                     | `name (unit)`, with two or more y axes                                                                                                                                         |
 | Option shape and blob tag                                               | [`docs/web-api.md`](../web-api.md#legend), tag 6                                                                                                                               |
-| `getLegendItems()` item                                                 | `name`, `color`, `unit`, `axis`, `visible`                                                                                                                                     |
+| `getLegendItems()` item                                                 | `name`, `color`, `unit`, `axis`, `visible`, `kind`, `id`                                                                                                                       |

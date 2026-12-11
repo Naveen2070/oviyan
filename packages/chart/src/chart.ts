@@ -57,6 +57,13 @@ function measureSince(name: string, start: number): void {
   if (timing) performance.measure(name, { start, end: performance.now() });
 }
 
+/** What the engine sees of a legend: a change here rebuilds the data, one in `toggle` alone does not. */
+const legendSig = (o: ChartOptions): string => {
+  const l = resolveLegend(o);
+  return l ? [l.position, l.layout, l.height, l.width].join("|") : "";
+};
+const keyOf = (s: { id?: string }, i: number): string => s.id ?? "#" + i;
+
 const charts = new Set<Chart>();
 /** Set when the WASM module traps: it is shared, so no chart can use it again. */
 let trapped = false;
@@ -175,6 +182,12 @@ class Chart implements ChartHandle, groups.GroupMember {
   /** Present while a legend is shown. */
   #legend: LegendView | undefined;
   #items: LegendItem[] = [];
+  /** The uncontrolled hidden set (series keys); `hiddenSeries` wins while it is given. */
+  #hidden: string[] = [];
+  #defaulted = false;
+  /** The mask of the last build that worked (0 before one), and the last mask whose build failed. */
+  #builtMask = 0;
+  #failedMask: number | undefined;
   /** The window as the host asked for it, after swapping; never clamped. */
   #request: Request | null = null;
   /** Where a reset goes. */
@@ -249,10 +262,13 @@ class Chart implements ChartHandle, groups.GroupMember {
     const changes = next ?? {};
     const before = this.#options?.xAxis;
     const wasIndexed = isCategory(this.#options ?? this.#initial ?? {});
-    if (!this.#accept(mergeOptions(this.#options ?? this.#initial ?? ({} as ChartOptions), changes))) return;
-    // the hover entry reads these from the options itself: nothing to rebuild or redraw
-    if (Object.keys(changes).every((key) => key === "tooltip" || key === "onHover")) return;
-    const data = ["maxPoints", "yAxis", "colorAxisUnits", "legend"].some((key) => key in changes);
+    const prev = this.#options ?? this.#initial ?? ({} as ChartOptions);
+    if (!this.#accept(mergeOptions(prev, changes))) return;
+    // a host that stops controlling the set keeps what it last showed
+    if (prev.hiddenSeries && changes.hiddenSeries === undefined) this.#hidden = prev.hiddenSeries;
+    // the hover entry and the listener read these from the options itself: nothing to rebuild or redraw
+    if (Object.keys(changes).every((key) => key === "tooltip" || key === "onHover" || key === "onHiddenSeriesChange")) return;
+    const data = ["maxPoints", "yAxis", "colorAxisUnits"].some((key) => key in changes) || legendSig(prev) !== legendSig(this.#options!);
     // a new offset or formatter alone does not change what the engine holds: swap it in place
     const after = this.#options?.xAxis;
     const hooksOnly =
@@ -285,11 +301,56 @@ class Chart implements ChartHandle, groups.GroupMember {
     if (!this.#destroyed && this.#req) this.#setReq(null);
   }
 
+  /** The keys hidden now: the host's set when given, else the stored one. */
+  #effective(options: ChartOptions): string[] {
+    return options.hiddenSeries ?? this.#hidden;
+  }
+
+  /** One bit per series whose key is hidden; 0 for a chart of fewer than two series. */
+  #maskOf(options: ChartOptions): number {
+    const { series } = options;
+    if (series.length < 2) return 0;
+    const hidden = this.#effective(options);
+    let mask = 0;
+    series.forEach((s, i) => {
+      if (hidden.includes(keyOf(s, i))) mask |= 1 << i;
+    });
+    return mask >>> 0;
+  }
+
+  /** A viewer's toggle or solo, read from the drawn state. */
+  #toggleSeries(index: number, solo: boolean): void {
+    const options = this.#options;
+    if (this.#destroyed || !options || !(index >= 0 && index < options.series.length)) return;
+    const keys = options.series.map(keyOf);
+    const shown = (i: number): boolean => i >= 32 || ((this.#builtMask >>> i) & 1) === 0;
+    const visible = keys.filter((_, i) => shown(i));
+    const key = keys[index]!;
+    const now = this.#effective(options);
+    let next: string[];
+    if (solo) next = visible.length === 1 && shown(index) ? [] : keys.filter((_, i) => i !== index);
+    else if (!shown(index)) next = now.filter((k) => k !== key);
+    else if (visible.length < 2) return; // the last visible series stays
+    else next = [...now.filter((k) => k !== key), key];
+    if (next.length === now.length && next.every((k) => now.includes(k))) {
+      this.schedule(); // a retry after a failed un-hide: draw again, no event
+      return;
+    }
+    if (options.hiddenSeries === undefined) this.#hidden = next;
+    this.schedule();
+    try {
+      options.onHiddenSeriesChange?.(next);
+    } catch (error) {
+      console.warn("oviyan: a hidden-series listener threw", error);
+    }
+  }
+
   /** For the input layer (see control.ts). */
   [CONTROL](): Control {
     return {
       canvas: this.#canvas,
       container: this.#container,
+      toggleSeries: (i: number, solo: boolean): void => this.#toggleSeries(i, solo),
       isTime: () => this.isTime(),
       onDraw: (fn: () => void): (() => void) => {
         this.#drawHooks.add(fn);
@@ -397,6 +458,10 @@ class Chart implements ChartHandle, groups.GroupMember {
       return false;
     }
     this.#options = options;
+    if (!this.#defaulted) {
+      this.#defaulted = true;
+      this.#hidden = options.defaultHiddenSeries ?? [];
+    }
     // until something is drawn, the canvas is named after what was asked for
     if (!this.#own) this.#label(options);
     return true;
@@ -531,9 +596,10 @@ class Chart implements ChartHandle, groups.GroupMember {
   }
 
   /** Gives the engine the window to draw, or tells it to draw all the data. Returns the window. */
-  #sendWindow(bridge: Bridge): Request {
+  #sendWindow(bridge: Bridge, mask: number): Request {
     const used = this.#used();
-    if (this.#req) bridge.setViewport(used.min, used.max);
+    // with series hidden the engine would narrow x to what is left: pin it to the window drawn
+    if (this.#req || mask) bridge.setViewport(used.min, used.max);
     else bridge.clearViewport();
     return used;
   }
@@ -598,14 +664,25 @@ class Chart implements ChartHandle, groups.GroupMember {
         this.#stale = false;
       }
       this.#drawn = true;
-      const used = this.#sendWindow(this.#bridge);
+      const mask = this.#maskOf(options);
+      this.#bridge.setHidden(mask);
+      const used = this.#sendWindow(this.#bridge, mask);
       const built = this.#bridge.build(cssWidth, cssHeight, dpr);
       this.#view = built.view;
       measureSince("oviyan:layout", start);
       if (this.#measureFailed) this.report(ERRORS.HostCallbackFailed, "text measuring");
       for (const what of this.#failed) this.report(ERRORS.HostCallbackFailed, what);
       if (this.#destroyed) return; // onError may have destroyed the chart
-      if (!built.bytes) return this.report(built.code);
+      if (!built.bytes) {
+        // a failed un-hide keeps the last good canvas and is reported once per failing mask
+        if (mask !== this.#builtMask) {
+          if (this.#failedMask === mask) return;
+          this.#failedMask = mask;
+        }
+        return this.report(built.code);
+      }
+      this.#builtMask = mask;
+      this.#failedMask = undefined;
       const settings = built.legend ? resolveLegend(options) : undefined;
       this.#checkWidth(options, settings, built.plotWidth);
       const replayStart = performance.now();
@@ -628,11 +705,24 @@ class Chart implements ChartHandle, groups.GroupMember {
         const axes = options.yAxis?.length ?? 0;
         const labels = built.items.map(({ name, unit }) => (axes > 1 && unit ? `${name} (${unit})` : name));
         this.#legend ??= new LegendView(this.#canvas);
-        this.#legend.show({ box, list: legendList, settings, labels, width: cssWidth, height: cssHeight, dpr, fontFamily });
+        this.#legend.show({
+          box,
+          list: legendList,
+          settings,
+          labels,
+          width: cssWidth,
+          height: cssHeight,
+          dpr,
+          fontFamily,
+          rects: built.legend!.rects,
+          visible: built.items.map((item) => item.visible),
+          toggle: settings.toggle !== false && options.series.length > 1,
+          onToggle: (i, solo) => this.#toggleSeries(i, solo),
+        });
       } else {
         this.#removeLegend();
       }
-      this.#items = built.items;
+      this.#items = built.items.map((item, i) => ({ ...item, id: keyOf(options.series[i]!, i) }));
       this.#own = {
         drawn: [
           options.width === undefined ? cssWidth : undefined,

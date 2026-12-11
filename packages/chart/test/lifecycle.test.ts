@@ -1,6 +1,7 @@
 // createChart against the real WASM engine (built by `pnpm build:wasm`), with browser doubles.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ERRORS } from "../src/errors.ts";
 import type { ChartOptions, XAxis } from "../src/options.ts";
 import { canvasOf, descendants, fakeDom, type Call, type FakeContainer, type FakeElement } from "./doubles.ts";
 
@@ -682,7 +683,9 @@ describe("legend", () => {
     ...extra,
   });
   const canvases = (box: FakeElement) => descendants(box).filter((e) => e.tag === "canvas");
-  const buttons = (box: FakeElement) => descendants(box).filter((e) => e.tag === "button");
+  // the scroll arrows; the entry buttons are `entries`
+  const buttons = (box: FakeElement) => descendants(box).filter((e) => e.tag === "button" && e.attributes["aria-label"]?.startsWith("Scroll legend"));
+  const entries = (box: FakeElement) => descendants(box).filter((e) => e.tag === "button" && !e.attributes["aria-label"]?.startsWith("Scroll legend"));
   const legendOf = (box: FakeElement) => descendants(box).find((e) => e.attributes["aria-label"] === "legend")!;
   const scrollBox = (box: FakeElement) => legendOf(box).children.find((e) => e.tag === "div")!;
   const legendCanvas = (box: FakeElement) => canvases(legendOf(box))[0];
@@ -707,7 +710,11 @@ describe("legend", () => {
     expect(canvasOf(box).height).toBe(180 - 22);
     expect(legendOf(box).attributes.role).toBe("group");
     expect(named(legendCanvas(box).calls, "fillText").map((c) => c[1])).toEqual(["Series 1", "Series 2"]);
-    expect(legendCanvas(box).attributes).toEqual({ role: "img", "aria-label": "Series 1, Series 2" });
+    expect(legendCanvas(box).attributes).toEqual({ role: "img", "aria-label": "Series 1, Series 2", "aria-hidden": "true" });
+    expect(entries(box).map((b) => [b.attributes["aria-label"], b.attributes["aria-pressed"], b.attributes["aria-disabled"]])).toEqual([
+      ["Series 1", "true", "false"],
+      ["Series 2", "true", "false"],
+    ]);
     expect([legendCanvas(box).width, legendCanvas(box).height]).toEqual([320, 22]);
     expect([scrollBox(box).style.width, scrollBox(box).style.height]).toEqual(["320px", "22px"]);
     expect(buttons(box)).toHaveLength(0);
@@ -840,11 +847,95 @@ describe("legend", () => {
     expect(legendOf(box).children).toHaveLength(1);
   });
 
+  describe("entry buttons", () => {
+    const pressed = (box: FakeElement) => entries(box).map((b) => b.attributes["aria-pressed"]);
+
+    it("toggles on a click and marks the pressed state", async () => {
+      const onHiddenSeriesChange = vi.fn();
+      const { box, dom } = await drawn(lines(3, { onHiddenSeriesChange }));
+      entries(box)[1].fire("click", {});
+      dom.tick();
+      expect(onHiddenSeriesChange).toHaveBeenCalledExactlyOnceWith(["#1"]);
+      expect(pressed(box)).toEqual(["true", "false", "true"]);
+      entries(box)[1].fire("click", {});
+      dom.tick();
+      expect(pressed(box)).toEqual(["true", "true", "true"]);
+    });
+
+    it("solos on a modifier, and not on Ctrl on a Mac", async () => {
+      const onHiddenSeriesChange = vi.fn();
+      const { box, dom } = await drawn(lines(3, { onHiddenSeriesChange }));
+      entries(box)[2].fire("click", { shiftKey: true });
+      dom.tick();
+      expect(pressed(box)).toEqual(["false", "false", "true"]);
+      entries(box)[2].fire("click", { altKey: true });
+      dom.tick();
+      expect(pressed(box)).toEqual(["true", "true", "true"]);
+      entries(box)[0].fire("click", { ctrlKey: true });
+      dom.tick();
+      expect(pressed(box)).toEqual(["true", "false", "false"]);
+      vi.stubGlobal("navigator", { platform: "MacIntel" });
+      try {
+        entries(box)[1].fire("click", { ctrlKey: true }); // a toggle here: it shows 1 again
+        dom.tick();
+        expect(pressed(box)).toEqual(["true", "true", "false"]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("marks the last shown entry disabled and keeps it pressed", async () => {
+      const { box, dom } = await drawn(lines(2, { defaultHiddenSeries: ["#1"] }));
+      expect(entries(box).map((b) => b.attributes["aria-disabled"])).toEqual(["true", "false"]);
+      entries(box)[0].fire("click", {});
+      dom.tick();
+      expect(pressed(box)).toEqual(["true", "false"]);
+    });
+
+    it("keeps the same buttons over frames and follows the cells", async () => {
+      const { box, chart, dom } = await drawn(lines(3));
+      const before = entries(box);
+      chart.update({ hiddenSeries: ["#2"] });
+      dom.tick();
+      expect(entries(box)).toEqual(before);
+      expect(entries(box).every((b) => b.style.position === "absolute" && b.style.width !== undefined)).toBe(true);
+      chart.update({ series: lines(2).series });
+      dom.tick();
+      expect(entries(box)).toEqual(before.slice(0, 2));
+    });
+
+    it("follows legend.toggle, and shows the canvas to readers when it is off", async () => {
+      const off = await drawn(lines(2, { legend: { toggle: false } }));
+      expect(entries(off.box)).toHaveLength(0);
+      expect(legendCanvas(off.box).attributes["aria-hidden"]).toBeUndefined();
+      off.chart.update({ legend: { toggle: true } });
+      off.dom.tick();
+      expect(entries(off.box)).toHaveLength(2);
+      expect(legendCanvas(off.box).attributes["aria-hidden"]).toBe("true");
+      off.chart.update({ legend: { toggle: false } });
+      off.dom.tick();
+      expect(entries(off.box)).toHaveLength(0);
+      expect(legendCanvas(off.box).attributes["aria-hidden"]).toBe("false");
+    });
+
+    it("has no buttons for one series", async () => {
+      const { box } = await drawn(lines(1, { legend: true }));
+      expect(entries(box)).toHaveLength(0);
+    });
+
+    it("shows markup in a name as text", async () => {
+      const name = "<img src=x onerror=alert(1)>";
+      const { box } = await drawn({ series: [{ type: "line", id: "a<b", name, y: [1, 2] }, { type: "line", y: [2, 3] }] });
+      expect(entries(box)[0].attributes["aria-label"]).toBe(name);
+      expect(entries(box)[0].textContent).toBe("");
+    });
+  });
+
   it("restores the page when the legend is removed", async () => {
     const { box, chart, dom } = await drawn(lines(32));
-    const parts = [scrollBox(box), ...buttons(box)];
+    const parts = [scrollBox(box), ...buttons(box), ...entries(box)];
     const listening = () => parts.flatMap((e) => Object.values(e.listeners)).reduce((n, set) => n + set.size, 0);
-    expect(listening()).toBe(4);
+    expect(listening()).toBe(4 + 32);
     chart.update({ legend: false });
     dom.tick();
     expect(box.children).toEqual([canvasOf(box)]);
@@ -930,8 +1021,8 @@ describe("legend", () => {
     expect(chart.getLegendItems()).toEqual([]);
     s.dom.tick();
     const want = [
-      { name: "Series 1", color: "#2c5282ff", unit: "V", axis: 0, visible: true, kind: "line" },
-      { name: "b", color: "#d9621eff", unit: "A", axis: 1, visible: true, kind: "line" },
+      { id: "#0", name: "Series 1", color: "#2c5282ff", unit: "V", axis: 0, visible: true, kind: "line" },
+      { id: "#1", name: "b", color: "#d9621eff", unit: "A", axis: 1, visible: true, kind: "line" },
     ];
     const items = chart.getLegendItems();
     expect(items).toEqual(want);
@@ -941,7 +1032,7 @@ describe("legend", () => {
     chart.update({ series: [{ type: "bar", y: [1] }], yAxis: undefined, legend: undefined, xAxis: { categories: ["a"] } });
     s.dom.tick();
     // one item per series, also for a lone bar series, which has no legend box (the hover layer names it by this)
-    expect(chart.getLegendItems()).toEqual([{ name: "Series 1", color: "#2c5282ff", unit: "", axis: 0, visible: true, kind: "bar" }]);
+    expect(chart.getLegendItems()).toEqual([{ id: "#0", name: "Series 1", color: "#2c5282ff", unit: "", axis: 0, visible: true, kind: "bar" }]);
     chart.update({ series: [{ type: "line", y: [1] }], xAxis: undefined });
     s.dom.tick();
     expect(chart.getLegendItems()).toHaveLength(1);
@@ -1392,9 +1483,9 @@ describe("mixed charts", () => {
 describe("hover access", () => {
   const first = { type: "line" as const, x: [0, 1, 2], y: [1, 3, 2] };
 
-  it("speaks wasm API 8", async () => {
+  it("speaks wasm API 9", async () => {
     const { bridge } = await setup();
-    expect(bridge.WASM_API_VERSION).toBe(8);
+    expect(bridge.WASM_API_VERSION).toBe(9);
   });
 
   it("hitTest has no hit before a build", async () => {
@@ -1466,5 +1557,319 @@ describe("hover access", () => {
     dom.tick();
     expect(draws(box)).toBe(before);
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("hidden mask through the bridge", () => {
+  /** A bridge with `n` line series (and a bottom legend) already holding its data. */
+  async function withSeries(n: number) {
+    const s = await setup();
+    const { encodeOptions } = await import("../src/options.ts");
+    const series = Array.from({ length: n }, () => ({ type: "line" as const, y: [1, 2] }));
+    const sent = series.map(() => ({ x: new Float64Array([0, 1]), y: new Float32Array([1, 2]) }));
+    const b = new s.bridge.Bridge(() => 6);
+    expect(b.setData({ series: sent, blob: encodeOptions(series, undefined, [], false, {}) })).toBe(0);
+    return { ...s, b };
+  }
+
+  it("hides the series of the set bits and reads the legend cells", async () => {
+    const { b } = await withSeries(3);
+    const first = b.build(400, 300, 1);
+    expect(first.items.map((i) => i.visible)).toEqual([true, true, true]);
+    expect(first.legend?.rects).toHaveLength(3);
+    for (const r of first.legend!.rects) expect(r.width > 0 && r.height > 0).toBe(true);
+    b.setHidden(0b010);
+    const next = b.build(400, 300, 1);
+    expect(next.items.map((i) => i.visible)).toEqual([true, false, true]);
+    expect(next.legend?.rects).toEqual(first.legend?.rects);
+  });
+
+  it("treats bit 31 as unsigned", async () => {
+    const { b } = await withSeries(32);
+    b.setHidden(1 << 31);
+    const items = b.build(400, 300, 1).items;
+    expect(items.map((i, k) => (i.visible ? -1 : k)).filter((k) => k >= 0)).toEqual([31]);
+  });
+
+  it("calls the engine only when the mask changes, and never re-uploads data", async () => {
+    const { b } = await withSeries(2);
+    const { WasmChart } = await import("../src/wasm/oviyan_ffi.js");
+    const hide = vi.spyOn(WasmChart.prototype, "set_hidden");
+    const add = vi.spyOn(WasmChart.prototype, "add_series");
+    const clear = vi.spyOn(WasmChart.prototype, "clear_series");
+    const names = vi.spyOn(WasmChart.prototype, "legend_names");
+    b.build(400, 300, 1);
+    b.setHidden(0);
+    b.build(400, 300, 1);
+    expect(hide).not.toHaveBeenCalled();
+    expect(names).toHaveBeenCalledTimes(1); // the cache survives an unchanged mask
+    b.setHidden(0b01);
+    b.setHidden(0b01);
+    expect(hide).toHaveBeenCalledTimes(1);
+    b.build(400, 300, 1);
+    expect(names).toHaveBeenCalledTimes(2); // cleared by the change
+    b.setHidden(0b10);
+    b.build(400, 300, 1);
+    expect([add.mock.calls.length, clear.mock.calls.length]).toEqual([0, 0]);
+  });
+});
+
+describe("hidden series state", () => {
+  const ids = (n: number, extra: Partial<ChartOptions> = {}): ChartOptions => ({
+    series: Array.from({ length: n }, (_, i) => ({ type: "line" as const, id: `s${i}`, y: [1 + i, 2 + i] })),
+    ...extra,
+  });
+
+  /** A drawn chart whose events are collected; `toggle(i, solo)` is the legend's gesture. */
+  async function open(options: ChartOptions, width = 320, height = 180) {
+    const s = await setup();
+    const box = s.dom.container(width, height);
+    const events: string[][] = [];
+    const chart = s.createChart(box, { onError: s.onError, onHiddenSeriesChange: (k) => events.push(k), ...options });
+    s.dom.tick();
+    const control = s.viewportControl(chart);
+    const toggle = (i: number, solo = false) => {
+      control.toggleSeries(i, solo);
+      s.dom.tick();
+    };
+    const shown = () => chart.getLegendItems().map((i) => i.visible);
+    return { ...s, box, chart, control, events, toggle, shown };
+  }
+
+  it("hides and shows a series by gesture and reports each real change once", async () => {
+    const t = await open(ids(3));
+    expect(t.events).toEqual([]); // never on mount
+    expect(t.shown()).toEqual([true, true, true]);
+    expect(t.chart.getLegendItems().map((i) => i.id)).toEqual(["s0", "s1", "s2"]);
+    t.toggle(1);
+    expect(t.shown()).toEqual([true, false, true]);
+    expect(t.events).toEqual([["s1"]]);
+    t.toggle(1);
+    expect(t.shown()).toEqual([true, true, true]);
+    expect(t.events).toEqual([["s1"], []]);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it("keys a series without an id by its index", async () => {
+    const t = await open({ series: [{ type: "line", y: [1, 2] }, { type: "line", y: [2, 1] }, { type: "line", y: [3, 3] }] });
+    expect(t.chart.getLegendItems().map((i) => i.id)).toEqual(["#0", "#1", "#2"]);
+    t.toggle(2);
+    expect(t.events).toEqual([["#2"]]);
+  });
+
+  it("refuses to hide the last visible series, without an event", async () => {
+    const t = await open(ids(2, { defaultHiddenSeries: ["s1"] }));
+    expect(t.shown()).toEqual([true, false]);
+    t.toggle(0);
+    expect(t.shown()).toEqual([true, false]);
+    expect(t.events).toEqual([]);
+  });
+
+  it("solos a series and shows all again on a second solo; the payload drops unknown keys", async () => {
+    const t = await open(ids(3, { defaultHiddenSeries: ["gone"] }));
+    t.toggle(2, true);
+    expect(t.shown()).toEqual([false, false, true]);
+    expect(t.events).toEqual([["s0", "s1"]]);
+    t.toggle(2, true);
+    expect(t.shown()).toEqual([true, true, true]);
+    expect(t.events[1]).toEqual([]);
+  });
+
+  it("keeps keys that match no series when a gesture toggles another", async () => {
+    const t = await open(ids(3, { defaultHiddenSeries: ["gone"] }));
+    t.toggle(0);
+    expect(t.events).toEqual([["gone", "s0"]]);
+  });
+
+  it("starts from defaultHiddenSeries, which only the first accepted options set", async () => {
+    const t = await open(ids(3, { defaultHiddenSeries: ["s1"] }));
+    expect(t.shown()).toEqual([true, false, true]);
+    t.chart.update({ defaultHiddenSeries: ["s2"] });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, false, true]);
+  });
+
+  it("takes defaultHiddenSeries from the first accepted options after a rejected first call", async () => {
+    const s = await setup();
+    const box = s.dom.container(320, 180);
+    const bad = ids(2, { defaultHiddenSeries: ["s0"] });
+    bad.series[1] = { ...bad.series[1], id: "s0" }; // duplicate id
+    const chart = s.createChart(box, { onError: s.onError, ...bad });
+    s.dom.tick();
+    expect(s.onError).toHaveBeenCalled();
+    chart.update({ series: ids(2).series, defaultHiddenSeries: ["s1"] });
+    s.dom.tick();
+    expect(chart.getLegendItems().map((i) => i.visible)).toEqual([true, false]);
+  });
+
+  it("changes nothing in controlled mode until the host passes the new set", async () => {
+    const t = await open(ids(3, { hiddenSeries: [] }));
+    t.toggle(1);
+    expect(t.events).toEqual([["s1"]]);
+    expect(t.shown()).toEqual([true, true, true]); // the host has not echoed it: a veto
+    t.chart.update({ hiddenSeries: t.events[0] });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, false, true]);
+    expect(t.events).toHaveLength(1); // no event for a host change
+  });
+
+  it("lets hiddenSeries win over defaultHiddenSeries", async () => {
+    const t = await open(ids(3, { hiddenSeries: ["s2"], defaultHiddenSeries: ["s0"] }));
+    expect(t.shown()).toEqual([true, true, false]);
+  });
+
+  describe("the x window stays when a series is hidden", () => {
+    const x = [0, 10, 25, 40];
+    const line = (id: string, ys: number[], at = x) => ({ type: "line" as const, id, x: at, y: ys });
+    const bar = (id: string, ys: number[], at = x) => ({ type: "bar" as const, id, x: at, y: ys });
+    const cases: [string, ChartOptions][] = [
+      ["category bars", { series: [bar("a", [1, 2, 3, 4]), bar("b", [4, 3, 2, 1])], xAxis: { type: "category", categories: ["p", "q", "r", "s"] } }],
+      ["value-axis bars", { series: [bar("a", [1, 2, 3, 4]), bar("b", [4, 3, 2, 1])], xAxis: { type: "value" } }],
+      ["time lines", { series: [line("a", [1, 2, 3, 4]), line("b", [4, 3, 2, 1], [5, 15, 30, 45])], xAxis: { type: "time" } }],
+      ["a mixed chart", { series: [line("a", [1, 2, 3, 4]), bar("b", [4, 3, 2, 1])], xAxis: { type: "value" } }],
+    ];
+    for (const [name, options] of cases) {
+      it(name, async () => {
+        const t = await open(options);
+        const all = t.chart.getViewport();
+        const pin = vi.spyOn(t.bridge.Bridge.prototype, "setViewport");
+        const clear = vi.spyOn(t.bridge.Bridge.prototype, "clearViewport");
+        t.toggle(1);
+        expect(t.shown()).toEqual([true, false]);
+        // the engine is told the window drawn with everything shown, or it would narrow x to what is left
+        expect(pin).toHaveBeenLastCalledWith(all.min, all.max);
+        expect(clear).not.toHaveBeenCalled();
+        const { min, max } = t.chart.getViewport();
+        expect([min, max]).toEqual([all.min, all.max]);
+        t.toggle(1); // nothing hidden and no request: the engine draws all the data again
+        expect(clear).toHaveBeenCalled();
+      });
+    }
+  });
+
+  it("returns to its own set, from the last host value, when hiddenSeries goes undefined", async () => {
+    const t = await open(ids(3, { hiddenSeries: ["s1"] }));
+    t.chart.update({ hiddenSeries: undefined });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, false, true]);
+    t.toggle(0);
+    expect(t.shown()).toEqual([false, false, true]);
+    expect(t.events).toEqual([["s1", "s0"]]); // a new key goes last
+  });
+
+  it("applies a host set that hides every series (the rule restricts the viewer only)", async () => {
+    const t = await open(ids(2, { hiddenSeries: ["s0", "s1"] }));
+    expect(t.shown()).toEqual([false, false]);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it("ignores unknown keys and keeps the set across new series data", async () => {
+    const t = await open(ids(3, { hiddenSeries: ["gone", "s1"] }));
+    expect(t.shown()).toEqual([true, false, true]);
+    t.chart.update({ series: ids(3).series.map((s) => ({ ...s, y: [5, 6] })) });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, false, true]);
+  });
+
+  it("follows an id when the series are reordered or one is removed (and an index otherwise)", async () => {
+    const t = await open(ids(3, { defaultHiddenSeries: ["s1"] }));
+    const [a, b, c] = ids(3).series;
+    t.chart.update({ series: [c, b, a] });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, false, true]);
+    t.chart.update({ series: [a, b] });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, false]);
+    t.chart.update({ series: [b, a] });
+    t.dom.tick();
+    expect(t.shown()).toEqual([false, true]);
+    // without ids the state follows the position
+    const bare = (n: number) => Array.from({ length: n }, () => ({ type: "line" as const, y: [1, 2] }));
+    const u = await open({ series: bare(3), defaultHiddenSeries: ["#1"] });
+    u.chart.update({ series: bare(2) });
+    u.dom.tick();
+    expect(u.shown()).toEqual([true, false]);
+  });
+
+  it("fresh getLegendItems after a toggle; a throwing listener is caught", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = await setup();
+    const box = s.dom.container(320, 180);
+    const chart = s.createChart(box, {
+      onError: s.onError,
+      onHiddenSeriesChange: () => {
+        throw new Error("listener");
+      },
+      ...ids(2),
+    });
+    s.dom.tick();
+    s.viewportControl(chart).toggleSeries(1, false);
+    s.dom.tick();
+    expect(chart.getLegendItems().map((i) => i.visible)).toEqual([true, false]);
+    expect(warn).toHaveBeenCalled();
+    expect(s.onError).not.toHaveBeenCalled();
+  });
+
+  it("ignores the mask on a chart with one series", async () => {
+    const t = await open(ids(1, { hiddenSeries: ["s0"] }));
+    expect(t.shown()).toEqual([true]);
+    t.toggle(0);
+    expect(t.events).toEqual([]);
+  });
+
+  it("redraws on a hiddenSeries change without sending data; a callback-only change does nothing", async () => {
+    const t = await open(ids(3));
+    const { WasmChart } = await import("../src/wasm/oviyan_ffi.js");
+    const set = vi.spyOn(t.bridge.Bridge.prototype, "setData");
+    const add = vi.spyOn(WasmChart.prototype, "add_series");
+    const before = draws(t.box);
+    t.chart.update({ hiddenSeries: ["s0"] });
+    t.dom.tick();
+    expect(draws(t.box)).toBe(before + 1);
+    t.chart.update({ legend: { toggle: false } });
+    t.dom.tick();
+    expect(draws(t.box)).toBe(before + 2);
+    const redrawn = draws(t.box);
+    t.chart.update({ onHiddenSeriesChange: () => {} });
+    t.dom.tick();
+    expect(draws(t.box)).toBe(redrawn); // not even a redraw
+    expect([set.mock.calls.length, add.mock.calls.length]).toEqual([0, 0]);
+    // a legend change that reaches the blob still sends the data
+    t.chart.update({ legend: { position: "right" } });
+    t.dom.tick();
+    expect(set).toHaveBeenCalled();
+  });
+
+  it("a second click retries a failed un-hide; onError fires once per failing mask", async () => {
+    const n = 300_000;
+    const bars = (hidden?: string[]): ChartOptions => ({
+      series: ["a", "b"].map((id) => ({ type: "bar" as const, id, x: Float64Array.from({ length: n }, (_, i) => i), y: new Float32Array(n).fill(1) })),
+      xAxis: { type: "value" as const },
+      hiddenSeries: hidden,
+      defaultHiddenSeries: hidden ? undefined : ["b"],
+    });
+    const t = await open(bars());
+    expect(t.shown()).toEqual([true, false]);
+    expect(t.onError).not.toHaveBeenCalled();
+    const build = vi.spyOn(t.bridge.Bridge.prototype, "build");
+    const first = draws(t.box);
+    t.toggle(1); // both shown: 600,000 bars, over the cap
+    expect(t.onError).toHaveBeenCalledTimes(1);
+    expect(t.onError.mock.calls[0][0]).toBe(ERRORS.TooManyItems);
+    expect(t.events).toEqual([[]]);
+    expect(draws(t.box)).toBe(first); // the last good canvas stays
+    expect(t.shown()).toEqual([true, false]); // and so does the state it shows
+    t.dom.resize(t.box, 300, 180);
+    t.dom.tick();
+    expect(t.onError).toHaveBeenCalledTimes(1);
+    const before = build.mock.calls.length;
+    t.toggle(1); // the retry: no event (the set is unchanged), a new build, the same failing mask
+    expect(build.mock.calls.length).toBeGreaterThan(before);
+    expect(t.events).toEqual([[]]);
+    expect(t.onError).toHaveBeenCalledTimes(1);
+    // smaller data lets the same set build
+    t.chart.update({ series: bars().series.map((s) => ({ ...s, x: [0, 1], y: [1, 1] })) });
+    t.dom.tick();
+    expect(t.shown()).toEqual([true, true]);
   });
 });

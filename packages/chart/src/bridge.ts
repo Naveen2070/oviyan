@@ -3,7 +3,7 @@ import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem } from "./options.ts";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 8;
+export const WASM_API_VERSION = 9;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -68,6 +68,17 @@ export interface LegendBox {
   contentHeight: number;
 }
 
+/** What the engine knows of a legend item: the series id is the chart's. */
+export type BridgeItem = Omit<LegendItem, "id">;
+
+/** The cell of one legend item in the legend list's frame, in CSS pixels (the scroll offset does not move it). */
+export interface LegendRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Where the last line build put its plot and which data ranges it showed, in CSS pixels and data units. */
 export interface View {
   plot: { left: number; top: number; width: number; height: number };
@@ -83,9 +94,9 @@ export interface Built {
   /** Null for a failed or zero-size build. */
   view: View | null;
   /** The legend's place and its display list, or null without one. */
-  legend: { box: LegendBox; bytes: Uint8Array } | null;
-  /** One per series, with or without a legend. */
-  items: LegendItem[];
+  legend: { box: LegendBox; bytes: Uint8Array; rects: LegendRect[] } | null;
+  /** One per series, with or without a legend; the chart adds each `id`. */
+  items: BridgeItem[];
 }
 
 /** The pointer's hits: the overlay display list (null for none), `hits` at stride 6 (series, index, x, y, px, py) and the position in it of the nearest, or -1. */
@@ -100,8 +111,10 @@ const NO_LABELS = new Uint32Array(1);
 /** One chart inside the engine. */
 export class Bridge {
   #chart: WasmChart;
-  /** The items of the current data, once a build has read them. */
-  #items: LegendItem[] | null = null;
+  /** The items of the current data and hidden set, once a build has read them. */
+  #items: BridgeItem[] | null = null;
+  /** The last hidden mask sent (bit i hides series i); the engine starts with none. */
+  #mask = 0;
 
   constructor(measure: (text: string, size: number) => number) {
     this.#chart = new WasmChart();
@@ -132,6 +145,15 @@ export class Bridge {
     this.#chart.set_viewport(min, max);
   }
 
+  /** Hides series i for each set bit i (32 at most); no data is copied. Does nothing for the mask already sent. */
+  setHidden(mask: number): void {
+    mask >>>= 0; // 1 << 31 is negative in JavaScript
+    if (mask === this.#mask) return;
+    this.#mask = mask;
+    this.#items = null; // their visible flags changed
+    this.#chart.set_hidden(mask);
+  }
+
   /** Back to laying out the whole data. */
   clearViewport(): void {
     this.#chart.clear_viewport();
@@ -156,8 +178,8 @@ export class Bridge {
             y: Array.from({ length: axes }, (_, i) => ({ min: c.used_y_min(i), max: c.used_y_max(i) })),
           }
         : null;
-    const [w, h, viewWidth, viewHeight, contentWidth, contentHeight] = this.#chart.legend_box();
-    const items = (this.#items ??= this.#readItems()); // they change with the data only
+    const [w, h, viewWidth, viewHeight, contentWidth, contentHeight, ...cells] = this.#chart.legend_box();
+    const items = (this.#items ??= this.#readItems()); // they change with the data and the hidden set only
     // copied last: the calls above allocate, which can move the engine's memory
     const copy = (at: number, length: number) => new Uint8Array(memory!.buffer, at, length).slice();
     const bytes = copy(this.#chart.dl_ptr(), this.#chart.dl_len());
@@ -167,6 +189,13 @@ export class Bridge {
         : {
             box: { width: w, height: h, viewWidth, viewHeight, contentWidth, contentHeight },
             bytes: copy(this.#chart.legend_ptr(), this.#chart.legend_len()),
+            // four numbers per item: x, y, width, height
+            rects: Array.from({ length: cells.length >> 2 }, (_, i) => ({
+              x: cells[4 * i],
+              y: cells[4 * i + 1],
+              width: cells[4 * i + 2],
+              height: cells[4 * i + 3],
+            })),
           };
     return { code, bytes, plotWidth, view, legend, items };
   }
@@ -180,7 +209,7 @@ export class Bridge {
     return { overlay, hits, nearest };
   }
 
-  #readItems(): LegendItem[] {
+  #readItems(): BridgeItem[] {
     const [units, meta] = [this.#chart.legend_units(), this.#chart.legend_meta()];
     // four words per item: colour, axis, visible, kind (0 line, 1 bar)
     return this.#chart.legend_names().map((name, i) => ({

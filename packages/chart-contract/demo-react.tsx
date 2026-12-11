@@ -11,6 +11,7 @@ import {
   revenueAxes,
   nyAxis,
   lineLegend,
+  startHidden,
   many,
   months,
   randomValues,
@@ -58,6 +59,8 @@ function Demo() {
       <Chart series={many} width={600} height={260} />
       <Chart series={many} legend={lineLegend} width={600} height={220} />
       <Chart series={many} legend={rightLegend} width={600} height={220} />
+      <h2>Click a legend entry to hide or show a series; Shift or Alt shows only that one</h2>
+      <Chart series={two} defaultHiddenSeries={startHidden} tooltip={hoverTip} width={600} height={220} />
       <h2>Hover tooltip: grouped, then solo (one row); a tap pins it on a touch screen</h2>
       <Chart series={two} tooltip={hoverTip} width={600} height={220} />
       <Chart series={two} tooltip={soloTip} width={600} height={220} />
@@ -69,13 +72,15 @@ function Demo() {
       <h2>Bars on a value axis: x = 0, 1, 4, 5, 9, so the gaps between bars differ</h2>
       <Chart series={unevenBars} xAxis={valueAxis} width={600} height={220} />
       <h2>Bars you can zoom: 60 bars; try the wheel or a drag (more than 10,000 are not recommended)</h2>
-      <Chart series={zoomBars} xAxis={valueAxis} width={600} height={220} interactive />
+      <Chart series={zoomBars} xAxis={valueAxis} width={600} height={220} interactive tooltip={soloTip} />
       <h2>Bars and a line you can zoom: 60 bars; try the wheel, a drag or a pinch</h2>
-      <Chart series={zoomMixed} xAxis={valueAxis} width={600} height={220} interactive />
+      <Chart series={zoomMixed} xAxis={valueAxis} width={600} height={220} interactive tooltip={hoverTip} />
       <h2>Revenue bars with a trend line on a right axis</h2>
       <Chart series={revenue} xAxis={quarterAxis} yAxis={revenueAxes} width={600} height={220} />
       <h2>Two bar series side by side</h2>
       <Chart series={years} xAxis={quarterAxis} width={600} height={220} />
+      <h2>Everything together: bars and a line, zoom, tooltip, slider and legend toggling</h2>
+      <Chart series={zoomMixed} xAxis={valueAxis} width={600} height={260} interactive slider tooltip={hoverTip} />
       <h2>Window set by the host</h2>
       <button onClick={() => handle.current?.setViewport(middle)}>Zoom to the middle</button>
       <button onClick={() => handle.current?.clearViewport()}>Reset window</button>

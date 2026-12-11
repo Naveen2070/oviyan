@@ -44,7 +44,7 @@ async function started(extra: Partial<ChartOptions> = {}, tooltip: TooltipOption
   const at = (f: number): [number, number] => [100 + view.plot.left + f * view.plot.width, 50 + view.plot.top + view.plot.height / 2];
   const pointer = (type: string, [clientX, clientY]: [number, number], extra: object = {}) =>
     canvas.fire(type, { type, pointerId: 1, pointerType: "mouse", isPrimary: true, clientX, clientY, button: 0, ...extra });
-  const overlay = () => descendants(box).find((e) => e.tag === "canvas" && e.attributes["aria-hidden"] === "true");
+  const overlay = () => descendants(box).find((e) => e.tag === "canvas" && e.attributes["aria-hidden"] === "true" && e.attributes.role !== "img");
   const tip = () => descendants(box).find((e) => e.className === t.HOVER_CLASS);
   return { ...t, box, chart, canvas, detach, state, at, pointer, overlay, tip, view };
 }

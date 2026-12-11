@@ -3,6 +3,7 @@ export type {
   HoverEvent,
   HoverHit,
   Legend,
+  LegendItem,
   Series,
   TimeTier,
   TooltipOptions,

@@ -30,6 +30,8 @@ export interface Control {
     categories: string[];
     series: { name: string; color: number; kind: "line" | "bar"; unit?: string }[];
   };
+  /** Toggles series `index` (or solos it) from what is drawn; refuses to hide the last visible one. */
+  toggleSeries(index: number, solo: boolean): void;
   /** The plot canvas (the legend has its own) and the container it sits in. */
   canvas: HTMLCanvasElement;
   container: HTMLElement;

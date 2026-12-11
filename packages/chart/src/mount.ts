@@ -21,7 +21,7 @@ export interface Mounted {
 /** How tall a component draws when neither a prop nor CSS gives its element a height. */
 const DEFAULT_HEIGHT = 300;
 
-type Key = Exclude<keyof ComponentOptions, "onError" | "onViewportChange" | "tooltip" | "onHover">; // the hover entry reads the last two
+type Key = Exclude<keyof ComponentOptions, "onError" | "onViewportChange" | "tooltip" | "onHover" | "onHiddenSeriesChange">; // the hover entry reads the tooltip pair; the hidden-series callback is attached once
 // `satisfies` fails the type check when an option is added and not listed here
 const KEYS = Object.keys({
   series: true,
@@ -29,6 +29,8 @@ const KEYS = Object.keys({
   yAxis: true,
   colorAxisUnits: true,
   legend: true,
+  hiddenSeries: true,
+  defaultHiddenSeries: true,
   width: true,
   height: true,
   fontFamily: true,
@@ -41,17 +43,21 @@ const KEYS = Object.keys({
   slider: true,
 } satisfies Record<Key, true>) as Key[];
 
-/** The same value: the same object, or for `legend` and the viewports two objects saying the same thing. */
+/** The same value: the same object, or for `legend`, the viewports and the hidden sets two values saying the same thing. */
 function same(key: Key, a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (key === "hiddenSeries" || key === "defaultHiddenSeries") {
+    const [v, w] = [a as string[], b as string[]]; // order does not matter, so an inline array is not a change
+    return v.length === w.length && v.every((k) => w.includes(k));
+  }
   if (key === "viewport" || key === "defaultViewport") {
     const [v, w] = [a as ViewportRange, b as ViewportRange];
     return v.min === w.min && v.max === w.max;
   }
   if (key !== "legend") return false;
   const [x, y] = [a as Legend, b as Legend];
-  return x.position === y.position && x.layout === y.layout && x.height === y.height && x.width === y.width;
+  return x.position === y.position && x.layout === y.layout && x.height === y.height && x.width === y.width && x.toggle === y.toggle;
 }
 
 const pick = (o: ComponentOptions) =>
@@ -72,7 +78,8 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
   };
   // like onError: attached once, so a new callback never causes an update
   const onViewportChange = (event: ViewportEvent) => latest.onViewportChange?.(event);
-  const chart = createChart(container, { ...accepted, onError, onViewportChange });
+  const onHiddenSeriesChange = (keys: string[]) => latest.onHiddenSeriesChange?.(keys);
+  const chart = createChart(container, { ...accepted, onError, onViewportChange, onHiddenSeriesChange });
   setDefaultHeight(chart, DEFAULT_HEIGHT);
 
   // The input layer is a separate entry, imported only when asked for. `wanted` names the setup

@@ -24,7 +24,7 @@ export type ChartViewportHandle = Pick<Mounted, "getViewport" | "setViewport" | 
  * An Oviyan chart. It fills its element: give it `width` and `height`, or size it with CSS. With
  * no height from either, it is drawn 300px tall and warns on the console.
  * Keep `series`, `xAxis` and `yAxis` stable (state or `useMemo`): a new object copies the data
- * again. `legend` is compared by its values. `viewport` and `defaultViewport` are compared by value.
+ * again. `legend` is compared by its values; `hiddenSeries` and `defaultHiddenSeries` by their keys, in any order. `viewport` and `defaultViewport` are compared by value.
  * `tooltip` may be an inline object: only a change of its `mode` re-attaches the hover. `onHover` gets
  * the hit under the pointer, or `null`. A ref gives the viewport calls.
  */
@@ -35,6 +35,9 @@ export const Chart = forwardRef<ChartViewportHandle, ChartProps>(function Chart(
     yAxis,
     colorAxisUnits,
     legend,
+    hiddenSeries,
+    defaultHiddenSeries,
+    onHiddenSeriesChange,
     width,
     height,
     fontFamily,
@@ -58,6 +61,9 @@ export const Chart = forwardRef<ChartViewportHandle, ChartProps>(function Chart(
     yAxis,
     colorAxisUnits,
     legend,
+    hiddenSeries,
+    defaultHiddenSeries,
+    onHiddenSeriesChange,
     width,
     height,
     fontFamily,

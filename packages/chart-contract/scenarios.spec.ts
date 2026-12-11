@@ -121,6 +121,70 @@ test("forwards the legend position", async ({ page }) => {
   expect(await errors(page)).toEqual([]);
 });
 
+const three = (extra: Partial<Props> = {}): Props => ({
+  series: [
+    { type: "line", id: "a", name: "A", y: [1, 2, 1] },
+    { type: "line", id: "b", name: "B", y: [8, 9, 8] },
+    { type: "line", id: "c", name: "C", y: [4, 5, 4] },
+  ],
+  ...extra,
+});
+const entry = (page: Page, i: number) => page.locator('#host [aria-label="legend"] button:not([aria-label^="Scroll legend"])').nth(i);
+const pressed = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('#host [aria-label="legend"] button:not([aria-label^="Scroll legend"])')].map((b) => b.getAttribute("aria-pressed") === "true"),
+  );
+const hiddenEvents = (page: Page) => page.evaluate(() => window.contract.hiddenEvents);
+
+test("a legend click hides a series and reports the set once", async ({ page }) => {
+  await drawn(page, three());
+  await expect(entry(page, 1)).toBeVisible();
+  await entry(page, 1).click();
+  await expect.poll(() => pressed(page)).toEqual([true, false, true]);
+  expect(await hiddenEvents(page)).toEqual([["b"]]);
+  await entry(page, 1).click();
+  await expect.poll(() => pressed(page)).toEqual([true, true, true]);
+  expect(await hiddenEvents(page)).toEqual([["b"], []]);
+  expect(await errors(page)).toEqual([]);
+});
+
+test("hiddenSeries applies, a host that ignores the event vetoes the toggle, and one that echoes it applies it", async ({ page }) => {
+  await drawn(page, three({ hiddenSeries: ["c"] }));
+  await expect.poll(() => pressed(page)).toEqual([true, true, false]);
+  await entry(page, 0).click();
+  await expect.poll(async () => (await hiddenEvents(page)).length).toBe(1);
+  expect((await hiddenEvents(page))[0]).toEqual(["c", "a"]);
+  await page.waitForTimeout(100);
+  expect(await pressed(page)).toEqual([true, true, false]); // ignored: nothing changed
+  await set(page, three({ hiddenSeries: ["c", "a"] })); // echoed
+  await expect.poll(() => pressed(page)).toEqual([false, true, false]);
+  expect(await hiddenEvents(page)).toHaveLength(1); // a host change is no event
+});
+
+test("the last shown series cannot be hidden, and a modifier shows only one", async ({ page }) => {
+  await drawn(page, three({ defaultHiddenSeries: ["b", "c"] }));
+  await expect.poll(() => pressed(page)).toEqual([true, false, false]);
+  await entry(page, 0).click({ force: true });
+  await page.waitForTimeout(100);
+  expect(await pressed(page)).toEqual([true, false, false]);
+  expect(await hiddenEvents(page)).toEqual([]);
+  await entry(page, 2).click({ modifiers: ["Shift"] });
+  await expect.poll(() => pressed(page)).toEqual([false, false, true]);
+  expect(await hiddenEvents(page)).toEqual([["a", "b"]]);
+});
+
+test("a hidden series stays hidden through a series update", async ({ page }) => {
+  await drawn(page, three({ defaultHiddenSeries: ["b"] }));
+  await expect.poll(() => pressed(page)).toEqual([true, false, true]);
+  await set(page, three({ defaultHiddenSeries: ["b"] })); // new series, an equal inline array
+  await page.waitForTimeout(100);
+  expect(await pressed(page)).toEqual([true, false, true]);
+  await set(page, three({ defaultHiddenSeries: [] })); // only the first value counts
+  await page.waitForTimeout(100);
+  expect(await pressed(page)).toEqual([true, false, true]);
+  expect(await hiddenEvents(page)).toEqual([]);
+});
+
 test("draws a time axis", async ({ page }) => {
   const day = [0, 6, 12, 18, 24].map((h) => Date.UTC(2026, 0, 1, h));
   await drawn(page, { series: [{ type: "line", x: day, y: [2, 6, 3, 8, 4] }], xAxis: { type: "time" } });

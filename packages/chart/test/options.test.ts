@@ -327,3 +327,61 @@ describe("tooltip options", () => {
     expect(bad({ tooltip: { mode: "solo", formatX: () => "", formatY: () => "", render: () => {} }, onHover: () => {} })).toBeNull();
   });
 });
+
+describe("hidden series options", () => {
+  const two = (extra: Partial<ChartOptions> = {}): ChartOptions => ({
+    series: [
+      { type: "line", y: [1, 2] },
+      { type: "line", y: [2, 1] },
+    ],
+    ...extra,
+  });
+  const withIds = (...ids: (string | undefined)[]): ChartOptions => ({
+    series: ids.map((id) => ({ type: "line" as const, id, y: [1, 2] })),
+  });
+
+  it("accepts ids, hidden sets, the callback and legend.toggle", () => {
+    expect(checkOptions(withIds("a", "b"))).toBeNull();
+    expect(checkOptions(withIds("a", undefined, "c"))).toBeNull();
+    expect(checkOptions(two({ hiddenSeries: ["a", "#7", "unknown"], defaultHiddenSeries: [] }))).toBeNull();
+    expect(checkOptions(two({ onHiddenSeriesChange: () => {} }))).toBeNull();
+    expect(checkOptions(two({ legend: { toggle: false } }))).toBeNull();
+  });
+
+  it("checks an id only when it is given", () => {
+    expect(checkOptions(two())).toBeNull();
+  });
+
+  it.each([
+    ["empty", ""],
+    ["a number", 5 as unknown as string],
+    ["starting with #", "#1"],
+    ["too long", "x".repeat(257)],
+  ])("refuses an id that is %s", (_, id) => {
+    expect(checkOptions(withIds("ok", id))).toMatch(/series\[1\]\.id/);
+  });
+
+  it("counts an id in UTF-16 code units", () => {
+    expect(checkOptions(withIds("a".repeat(256)))).toBeNull();
+    // 128 characters outside the BMP are 256 units; 129 are 258
+    expect(checkOptions(withIds("\u{1F600}".repeat(128)))).toBeNull();
+    expect(checkOptions(withIds("\u{1F600}".repeat(129)))).toMatch(/\.id/);
+  });
+
+  it("refuses duplicate explicit ids", () => {
+    expect(checkOptions(withIds("a", "b", "a"))).toMatch(/series\[2\]\.id/);
+  });
+
+  it.each(["hiddenSeries", "defaultHiddenSeries"] as const)("refuses a bad %s", (key) => {
+    for (const bad of ["a", [1], [null], { 0: "a" }, ["x".repeat(257)]]) {
+      expect(checkOptions(two({ [key]: bad as unknown as string[] }))).toMatch(new RegExp(key));
+    }
+    // no cap on how many keys: keys that match nothing are ignored
+    expect(checkOptions(two({ [key]: Array.from({ length: 100 }, (_, i) => `k${i}`) }))).toBeNull();
+  });
+
+  it("refuses a callback that is not a function and a toggle that is not a boolean", () => {
+    expect(checkOptions(two({ onHiddenSeriesChange: 5 as unknown as () => void }))).toMatch(/onHiddenSeriesChange/);
+    expect(checkOptions(two({ legend: { toggle: "yes" as unknown as boolean } }))).toMatch(/legend\.toggle/);
+  });
+});

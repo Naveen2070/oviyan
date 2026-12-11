@@ -302,6 +302,16 @@ fn line_axes_units() {
 /// The legend's own list for series with these names, series `i` on axis `i` where axes are
 /// listed.
 fn legend_list(cfg: ChartConfig, legend: Legend, names: &[&str]) -> Vec<u8> {
+    legend_list_hidden(cfg, legend, names, &[])
+}
+
+/// [`legend_list`] with the series at the indexes in `hidden` not visible.
+fn legend_list_hidden(
+    cfg: ChartConfig,
+    legend: Legend,
+    names: &[&str],
+    hidden: &[usize],
+) -> Vec<u8> {
     let cfg = ChartConfig {
         legend: Some(legend),
         ..cfg
@@ -313,6 +323,7 @@ fn legend_list(cfg: ChartConfig, legend: Legend, names: &[&str]) -> Vec<u8> {
         .map(|(&name, i)| Series {
             name,
             axis: if cfg.y_axes.is_empty() { 0 } else { i },
+            visible: !hidden.contains(&usize::from(i)),
             ..plain(&x, &y)
         })
         .collect();
@@ -348,6 +359,34 @@ fn legend_side() {
     };
     let out = legend_list(small(1.0), right, &["Supply", "", "Return"]);
     assert_golden!("legend_side", out);
+}
+
+#[test]
+fn legend_grid_hidden() {
+    let out = legend_list_hidden(small(1.0), Legend::default(), &SIX, &[1, 4]);
+    assert_golden!("legend_grid_hidden", out);
+}
+
+#[test]
+fn legend_line_hidden() {
+    let line = Legend {
+        layout: LegendLayout::Line,
+        ..Default::default()
+    };
+    assert_golden!(
+        "legend_line_hidden",
+        legend_list_hidden(small(1.0), line, &SIX, &[2])
+    );
+}
+
+#[test]
+fn legend_side_hidden() {
+    let right = Legend {
+        position: LegendPosition::Right,
+        ..Default::default()
+    };
+    let out = legend_list_hidden(small(1.0), right, &["Supply", "", "Return"], &[0]);
+    assert_golden!("legend_side_hidden", out);
 }
 
 #[test]
@@ -535,6 +574,16 @@ fn mixed_time() {
 /// The legend of a chart with bars and a line: a filled bar mark and a thin line mark.
 #[test]
 fn mixed_legend() {
+    assert_golden!("mixed_legend", mixed_legend_list(&[]));
+}
+
+/// The same legend with the first bar series hidden: dimmed mark and text, same places.
+#[test]
+fn mixed_hidden_bar() {
+    assert_golden!("mixed_hidden_bar", mixed_legend_list(&[0]));
+}
+
+fn mixed_legend_list(hidden: &[usize]) -> Vec<u8> {
     let s = [
         Series {
             name: "Revenue",
@@ -549,6 +598,14 @@ fn mixed_legend() {
             ..part(SeriesKind::Line, &INDEX, &TREND)
         },
     ];
+    let s: Vec<Series> = s
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| Series {
+            visible: !hidden.contains(&i),
+            ..s
+        })
+        .collect();
     let cfg = ChartConfig {
         legend: Some(Legend::default()),
         ..small(1.0)
@@ -565,7 +622,7 @@ fn mixed_legend() {
         &mut l,
     )
     .unwrap();
-    assert_golden!("mixed_legend", l.finish().to_owned());
+    l.finish().to_owned()
 }
 
 /// Two bar series on four categories: the bars of one position sit side by side.

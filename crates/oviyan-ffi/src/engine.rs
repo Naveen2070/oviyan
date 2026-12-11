@@ -18,20 +18,23 @@ use oviyan_core::ConfigError;
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 8;
+pub(crate) const WASM_API_VERSION: u32 = 9;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
-/// sent without x on a chart with categories takes the shared index x.
+/// sent without x on a chart with categories takes the shared index x. Bit `i` of
+/// `hidden` hides series `i`; a series past the 32 bits is shown.
 fn line_series<'a>(
     series: &'a [Series],
     meta: &'a [options::SeriesMeta],
     index_x: &'a [f64],
     categories: bool,
+    hidden: u32,
 ) -> Vec<LineSeries<'a>> {
     series
         .iter()
         .zip(meta)
-        .map(|(s, m)| LineSeries {
+        .enumerate()
+        .map(|(i, (s, m))| LineSeries {
             x: if categories && s.x().is_empty() {
                 index_x
             } else {
@@ -41,7 +44,9 @@ fn line_series<'a>(
             pyr: s.pyramid(),
             rgba: m.rgba,
             name: &m.name,
-            visible: true,
+            visible: hidden
+                .checked_shr(i as u32)
+                .is_none_or(|bits| bits & 1 == 0),
             kind: if m.bar {
                 SeriesKind::Bar
             } else {
@@ -80,6 +85,8 @@ pub(crate) struct Engine {
     /// The x window the chart is laid out in, or the whole data when absent. Kept here, not in
     /// `options`, because `set_options` replaces the whole options value.
     pub view: Option<(f64, f64)>,
+    /// Bit `i` set hides series `i` (see `line_series`). Kept here for the same reason as `view`.
+    pub hidden: u32,
     pub scratch: LineScratch,
     pub builder: Builder,
     /// Address and length of the last successful display list; zero after a failed build.
@@ -103,6 +110,12 @@ impl Engine {
         self.built.frame = None;
         self.overlay_list = (0, 0);
         self.hits = Hits::none();
+    }
+
+    /// Hides series `i` for every set bit `i` until the next call; the data and the pyramids stay.
+    pub fn set_hidden(&mut self, mask: u32) {
+        self.invalidate();
+        self.hidden = mask;
     }
 
     pub fn set_options(&mut self, blob: &[u8]) -> u32 {
@@ -136,6 +149,27 @@ impl Engine {
         }
     }
 
+    /// The legend of the last build: its width and height, the scrolling area's, then the
+    /// content's, followed by four numbers per item (`x, y, width, height` of its cell in the
+    /// content's frame). Empty when there is no legend.
+    pub fn legend_box(&self) -> Vec<f32> {
+        let mut v = Vec::new();
+        if let Some(b) = self.built.legend {
+            v.extend([
+                b.width,
+                b.height,
+                b.view_width,
+                b.view_height,
+                b.content_width,
+                b.content_height,
+            ]);
+            for i in &self.built.items {
+                v.extend([i.rect.x, i.rect.y, i.rect.w, i.rect.h]);
+            }
+        }
+        v
+    }
+
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
     /// 1 bar).
     pub fn legend_meta(&self) -> Vec<u32> {
@@ -161,7 +195,7 @@ impl Engine {
         };
         let categories = !self.labels.is_empty();
         let meta = &self.options.series;
-        let lines = line_series(&self.series, meta, &self.index_x, categories);
+        let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
         let mode = HitMode::from_u8(mode);
         self.hits = hit_test(frame, &lines, px, py, mode);
         if self.hits.hits.is_empty() {
@@ -263,7 +297,7 @@ impl Engine {
         let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
         let meta = &self.options.series;
         // refused before any pyramid is built: they are most of the memory
-        let lines = line_series(&self.series, meta, &self.index_x, categories);
+        let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
         validate(cfg, &lines, &labels)?;
         let prevalidated = self.series.iter().all(Series::x_valid);
         if prevalidated {
@@ -274,7 +308,7 @@ impl Engine {
                 }
             }
         }
-        let lines = line_series(&self.series, meta, &self.index_x, categories);
+        let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
         let (s, b, l) = (
             &mut self.scratch,
             &mut self.builder,
@@ -354,8 +388,146 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_8() {
-        assert_eq!(WASM_API_VERSION, 8);
+    fn api_version_is_9() {
+        assert_eq!(WASM_API_VERSION, 9);
+    }
+
+    /// Three line series, each rising one unit, the legend on at the bottom.
+    fn three_lines() -> Engine {
+        let mut e = engine(&[false, false, false], &record(6, &[0, 0, 0, 0, 0, 0]));
+        for k in 0..3 {
+            let y = [1.0 + k as f32, 2.0 + k as f32, 3.0 + k as f32];
+            e.add_series(&[0.0, 1.0, 2.0], &y);
+        }
+        e
+    }
+
+    fn shown(e: &Engine) -> Vec<bool> {
+        let (c, m) = (&e.options.series, &e.series);
+        let lines = line_series(m, c, &e.index_x, false, e.hidden);
+        lines.iter().map(|l| l.visible).collect()
+    }
+
+    #[test]
+    fn the_mask_hides_series_by_bit_and_is_total() {
+        let mut e = three_lines();
+        assert_eq!(shown(&e), [true; 3]);
+        e.hidden = 0b010;
+        assert_eq!(shown(&e), [true, false, true]);
+        e.hidden = u32::MAX;
+        assert_eq!(shown(&e), [false; 3]);
+        // bit 31 reaches index 31; a series past the 32 bits is shown
+        let (many, kinds) = (40, vec![false; 40]);
+        let mut e = engine(&kinds, &[]);
+        for _ in 0..many {
+            e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
+        }
+        e.hidden = 1 << 31;
+        let v = shown(&e);
+        assert!(!v[31]);
+        assert!(v[..31].iter().all(|&b| b) && v[32..].iter().all(|&b| b));
+        e.hidden = u32::MAX;
+        assert!(shown(&e)[32..].iter().all(|&b| b));
+    }
+
+    #[test]
+    fn legend_meta_and_the_chart_follow_the_mask() {
+        let mut e = three_lines();
+        assert_eq!(build_it(&mut e), 0);
+        let before = e.legend_meta();
+        assert_eq!((before[2], before[6], before[10]), (1, 1, 1));
+        let polylines = |e: &mut Engine| {
+            ops(e)
+                .iter()
+                .filter(|o| matches!(o, Op::Polyline { .. }))
+                .count()
+        };
+        assert_eq!(polylines(&mut e), 3);
+        e.set_hidden(0b100);
+        assert_eq!(build_it(&mut e), 0);
+        let after = e.legend_meta();
+        assert_eq!((after[2], after[6], after[10]), (1, 1, 0));
+        assert_eq!(polylines(&mut e), 2);
+        // all hidden: still a chart, still three legend items
+        e.set_hidden(0b111);
+        assert_eq!(build_it(&mut e), 0);
+        assert_eq!(polylines(&mut e), 0);
+        assert_eq!(e.legend_meta().len(), 12);
+    }
+
+    #[test]
+    fn hit_test_skips_a_hidden_series() {
+        let mut e = three_lines();
+        assert_eq!(build_it(&mut e), 0);
+        let v = e.built.view.clone();
+        let (px, py) = (
+            v.plot_left + v.plot_width / 2.0,
+            v.plot_top + v.plot_height / 2.0,
+        );
+        e.hit_test(px, py, 0);
+        let all = e.hits_flat().len() / 6;
+        assert!(all >= 2);
+        e.set_hidden(0b001);
+        assert_eq!(build_it(&mut e), 0);
+        e.hit_test(px, py, 0);
+        let hits = e.hits_flat();
+        assert!(hits.len() / 6 < all);
+        assert!(hits.chunks(6).all(|h| h[0] != 0.0), "series 0 is hidden");
+    }
+
+    #[test]
+    fn legend_box_is_six_numbers_then_four_per_item() {
+        let mut e = three_lines();
+        assert!(e.legend_box().is_empty(), "no build yet");
+        assert_eq!(build_it(&mut e), 0);
+        let b = e.legend_box();
+        assert_eq!(b.len(), 6 + 4 * 3);
+        let bx = e.built.legend.unwrap();
+        assert_eq!(
+            b[..6],
+            [
+                bx.width,
+                bx.height,
+                bx.view_width,
+                bx.view_height,
+                bx.content_width,
+                bx.content_height
+            ]
+        );
+        for (i, r) in b[6..].chunks(4).enumerate() {
+            let want = e.built.items[i].rect;
+            assert_eq!(r, [want.x, want.y, want.w, want.h]);
+            assert!(r[2] > 0.0 && r[3] > 0.0);
+        }
+        // no legend: nothing, not even the six numbers
+        let mut e = engine(&[false], &[]);
+        e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        assert!(e.legend_box().is_empty());
+    }
+
+    #[test]
+    fn a_mask_change_keeps_the_data_and_the_pyramids() {
+        let mut e = engine(&[false, false], &record(6, &[0, 0, 0, 0, 0, 0]));
+        let x: Vec<f64> = (0..5000).map(f64::from).collect();
+        let y = vec![1.0f32; 5000];
+        e.add_series(&x, &y);
+        e.add_series(&x, &y);
+        assert_eq!(build_it(&mut e), 0);
+        let before: Vec<*const f32> = e.series.iter().map(|s| s.y().as_ptr()).collect();
+        let pyramids: Vec<bool> = e.series.iter().map(|s| s.pyramid().is_some()).collect();
+        assert_eq!(pyramids, [true, true]);
+        e.invalidate();
+        e.hidden = 0b01;
+        assert!(
+            e.built.frame.is_none(),
+            "a mask change leaves the build out of date"
+        );
+        assert_eq!(build_it(&mut e), 0);
+        assert_eq!(e.series.len(), 2);
+        let after: Vec<*const f32> = e.series.iter().map(|s| s.y().as_ptr()).collect();
+        assert_eq!(before, after);
+        assert!(e.series.iter().all(|s| s.pyramid().is_some()));
     }
 
     #[test]
@@ -689,7 +861,7 @@ mod tests {
         assert_eq!((h[0], h[1], h[2]), (0.0, 1.0, 1.0));
         assert_eq!((h[6], h[7], h[8]), (1.0, 1.0, 1.0));
         // the same query straight on the core
-        let lines = line_series(&e.series, &e.options.series, &e.index_x, false);
+        let lines = line_series(&e.series, &e.options.series, &e.index_x, false, e.hidden);
         let want = hit_test(
             e.built.frame.as_ref().unwrap(),
             &lines,

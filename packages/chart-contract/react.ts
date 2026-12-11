@@ -3,7 +3,7 @@ import { Chart, useViewport, type ChartProps, type ChartViewportHandle } from "@
 import { createElement, createRef, StrictMode, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { frames, install, onHover, tooltipOf, type View } from "./adapter.ts";
+import { frames, install, onHidden, onHover, tooltipOf, type View } from "./adapter.ts";
 
 const host = document.getElementById("host")!;
 let root: Root | null = null;
@@ -24,7 +24,7 @@ install({
   async render(props, onError) {
     root ??= createRoot(host);
     // the host box sizes the chart, so the component fills it unless a size prop says otherwise
-    const chart = createElement(Probe, { ...props, tooltip: tooltipOf(props.tooltip), onHover, onError, style: { height: "100%" } } as ChartProps);
+    const chart = createElement(Probe, { ...props, tooltip: tooltipOf(props.tooltip), onHover, onHiddenSeriesChange: onHidden, onError, style: { height: "100%" } } as ChartProps);
     flushSync(() => root!.render(createElement(StrictMode, null, chart)));
     await frames();
   },
@@ -36,7 +36,7 @@ install({
         many[i] = { box, root: createRoot(box), ref: createRef() };
       }
       const { root, ref } = many[i];
-      flushSync(() => root.render(createElement(Chart, { ...props, tooltip: tooltipOf(props.tooltip), onHover, onError, ref, style: { height: "100%" } } as ChartProps)));
+      flushSync(() => root.render(createElement(Chart, { ...props, tooltip: tooltipOf(props.tooltip), onHover, onHiddenSeriesChange: onHidden, onError, ref, style: { height: "100%" } } as ChartProps)));
     });
     await frames();
   },

@@ -968,4 +968,43 @@ mod tests {
         mixed(r);
         assert_eq!(fills(&bytes).len(), 3);
     }
+
+    proptest::proptest! {
+        /// Any mix of lines and bars with any visibility never panics, and what it writes decodes.
+        /// A chart of lines that are all shown is what `build_chart` writes.
+        #[test]
+        fn any_mask_is_total(
+            kinds in proptest::collection::vec(proptest::bool::ANY, 0..6),
+            shown in proptest::collection::vec(proptest::bool::ANY, 6),
+            all_hidden in proptest::bool::ANY,
+            legend in proptest::bool::ANY,
+            labelled in proptest::bool::ANY,
+        ) {
+            let sr: Vec<Series> = kinds
+                .iter()
+                .zip(&shown)
+                .map(|(&bar, &on)| Series {
+                    visible: on && !all_hidden,
+                    ..s(if bar { SeriesKind::Bar } else { SeriesKind::Line }, &X, &Y)
+                })
+                .collect();
+            let cfg = ChartConfig {
+                legend: legend.then(Legend::default),
+                ..Default::default()
+            };
+            let labels: &[&str] = if labelled { &["a", "b"] } else { &[] };
+            let (r, b, l) = run(&cfg, &sr, labels);
+            if r.is_ok() {
+                proptest::prop_assert!(crate::dl::decode(&b).is_ok());
+                proptest::prop_assert!(crate::dl::decode(&l).is_ok());
+            }
+            // shown lines only: the same bytes as the line route on its own
+            let lines: Vec<Series> = sr.iter().filter(|s| s.kind == SeriesKind::Line).cloned().collect();
+            if !lines.is_empty() && lines.len() == sr.len() && lines.iter().all(|s| s.visible) && !labelled {
+                let (r, b, l) = run(&cfg, &lines, &[]);
+                proptest::prop_assert!(r.is_ok());
+                proptest::prop_assert_eq!((b, l), reference(&cfg, &lines));
+            }
+        }
+    }
 }

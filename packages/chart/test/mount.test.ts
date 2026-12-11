@@ -414,6 +414,51 @@ describe("mountChart viewport", () => {
     chart.destroy();
   });
 
+  describe("hidden series", () => {
+    const two: ComponentOptions["series"] = [
+      { type: "line", id: "a", y: [1, 3, 2] },
+      { type: "line", id: "b", y: [2, 1, 3] },
+    ];
+
+    it("compares the sets as arrays in any order, so an inline array is no change", async () => {
+      const { dom, mountChart, copies } = await setup();
+      const chart = mountChart(dom.container(), { series: two, hiddenSeries: ["a"], defaultHiddenSeries: ["a", "b"] });
+      dom.tick();
+      chart.set({ series: two, hiddenSeries: ["a"], defaultHiddenSeries: ["b", "a"] });
+      expect(dom.pendingFrames()).toBe(0);
+      chart.set({ series: two, hiddenSeries: ["a", "b"], defaultHiddenSeries: ["b", "a"] }); // a real change
+      expect(dom.pendingFrames()).toBe(1);
+      dom.tick();
+      expect(copies).toHaveBeenCalledTimes(1);
+    });
+
+    it("sees legend.toggle as a change of the legend", async () => {
+      const { dom, mountChart } = await setup();
+      const chart = mountChart(dom.container(), { series: two, legend: { toggle: false } });
+      dom.tick();
+      chart.set({ series: two, legend: { toggle: false } });
+      expect(dom.pendingFrames()).toBe(0);
+      chart.set({ series: two, legend: { toggle: true } });
+      expect(dom.pendingFrames()).toBe(1);
+    });
+
+    it("attaches the listener once and reads the latest one", async () => {
+      const { dom, mountChart } = await setup();
+      const first = vi.fn();
+      const second = vi.fn();
+      const box = dom.container();
+      const chart = mountChart(box, { series: two, onHiddenSeriesChange: first });
+      dom.tick();
+      chart.set({ series: two, onHiddenSeriesChange: second });
+      expect(dom.pendingFrames()).toBe(0); // a new callback is no update
+      const entry = descendants(box).find((e) => e.tag === "button" && e.attributes["aria-label"] === "Series 2")!;
+      entry.fire("click", {});
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledExactlyOnceWith(["b"]);
+      chart.destroy();
+    });
+  });
+
   it("keeps a pinned tooltip through a re-render with a new, equal tooltip object", async () => {
     const { dom, mountChart, calls } = await hovered();
     const box = dom.container();

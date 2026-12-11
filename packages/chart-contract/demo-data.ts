@@ -44,6 +44,8 @@ export const many = Array.from({ length: 12 }, (_, i) => ({
   name: `Sensor reading ${i + 1}`,
   y: base.map((v) => v + i),
 }));
+/** Series keys hidden at the start: the second series has no id, so its key is "#1". */
+export const startHidden = ["#1"];
 export const lineLegend = { layout: "line" as const };
 export const rightLegend = { position: "right" as const };
 

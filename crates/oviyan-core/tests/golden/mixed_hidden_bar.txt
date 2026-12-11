@@ -1,0 +1,10 @@
+version 0
+size 320.00x22.00 dpr 1.00
+flags 0x00000000
+counts ops=6 floats=24 ints=18 text=16
+FillRect x=4.00 y=7.00 w=12.00 h=8.00 r=0.00 rgba=#2C528266
+Text x=22.00 y=11.00 size=12.00 rgba=#1A202C66 font=0 align=left/middle dir=auto "Revenue"
+FillRect x=84.40 y=7.00 w=12.00 h=8.00 r=0.00 rgba=#D9621EFF
+Text x=102.40 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Cost"
+FillRect x=164.80 y=9.50 w=12.00 h=3.00 r=0.00 rgba=#0A9E86FF
+Text x=182.80 y=11.00 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Trend"

@@ -25,7 +25,7 @@ export interface ChartError {
  * An Oviyan chart. It fills its element: give it `[width]` and `[height]`, or size it with CSS.
  * With no height from either, it is drawn 300px tall and warns on the console.
  * Keep `series`, `xAxis` and `yAxis` stable (a signal or a field): a new object copies the data
- * again. `legend` is compared by its values. `viewport` and `defaultViewport` are compared by value.
+ * again. `legend` is compared by its values; `hiddenSeries` and `defaultHiddenSeries` by their keys, in any order. `viewport` and `defaultViewport` are compared by value.
  * The window is read and set through `getViewport`, `setViewport`, `clearViewport`, `subscribe`,
  * the `viewportChange` output and the `viewport$` Observable.
  * `tooltip` turns on the hover tooltip (the `hover` output emits the event, or null on leave).
@@ -49,6 +49,10 @@ export class OviyanChartComponent implements OnDestroy {
   readonly colorAxisUnits = input<boolean>();
   /** Line charts only: shown for two or more series unless `false`. */
   readonly legend = input<boolean | Legend>();
+  /** The series keys (`id`, or "#" and the index) the chart hides. While set, only the host changes it: a toggle shows only what this says. */
+  readonly hiddenSeries = input<string[]>();
+  /** Where the hidden set starts when `hiddenSeries` is not set; only the first value counts. */
+  readonly defaultHiddenSeries = input<string[]>();
   readonly width = input<number>();
   readonly height = input<number>();
   readonly fontFamily = input<string>();
@@ -71,6 +75,8 @@ export class OviyanChartComponent implements OnDestroy {
   /** The hit under the pointer, or `null` when it leaves. */
   readonly hover = output<HoverEvent | null>();
   readonly chartError = output<ChartError>();
+  /** The hidden set after a viewer's toggle or solo, never for a change the host made. */
+  readonly hiddenSeriesChange = output<string[]>();
   /** The window the chart draws, after it changed. */
   readonly viewportChange = output<ViewportEvent>();
   private readonly events = new Subject<ViewportEvent>();
@@ -136,6 +142,9 @@ export class OviyanChartComponent implements OnDestroy {
       yAxis: this.yAxis(),
       colorAxisUnits: this.colorAxisUnits(),
       legend: this.legend(),
+      hiddenSeries: this.hiddenSeries(),
+      defaultHiddenSeries: this.defaultHiddenSeries(),
+      onHiddenSeriesChange: this.hiddenChanged,
       width: this.width(),
       height: this.height(),
       fontFamily: this.fontFamily(),
@@ -158,6 +167,10 @@ export class OviyanChartComponent implements OnDestroy {
       this.viewportChange.emit(event);
       this.events.next(event);
     });
+  };
+
+  private readonly hiddenChanged = (keys: string[]): void => {
+    this.zone.run(() => this.hiddenSeriesChange.emit(keys));
   };
 
   private readonly hovered = (event: HoverEvent | null): void => {

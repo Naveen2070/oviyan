@@ -26,3 +26,20 @@ it("passes the class and style, with size props winning", () => {
   );
   expect(html).toBe('<div class="box" style="width:300px;height:20px"></div>');
 });
+
+it("takes the hidden-series props without touching the page, and they do not reach the element", () => {
+  const html = renderToString(
+    createElement(Chart, {
+      series: [
+        { type: "line" as const, id: "a", y: [1, 2] },
+        { type: "line" as const, id: "b", y: [2, 1] },
+      ],
+      hiddenSeries: ["b"],
+      defaultHiddenSeries: ["a"],
+      onHiddenSeriesChange: () => {},
+      width: 300,
+      height: 200,
+    }),
+  );
+  expect(html).toBe('<div style="width:300px;height:200px"></div>');
+});

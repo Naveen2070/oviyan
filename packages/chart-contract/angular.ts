@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import { createApplication } from "@angular/platform-browser";
 import { OviyanChartComponent } from "@oviyan/angular";
-import { frames, install, onHover, tooltipOf, type OnError, type View } from "./adapter.ts";
+import { frames, install, onHidden, onHover, tooltipOf, type OnError, type View } from "./adapter.ts";
 
 declare const Zone: { current: { name: string } };
 
@@ -32,7 +32,7 @@ let current: OnError = () => {};
 let recording = false;
 let watched: View | undefined;
 const many: ComponentRef<OviyanChartComponent>[] = [];
-const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "width", "height", "maxPoints", "viewport", "defaultViewport", "group", "interactive", "drag", "slider", "tooltip"] as const;
+const inputs = ["series", "xAxis", "yAxis", "colorAxisUnits", "legend", "hiddenSeries", "defaultHiddenSeries", "width", "height", "maxPoints", "viewport", "defaultViewport", "group", "interactive", "drag", "slider", "tooltip"] as const;
 
 /** An ordinary parent whose template binds the chart's error, starting with invalid options. */
 class Parent {
@@ -66,6 +66,7 @@ install({
       chart = createComponent(OviyanChartComponent, { environmentInjector: app.injector, hostElement: element });
       chart.instance.viewport$.subscribe(({ min, max, seq }) => (watched = { min, max, seq }));
       chart.instance.hover.subscribe(onHover);
+      chart.instance.hiddenSeriesChange.subscribe(onHidden);
       chart.instance.chartError.subscribe(({ code, message }) => {
         errorsInZone.push(NgZone.isInAngularZone());
         current(code, message);
@@ -96,6 +97,7 @@ install({
         element.style.cssText = "display: block; width: 160px; height: 90px";
         many[i] = createComponent(OviyanChartComponent, { environmentInjector: app.injector, hostElement: element });
         many[i].instance.chartError.subscribe(({ code, message }) => current(code, message));
+        many[i].instance.hiddenSeriesChange.subscribe(onHidden);
       }
       for (const name of inputs) many[i].setInput(name, name === "tooltip" ? tooltipOf(props.tooltip) : props[name]);
     });

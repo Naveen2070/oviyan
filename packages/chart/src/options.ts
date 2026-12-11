@@ -4,6 +4,7 @@ import { isZone } from "./tz.ts";
 export type CreationMode = "deferred" | "async" | "sync";
 
 export interface Series {
+  id?: string; // names the series in hiddenSeries; 1 to 256 UTF-16 code units, unique, not starting with #
   type: "line" | "bar";
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
@@ -57,10 +58,12 @@ export interface Legend {
   layout?: "grid" | "line"; // bottom only, default 'grid'
   height?: number; // bottom grid only, CSS pixels
   width?: number; // left and right only, CSS pixels
+  toggle?: boolean; // click an entry to hide or show its series; default on with two or more series
 }
 
 /** What the legend says about one series. */
 export interface LegendItem {
+  id: string; // the series id, or "#" and its 0-based index
   name: string; // the series name, or 'Series N'
   color: string; // as drawn, lower-case '#rrggbbaa'
   unit: string; // the unit of its y axis, or ''
@@ -117,6 +120,9 @@ export interface ChartOptions {
   yAxis?: YAxis[]; // 1 to 4 axes, one left axis when absent
   colorAxisUnits?: boolean; // writes each unit in its axis's first series colour
   legend?: boolean | Legend; // shown for two or more series when absent
+  hiddenSeries?: string[]; // keys of the hidden series; the host owns the set when given
+  defaultHiddenSeries?: string[]; // the starting set while the chart owns it
+  onHiddenSeriesChange?: (keys: string[]) => void; // a viewer hid or showed series: the full next set
   width?: number; // CSS pixels
   height?: number; // CSS pixels
   fontFamily?: string;
@@ -207,7 +213,8 @@ const POSITIONS = ["bottom", "left", "right"];
 function checkLegend({ legend }: ChartOptions): string | null {
   if (legend === undefined || typeof legend === "boolean") return null;
   if (!legend || typeof legend !== "object") return "legend must be a boolean or an object";
-  const { position = "bottom", layout, height, width } = legend;
+  const { position = "bottom", layout, height, width, toggle } = legend;
+  if (toggle !== undefined && typeof toggle !== "boolean") return "legend.toggle must be a boolean";
   if (!POSITIONS.includes(position)) return "legend.position must be 'bottom', 'left' or 'right'";
   const side = position !== "bottom";
   if (layout !== undefined) {
@@ -253,6 +260,23 @@ export function checkOptions(o: ChartOptions): string | null {
   for (const [i, s] of series.entries()) {
     const problem = checkSeries(s);
     if (problem) return `series[${i}]${problem}`;
+  }
+  const ids = new Set<string>();
+  for (const [i, { id }] of series.entries()) {
+    if (id === undefined) continue;
+    if (typeof id !== "string" || id.length < 1 || id.length > 256 || id[0] === "#" || ids.has(id)) {
+      return `series[${i}].id must be a unique string of 1 to 256 UTF-16 code units that does not start with #`;
+    }
+    ids.add(id);
+  }
+  for (const name of ["hiddenSeries", "defaultHiddenSeries"] as const) {
+    const keys = o[name];
+    if (keys !== undefined && !(Array.isArray(keys) && keys.every((k) => typeof k === "string" && k.length <= 256))) {
+      return `${name} must be an array of strings of at most 256 UTF-16 code units`;
+    }
+  }
+  if (o.onHiddenSeriesChange !== undefined && typeof o.onHiddenSeriesChange !== "function") {
+    return "onHiddenSeriesChange must be a function";
   }
   const { group } = o;
   if (group !== undefined && (typeof group !== "string" || group === "" || group.length > 256)) {

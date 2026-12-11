@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 
 const make = (page: Page, options: unknown, tooltip?: unknown) => page.evaluate(([o, t]) => window.__make(o, t), [options, tooltip] as const);
 const base = (page: Page, id: string) => page.locator(`#${id} canvas`).first();
-const overlay = (page: Page, id: string) => page.locator(`#${id} canvas[aria-hidden]`);
+const overlay = (page: Page, id: string) => page.locator(`#${id} canvas[aria-hidden]:not([role])`);
 const last = (page: Page, id: string) => page.evaluate((i) => window.__events[i].filter(Boolean).at(-1) ?? null, id);
 const tip = (page: Page, id: string) => page.locator(`#${id} .oviyan-tooltip`);
 
@@ -52,7 +52,7 @@ test("moving the mouse draws a crosshair and a dot", async ({ page }) => {
   const ev = (await last(page, id))!;
   const h = ev.hits[0];
   await expect(overlay(page, id)).toHaveCount(1);
-  const o = `#${id} canvas[aria-hidden]`;
+  const o = `#${id} canvas[aria-hidden]:not([role])`;
   expect(await painted(page, o, h.px - 3, h.py - 3, 6, 6), "dot").toBe(true);
   // the crosshair is a vertical line through the point's x: probe above the dot, away from it
   expect(await painted(page, o, h.px - 1, Math.max(h.py - 40, 1), 2, 4), "crosshair").toBe(true);
@@ -168,7 +168,7 @@ const long = {
 test("the overlay disappears after a zoom and returns on the next move", async ({ page }) => {
   const id = await make(page, long, {});
   const b = await move(page, id, 0.5, 0.5);
-  const o = `#${id} canvas[aria-hidden]`;
+  const o = `#${id} canvas[aria-hidden]:not([role])`;
   await expect.poll(() => last(page, id)).not.toBeNull();
   const old = (await last(page, id))!;
   await zoom(page, id, 0, 100);

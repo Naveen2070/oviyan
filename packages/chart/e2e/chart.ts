@@ -77,4 +77,17 @@ const barZoom = createChart(box("bar-zoom"), {
 });
 attachInteraction(barZoom);
 attachInteraction(createChart(box("slid"), { series: [wave], onError }), { slider: true });
+// the final chart: bars and a line, zoom, slider, tooltip and legend toggling together
+const everything = createChart(box("everything"), {
+  series: [
+    { type: "bar", name: "Bars", x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 20 + ((i * 37) % 61)) },
+    { type: "line", name: "Line", x: Array.from({ length: 60 }, (_, i) => i), y: Array.from({ length: 60 }, (_, i) => 50 + 25 * Math.sin(i / 6)) },
+  ],
+  xAxis: { type: "value" },
+  onError,
+});
+await everything.ready;
+const { attachHover } = await import("../src/hover/index.ts");
+attachHover(everything, () => ({ tooltip: {} }));
+attachInteraction(everything, { slider: true, tooltip: true });
 Object.assign(window, { __create: createChart, __errors: errors, __ready: true, __zoomed: zoomed, __live: live, __barZoom: barZoom });

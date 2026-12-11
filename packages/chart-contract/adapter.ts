@@ -6,7 +6,9 @@ export type Props = {
   xAxis?: unknown;
   yAxis?: unknown[];
   colorAxisUnits?: boolean;
-  legend?: boolean | { position?: "bottom" | "left" | "right" };
+  legend?: boolean | { position?: "bottom" | "left" | "right"; toggle?: boolean };
+  hiddenSeries?: string[];
+  defaultHiddenSeries?: string[];
   width?: number;
   height?: number;
   maxPoints?: number;
@@ -69,6 +71,8 @@ export interface Contract {
   events: (Event & { id: number })[];
   watched(): View | undefined;
   hovers: Hovered[];
+  /** Every set the component's hidden-series event reported, in order. */
+  hiddenEvents: string[][];
   errors: { handler: number; code: number }[];
   /** How many times any chart canvas was cleared for a redraw. */
   draws(): number;
@@ -76,6 +80,9 @@ export interface Contract {
 }
 
 export const hovers: Hovered[] = [];
+export const hiddenEvents: string[][] = [];
+/** The same hidden-series listener for every render, recording into `contract.hiddenEvents`. */
+export const onHidden = (keys: string[]) => void hiddenEvents.push(keys);
 /** The same `onHover` for every render, recording into `contract.hovers`. */
 export const onHover = (e: { mode: string; x: number; hits: unknown[] } | null) =>
   void hovers.push(e && { mode: e.mode, x: e.x, rows: e.hits.length });
@@ -134,6 +141,7 @@ export function install(framework: Framework): void {
     events,
     watched: () => framework.watched(),
     hovers,
+    hiddenEvents,
     errors,
     draws: () => draws,
     memory: memoryBytes,

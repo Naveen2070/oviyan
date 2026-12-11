@@ -2,7 +2,7 @@
 //! scroll box beside or below the chart.
 
 use super::line::{build_lines_prevalidated, validate_lines, validate_x, LineLayout, LineScratch};
-use super::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, PALETTE};
+use super::{ChartConfig, Legend, LegendLayout, LegendPosition, Rect, Series, SeriesKind, PALETTE};
 use crate::dl::ops::{HAlign, VAlign};
 use crate::dl::Builder;
 use crate::error::ConfigError;
@@ -244,7 +244,7 @@ pub(crate) fn compose<L>(
     legend: &mut Builder,
     inner: impl FnOnce(&ChartConfig) -> Result<L, ConfigError>,
 ) -> Result<(L, Option<LegendBox>, Vec<LegendItem>), ConfigError> {
-    let items = legend_items(cfg, series);
+    let mut items = legend_items(cfg, series);
     // with one axis the unit already stands above it
     let units = cfg.y_axes.len() > 1;
     let unit = |item: &'_ LegendItem| {
@@ -293,7 +293,13 @@ pub(crate) fn compose<L>(
 
     let row = (f64::from(font) * 9.0 / 5.0).ceil();
     legend.reset(area.content_width, area.content_height, cfg.dpr);
-    for (item, (x, y, max)) in items.iter().zip(places) {
+    for (item, (x, y, max)) in items.iter_mut().zip(places) {
+        item.rect = Rect {
+            x: x as f32,
+            y: y as f32,
+            w: (TEXT_X + max).max(0.0) as f32,
+            h: row as f32,
+        };
         let mark = match item.kind {
             SeriesKind::Bar => BAR_MARK_HEIGHT,
             SeriesKind::Line => MARK_HEIGHT,
@@ -304,14 +310,14 @@ pub(crate) fn compose<L>(
             MARK_WIDTH as f32,
             mark as f32,
             0.0,
-            item.rgba,
+            dim(item.rgba, item.visible),
         );
         let text = fit_label(&item.name, &unit(item), max, font, measurer);
         legend.text(
             (x + TEXT_X) as f32,
             (y + row / 2.0) as f32,
             font,
-            cfg.text_rgba,
+            dim(cfg.text_rgba, item.visible),
             0,
             HAlign::Left,
             VAlign::Middle,
@@ -334,6 +340,25 @@ pub struct LegendItem {
     pub visible: bool,
     /// Bar series get a filled bar mark, line series a thin line mark.
     pub kind: SeriesKind,
+    /// The whole cell of the item (mark, gap and text) in the legend list's own frame, so a host
+    /// can put a button on it. All zero until a legend is composed, and when none is drawn.
+    pub rect: Rect,
+}
+
+/// The cell of an item that has no legend.
+pub const NO_RECT: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    w: 0.0,
+    h: 0.0,
+};
+
+/// A hidden item is drawn at 40% of its alpha (rounded), so it stays in place and readable.
+fn dim(rgba: u32, visible: bool) -> u32 {
+    if visible {
+        return rgba;
+    }
+    (rgba & !0xFF) | (((rgba & 0xFF) * 4 + 5) / 10)
 }
 
 /// One per series, in series order.
@@ -354,6 +379,7 @@ pub fn legend_items(cfg: &ChartConfig, series: &[Series]) -> Vec<LegendItem> {
             axis: s.axis,
             visible: s.visible,
             kind: s.kind,
+            rect: NO_RECT,
         })
         .collect()
 }
@@ -449,6 +475,7 @@ mod tests {
             axis,
             visible,
             kind: SeriesKind::Line,
+            rect: NO_RECT,
         };
         assert_eq!(
             items,
@@ -809,7 +836,10 @@ mod tests {
                 legend,
                 ..Default::default()
             };
-            assert_eq!(chart(&cfg, &all).0.items, legend_items(&cfg, &all));
+            // the layout also fills in each item's cell; the rest is the same
+            let mut laid = chart(&cfg, &all).0.items;
+            laid.iter_mut().for_each(|item| item.rect = NO_RECT);
+            assert_eq!(laid, legend_items(&cfg, &all));
         }
     }
 
@@ -835,6 +865,137 @@ mod tests {
         }
     }
 
+    /// The rectangles of a legend, in item order.
+    fn rects(layout: &ChartLayout) -> Vec<Rect> {
+        layout.items.iter().map(|item| item.rect).collect()
+    }
+
+    #[test]
+    fn item_rectangles_cover_each_cell_inside_the_content() {
+        let all: Vec<Series> = (0..7).map(|_| series("name", 0)).collect();
+        let legends = [
+            Legend::default(),
+            line_layout(),
+            sized(LegendPosition::Right, 0.0),
+            sized(LegendPosition::Left, 0.0),
+        ];
+        for legend in legends {
+            let (layout, _, _) = chart(&view(640.0, 360.0, legend), &all);
+            let bx = layout.legend.expect("legend");
+            let list = rects(&layout);
+            assert_eq!(list.len(), all.len());
+            for r in &list {
+                assert!(r.w > 0.0 && r.h > 0.0, "{r:?}");
+                assert!(r.x >= 0.0 && r.y >= 0.0, "{r:?}");
+                assert!(r.x + r.w <= bx.content_width, "{r:?} in {bx:?}");
+                assert!(r.y + r.h <= bx.content_height, "{r:?} in {bx:?}");
+            }
+            for (i, a) in list.iter().enumerate() {
+                for b in &list[i + 1..] {
+                    let apart = a.x + a.w <= b.x
+                        || b.x + b.w <= a.x
+                        || a.y + a.h <= b.y
+                        || b.y + b.h <= a.y;
+                    assert!(apart, "{a:?} overlaps {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_cell_is_the_mark_gap_and_text_by_one_row() {
+        let (layout, _, _) = chart(&view(640.0, 360.0, line_layout()), &many(2));
+        let first = layout.items[0].rect;
+        // row 22 at the default font; the text is the allotted width
+        assert_eq!((first.x, first.y, first.h), (INSET as f32, 0.0, 22.0));
+        assert!(first.w > TEXT_X as f32);
+    }
+
+    #[test]
+    fn no_legend_leaves_zero_rectangles() {
+        let cfg = ChartConfig {
+            legend: None,
+            ..Default::default()
+        };
+        let (layout, _, _) = chart(&cfg, &many(3));
+        assert!(layout.items.iter().all(|item| item.rect == NO_RECT));
+    }
+
+    #[test]
+    fn a_hidden_item_is_the_same_cell_at_lower_alpha() {
+        let cfg = view(640.0, 360.0, Legend::default());
+        let (shown, _, list_shown) = chart(&cfg, &many(3));
+        let mut hide = many(3);
+        hide[1].visible = false;
+        let (hidden, _, list_hidden) = chart(&cfg, &hide);
+        assert_eq!(rects(&shown), rects(&hidden));
+        assert_eq!(list_shown.ops.len(), list_hidden.ops.len());
+        let mut dimmed = 0;
+        for (a, b) in list_shown.ops.iter().zip(&list_hidden.ops) {
+            match (a, b) {
+                (
+                    Op::FillRect {
+                        x,
+                        y,
+                        w,
+                        h,
+                        rgba: c0,
+                        ..
+                    },
+                    Op::FillRect {
+                        x: x1,
+                        y: y1,
+                        w: w1,
+                        h: h1,
+                        rgba: c1,
+                        ..
+                    },
+                ) => {
+                    assert_eq!((x, y, w, h), (x1, y1, w1, h1));
+                    if c0 != c1 {
+                        dimmed += 1;
+                        assert_eq!(c0 & !0xFF, c1 & !0xFF, "only alpha changes");
+                        assert_eq!(c1 & 0xFF, ((c0 & 0xFF) * 4 + 5) / 10);
+                    }
+                }
+                (
+                    Op::Text {
+                        x,
+                        y,
+                        text,
+                        rgba: c0,
+                        ..
+                    },
+                    Op::Text {
+                        x: x1,
+                        y: y1,
+                        text: t1,
+                        rgba: c1,
+                        ..
+                    },
+                ) => {
+                    assert_eq!((x, y, text), (x1, y1, t1));
+                    if c0 != c1 {
+                        dimmed += 1;
+                        assert_eq!(c0 & !0xFF, c1 & !0xFF, "only alpha changes");
+                    }
+                }
+                _ => assert_eq!(a, b),
+            }
+        }
+        // the mark and the text of the one hidden item
+        assert_eq!(dimmed, 2);
+    }
+
+    #[test]
+    fn a_truncated_name_still_has_a_cell() {
+        let long = "नमस्ते".repeat(12);
+        let all = [series(&long, 0), series("b", 0)];
+        let (layout, _, _) = chart(&view(300.0, 200.0, Legend::default()), &all);
+        let r = layout.items[0].rect;
+        assert!(r.w > 0.0 && r.h > 0.0);
+    }
+
     fn odd(max: f32) -> impl Strategy<Value = f32> {
         prop_oneof![
             4 => 0.0f32..max,
@@ -855,6 +1016,7 @@ mod tests {
             size in odd(400.0),
             names in prop::collection::vec(".{0,40}", 0..40),
             units in prop::collection::vec(".{0,8}", 0..5),
+            hidden in prop::collection::vec(any::<bool>(), 0..40),
         ) {
             let legend = Legend {
                 position: [LegendPosition::Bottom, LegendPosition::Left, LegendPosition::Right]
@@ -867,7 +1029,14 @@ mod tests {
                 y_axes: units.into_iter().map(|unit| YAxis { unit, ..Default::default() }).collect(),
                 ..view(width, height, legend)
             };
-            let all: Vec<Series> = names.iter().map(|n| series(n, 0)).collect();
+            let all: Vec<Series> = names
+                .iter()
+                .enumerate()
+                .map(|(i, n)| Series {
+                    visible: !hidden.get(i).copied().unwrap_or(false),
+                    ..series(n, 0)
+                })
+                .collect();
             let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
             let m = FixedWidth::default();
             if let Ok(layout) = build_chart(&cfg, &all, &m, &mut s, &mut b, &mut l) {
@@ -882,6 +1051,7 @@ mod tests {
                     prop_assert!(bx.view_width <= bx.width && bx.view_height <= bx.height);
                     prop_assert!(bx.content_width >= bx.view_width);
                     prop_assert!(bx.content_height >= bx.view_height);
+                    prop_assert_eq!(layout.items.len(), all.len());
                 }
             }
         }

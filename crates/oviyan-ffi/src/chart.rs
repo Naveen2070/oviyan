@@ -51,6 +51,12 @@ impl WasmChart {
         self.engine.view = None;
     }
 
+    /// Hides series `i` for every set bit `i` until the next call. Series data and pyramids are
+    /// not touched; the next `build` lays the chart out without them.
+    pub fn set_hidden(&mut self, mask: u32) {
+        self.engine.set_hidden(mask);
+    }
+
     pub fn clear_series(&mut self) {
         self.engine.invalidate();
         self.engine.series.clear();
@@ -186,18 +192,9 @@ impl WasmChart {
     }
 
     /// The legend of the last built chart: its width and height, the scrolling area's, then the
-    /// content's. Empty when there is no legend.
+    /// content's, followed by four numbers per item (its cell). Empty when there is no legend.
     pub fn legend_box(&self) -> Vec<f32> {
-        self.engine.built.legend.map_or_else(Vec::new, |b| {
-            vec![
-                b.width,
-                b.height,
-                b.view_width,
-                b.view_height,
-                b.content_width,
-                b.content_height,
-            ]
-        })
+        self.engine.legend_box()
     }
 
     /// Start of the legend's display list, under the rules of `dl_ptr`.

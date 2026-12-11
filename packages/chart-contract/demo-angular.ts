@@ -13,6 +13,7 @@ import {
   revenueAxes,
   nyAxis,
   lineLegend,
+  startHidden,
   many,
   months,
   randomValues,
@@ -46,6 +47,7 @@ class Demo {
   readonly unitAxes = unitAxes;
   readonly many = many;
   readonly lineLegend = lineLegend;
+  readonly startHidden = startHidden;
   readonly rightLegend = rightLegend;
   readonly timed = timed;
   readonly utcAxis = utcAxis;
@@ -88,6 +90,8 @@ Component({
     <oviyan-chart [series]="many" [width]="600" [height]="260" />
     <oviyan-chart [series]="many" [legend]="lineLegend" [width]="600" [height]="220" />
     <oviyan-chart [series]="many" [legend]="rightLegend" [width]="600" [height]="220" />
+    <h2>Click a legend entry to hide or show a series; Shift or Alt shows only that one</h2>
+    <oviyan-chart [series]="two" [defaultHiddenSeries]="startHidden" [tooltip]="hoverTip" [width]="600" [height]="220" />
     <h2>Hover tooltip: grouped, then solo (one row); a tap pins it on a touch screen</h2>
     <oviyan-chart [series]="two" [tooltip]="hoverTip" [width]="600" [height]="220" />
     <oviyan-chart [series]="two" [tooltip]="soloTip" [width]="600" [height]="220" />
@@ -101,11 +105,13 @@ Component({
     <h2>Bars you can zoom: 60 bars; try the wheel or a drag (more than 10,000 are not recommended)</h2>
     <oviyan-chart [series]="zoomBars" [xAxis]="valueAxis" [width]="600" [height]="220" [interactive]="true" />
     <h2>Bars and a line you can zoom: 60 bars; try the wheel, a drag or a pinch</h2>
-    <oviyan-chart [series]="zoomMixed" [xAxis]="valueAxis" [width]="600" [height]="220" [interactive]="true" />
+    <oviyan-chart [series]="zoomMixed" [xAxis]="valueAxis" [width]="600" [height]="220" [interactive]="true" [tooltip]="hoverTip" />
     <h2>Revenue bars with a trend line on a right axis</h2>
     <oviyan-chart [series]="revenue" [xAxis]="quarterAxis" [yAxis]="revenueAxes" [width]="600" [height]="220" />
     <h2>Two bar series side by side</h2>
     <oviyan-chart [series]="years" [xAxis]="quarterAxis" [width]="600" [height]="220" />
+    <h2>Everything together: bars and a line, zoom, tooltip, slider and legend toggling</h2>
+    <oviyan-chart [series]="zoomMixed" [xAxis]="valueAxis" [width]="600" [height]="260" [interactive]="true" [slider]="true" [tooltip]="hoverTip" />
     <h2>Window set by the host</h2>
     <button (click)="zoomed.setViewport(middle)">Zoom to the middle</button>
     <button (click)="zoomed.clearViewport()">Reset window</button>

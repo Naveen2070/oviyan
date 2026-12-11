@@ -1,6 +1,7 @@
 // The legend on the page: a wrapper around the chart's canvas holding a scroll box, which shows the
-// legend's own canvas, between two arrow buttons when it does not all fit.
-import type { LegendBox } from "./bridge.ts";
+// legend's own canvas, between two arrow buttons when it does not all fit. With toggling on, one
+// transparent button lies over each entry of the canvas.
+import type { LegendBox, LegendRect } from "./bridge.ts";
 import type { Legend } from "./options.ts";
 import { draw } from "./player.ts";
 import type { DisplayList } from "./reader.ts";
@@ -16,6 +17,13 @@ export interface LegendFrame {
   height: number;
   dpr: number;
   fontFamily: string;
+  /** One cell per item, in the legend canvas's own pixels. */
+  rects: LegendRect[];
+  visible: boolean[];
+  /** Toggling is on: there is one button per cell. */
+  toggle: boolean;
+  /** A click, Enter or Space on item `index`; `solo` when a modifier was held. */
+  onToggle: (index: number, solo: boolean) => void;
 }
 
 function element<K extends "div" | "canvas" | "button">(
@@ -40,12 +48,34 @@ const ARROW_STYLE: Partial<CSSStyleDeclaration> = {
   cursor: "pointer",
 };
 
+const ENTRY_STYLE: Partial<CSSStyleDeclaration> = {
+  position: "absolute",
+  padding: "0",
+  margin: "0",
+  border: "0",
+  background: "transparent",
+  cursor: "pointer",
+  font: "inherit",
+};
+
+/** Shift, Alt or Meta, or Ctrl off the Mac (where it opens a menu), asks to show only this series. */
+function solo({ shiftKey, altKey, metaKey, ctrlKey }: MouseEvent): boolean {
+  const mac = (globalThis.navigator?.platform ?? "").startsWith("Mac");
+  return !!(shiftKey || altKey || metaKey || (ctrlKey && !mac));
+}
+
 export class LegendView {
   #chart: HTMLCanvasElement;
   #wrapper = element("div", { display: "flex" });
   #group = element("div", { display: "flex", flex: "none" });
   #view = element("div", { flex: "none", overflow: "auto", scrollbarWidth: "none" });
+  /** Holds the canvas and the entry buttons, which are placed against its corner. */
+  #content = element("div", { position: "relative" });
   #canvas = element("canvas", { display: "block" });
+  /** The entry buttons, reused between frames, each with its click listener. */
+  #entries: { button: HTMLButtonElement; click: (event: MouseEvent) => void }[] = [];
+  #onToggle: LegendFrame["onToggle"] = () => {};
+  #toggling = false;
   #context: CanvasRenderingContext2D | null;
   /** Back and forward; in the page only while something does not fit. */
   #arrows = [element("button", ARROW_STYLE), element("button", ARROW_STYLE)];
@@ -71,13 +101,15 @@ export class LegendView {
     });
     this.#canvas.setAttribute("role", "img");
     this.#context = this.#canvas.getContext("2d");
-    this.#view.appendChild(this.#canvas);
+    this.#content.appendChild(this.#canvas);
+    this.#view.appendChild(this.#content);
     this.#group.appendChild(this.#view);
     chart.replaceWith(this.#wrapper);
     this.#wrapper.appendChild(chart);
   }
 
-  show({ box, list, settings, labels, width, height, dpr, fontFamily }: LegendFrame): void {
+  show({ box, list, settings, labels, width, height, dpr, fontFamily, rects, visible, toggle, onToggle }: LegendFrame): void {
+    this.#onToggle = onToggle;
     const position = settings.position ?? "bottom";
     const sideways = position === "bottom" && settings.layout === "line";
     this.#box = box;
@@ -137,6 +169,8 @@ export class LegendView {
     this.#canvas.style.width = `${deviceWidth / scale}px`;
     this.#canvas.style.height = `${deviceHeight / scale}px`;
     this.#canvas.setAttribute("aria-label", labels.join(", "));
+    Object.assign(this.#content.style, { width: `${box.contentWidth}px`, height: `${box.contentHeight}px` });
+    this.#entryButtons(toggle ? rects : [], visible, labels);
     if (this.#context) draw(this.#context, list, scale, fontFamily);
 
     const shown = `${position} ${sideways} ${labels.length}`;
@@ -148,11 +182,44 @@ export class LegendView {
     this.#update();
   }
 
+  /** One button per cell while toggling is on; the last shown entry is marked disabled, not removed. */
+  #entryButtons(rects: LegendRect[], visible: boolean[], labels: string[]): void {
+    const on = rects.length > 0;
+    // the canvas says nothing the buttons do not, so a screen reader reads each entry once
+    if (on || this.#toggling) this.#canvas.setAttribute("aria-hidden", String(on));
+    this.#toggling = on;
+    while (this.#entries.length > rects.length) {
+      const { button, click } = this.#entries.pop()!;
+      button.removeEventListener("click", click);
+      button.remove();
+    }
+    while (this.#entries.length < rects.length) {
+      const button = element("button", ENTRY_STYLE);
+      button.type = "button";
+      const click = (event: MouseEvent): void => {
+        const index = this.#entries.findIndex((entry) => entry.button === button);
+        if (index >= 0) this.#onToggle(index, solo(event));
+      };
+      button.addEventListener("click", click);
+      this.#content.appendChild(button);
+      this.#entries.push({ button, click });
+    }
+    const last = visible.filter(Boolean).length === 1 ? visible.indexOf(true) : -1;
+    this.#entries.forEach(({ button }, i) => {
+      const { x, y, width, height } = rects[i]!;
+      Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+      button.setAttribute("aria-label", labels[i] ?? "");
+      button.setAttribute("aria-pressed", String(visible[i] !== false));
+      button.setAttribute("aria-disabled", String(i === last));
+    });
+  }
+
   /** Puts the chart's canvas back and removes everything this added. */
   remove(): void {
     this.#view.removeEventListener("scroll", this.#update);
     this.#view.removeEventListener("wheel", this.#wheel);
     this.#arrows.forEach((arrow, i) => arrow.removeEventListener("click", this.#clicks[i]));
+    this.#entryButtons([], [], []);
     this.#wrapper.replaceWith(this.#chart);
   }
 

@@ -34,7 +34,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 
 ## Web layer (v0.1)
 
-`createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0017 in [`docs/adr/`](docs/adr/). Listed in build order; next is 2d.
+`createChart` over WASM and a Canvas 2D player, then React and Angular wrappers. See [`docs/web-api.md`](docs/web-api.md) and ADRs 0002 to 0019 in [`docs/adr/`](docs/adr/). Listed in build order; steps 0 to 5 are done.
 
 | Step        | Scope                                                             | State       |
 | ----------- | ----------------------------------------------------------------- | ----------- |
@@ -47,7 +47,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | 2c          | Core-drawn legend                                                 | **Done**    |
 | 2d          | Time axis (may slip behind steps 3 to 5)                          | **Done**    |
 | 2e          | Time zones (may slip behind steps 3 to 5)                         | **Done**    |
-| 3           | Bar unification, zoom and pan (sub-steps below)                   | In progress |
+| 3           | Bar unification, zoom and pan (sub-steps below)                   | **Done**    |
 | 3 gate      | Decision records and name gate (ADR 0017, 0007, 0012, 0014, 0015) | **Done**    |
 | 3a-1        | One-chart viewport, wasm API 6, handle, events                    | **Done**    |
 | 3a-2        | Groups, offset cache, frame budget, memory test                   | **Done**    |
@@ -84,4 +84,4 @@ Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Key
 
 ## Not started
 
-Overlay list, C ABI, native players, React Native, SVG/PNG/PDF export logic, area and scatter charts, dash and gradient tables.
+C ABI, native players, React Native, SVG/PNG/PDF export logic, area and scatter charts, dash and gradient tables.

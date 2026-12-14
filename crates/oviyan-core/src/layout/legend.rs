@@ -766,6 +766,132 @@ mod tests {
         assert_eq!(texts(&chart(&cfg, &two).2), ["a (V)", "b"]);
     }
 
+    /// One `name<TAB>text` per line, shared with the web tests.
+    const NON_LATIN: &str = include_str!("../../tests/fixtures/non-latin.txt");
+
+    fn non_latin() -> Vec<(&'static str, &'static str)> {
+        NON_LATIN
+            .lines()
+            .map(|l| l.split_once('\t').expect("name<TAB>text"))
+            .collect()
+    }
+
+    /// The heads a cut may leave, written by hand from the scripts' rules and independent of the
+    /// segmenter: a consonant, its virama and the next consonant stay together (Devanagari, UAX #29
+    /// GB9c), a Tamil base keeps its vowel sign or virama (GB9c does not cover Tamil), and an emoji
+    /// sequence, a flag or a letter with a combining mark is one cluster. Scripts with no combining
+    /// marks in the fixture may be cut after any char.
+    fn allowed_heads(name: &str, text: &str) -> Vec<String> {
+        let list = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        match name {
+            "tamil" => list(&["த", "தமி"]),
+            "tamil_ksha" => list(&["க்"]),
+            "devanagari" => list(&["क्ष", "क्षत्रि"]),
+            "emoji_family" | "emoji_skin" | "emoji_flag" | "combining" => Vec::new(),
+            _ => {
+                let chars: Vec<char> = text.chars().collect();
+                (1..chars.len())
+                    .map(|k| chars[..k].iter().collect())
+                    .collect()
+            }
+        }
+    }
+
+    /// Clusters at most 3: only the cuts above, or the ellipsis alone, are possible.
+    fn is_short(name: &str) -> bool {
+        matches!(
+            name,
+            "tamil"
+                | "tamil_ksha"
+                | "devanagari"
+                | "emoji_family"
+                | "emoji_skin"
+                | "emoji_flag"
+                | "combining"
+        )
+    }
+
+    #[test]
+    fn non_latin_cuts_only_at_allowed_points() {
+        for (name, text) in non_latin() {
+            let heads = allowed_heads(name, text);
+            for unit in ["", "A"] {
+                let whole = label(text, unit);
+                let tail = label("", unit);
+                let mut cut_with_head = false;
+                for max in (0..200).map(f64::from) {
+                    let out = fit(text, unit, max);
+                    if out == whole {
+                        continue;
+                    }
+                    let head = out
+                        .strip_suffix(tail.as_str())
+                        .and_then(|h| h.strip_suffix('…'))
+                        .unwrap_or_else(|| {
+                            panic!("{name}: {out:?} does not end with … and the unit")
+                        });
+                    if !head.is_empty() {
+                        cut_with_head = true;
+                        assert!(
+                            heads.iter().any(|h| h == head),
+                            "{name}: {head:?} splits a cluster of {text:?}"
+                        );
+                    }
+                }
+                if !is_short(name) || name == "tamil" || name == "devanagari" {
+                    assert!(cut_with_head, "{name}: no width produced a real cut");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn non_latin_short_rows_give_the_ellipsis_alone() {
+        for (name, text) in non_latin() {
+            if !matches!(
+                name,
+                "emoji_family" | "emoji_skin" | "emoji_flag" | "combining"
+            ) {
+                continue;
+            }
+            // one cluster that does not fit is dropped whole
+            assert_eq!(fit(text, "A", 6.0), "… (A)", "{name}");
+            assert_eq!(fit(text, "", 0.0), "…", "{name}");
+        }
+    }
+
+    #[test]
+    fn non_latin_names_in_a_two_axis_legend_stay_whole_clusters() {
+        let axis = |unit: &str| YAxis {
+            unit: unit.into(),
+            ..Default::default()
+        };
+        let rows = non_latin();
+        let mut cuts = 0;
+        for width in [640.0, 160.0, 90.0] {
+            let mut cfg = view(width, 360.0, Legend::default());
+            cfg.y_axes = vec![axis("V"), axis("")];
+            let all: Vec<Series> = rows.iter().map(|(_, t)| series(t, 0)).collect();
+            let list = chart(&cfg, &all).2;
+            let shown = texts(&list);
+            assert_eq!(shown.len(), rows.len());
+            for ((name, text), got) in rows.iter().zip(&shown) {
+                let whole = label(text, "V");
+                if *got == whole {
+                    continue;
+                }
+                let head = got
+                    .strip_suffix(" (V)")
+                    .and_then(|h| h.strip_suffix('…'))
+                    .unwrap_or_else(|| panic!("{name}: {got:?}"));
+                cuts += 1;
+                let ok = head.is_empty() || allowed_heads(name, text).iter().any(|h| h == head);
+                assert!(ok, "{name}: {head:?} splits a cluster of {text:?}");
+            }
+        }
+        assert!(cuts > 0, "no legend name was cut, so nothing was tested");
+    }
+
     /// The row, start and end of each item's text, at the default font.
     fn spans(list: &Decoded) -> Vec<(f32, f32, f32)> {
         list.ops

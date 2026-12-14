@@ -1,0 +1,12 @@
+tamil	தமிழ்
+tamil_ksha	க்ஷ
+devanagari	क्षत्रिय
+arabic	مرحبا بالعالم
+arabic_mixed	Sensor سنسور 1
+hebrew	שלום
+thai	ภาษาไทย
+cjk	温度传感器
+emoji_family	👨‍👩‍👧
+emoji_skin	👍🏽
+emoji_flag	🇮🇳
+combining	é

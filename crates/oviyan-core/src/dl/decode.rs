@@ -294,6 +294,42 @@ mod tests {
     }
 
     #[test]
+    fn non_latin_text_round_trips_byte_for_byte() {
+        let rows: Vec<&str> = include_str!("../../tests/fixtures/non-latin.txt")
+            .lines()
+            .map(|l| l.split_once('\t').expect("name<TAB>text").1)
+            .collect();
+        let bytes = build(|b| {
+            for (i, text) in rows.iter().enumerate() {
+                b.text(
+                    1.0,
+                    i as f32,
+                    10.0,
+                    0xFF,
+                    0,
+                    HAlign::Left,
+                    VAlign::Top,
+                    text,
+                );
+            }
+        });
+        let d = decode(&bytes).unwrap();
+        let got: Vec<&str> = d
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(got, rows);
+        assert_eq!(
+            d.header.text_bytes as usize,
+            rows.iter().map(|t| t.len()).sum::<usize>()
+        );
+    }
+
+    #[test]
     fn builder_output_round_trips() {
         let d = decode(&every_op()).unwrap();
         assert_eq!(

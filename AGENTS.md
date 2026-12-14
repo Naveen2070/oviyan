@@ -27,7 +27,7 @@ oviyan/
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs, perf_hit.rs      5M-point layout and hover hit-test perf guards (release)
 │   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 9 (adds hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
-│   └── oviyan-export/            SVG/PNG/PDF exporter (empty scaffold)
+│   └── oviyan-export/            SVG exporter: svg(parts, options); src/{lib,svg,options,error,escape}.rs, examples/svg.rs, tests/conformance.rs and golden/*.svg (PNG/PDF later)
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts
 ├── packages/chart/               @oviyan/chart: the web layer
@@ -56,21 +56,24 @@ oviyan/
     ├── web-api.md                web layer API, error codes, options blob
     ├── web-toolchain.md          version pins for the web layer
     ├── web-draw-semantics.md     how the web player draws a display list
+    ├── svg-export.md             SVG export: use, differences from the canvas, limits, fonts
     └── adr/  0001-display-list-v0.md   decisions for the display list
               0002 to 0019              decisions for the web layer (0018: hover overlay, 0019: legend toggle)
+              0020                      SVG export
 ```
 
 ## Where to look
 
-| Question                                               | File                                           |
-| ------------------------------------------------------ | ---------------------------------------------- |
-| What are we building, in what order, and what is done? | `ROADMAP.md`                                   |
-| Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`             |
-| Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                  |
-| Web API, error codes, options blob                     | `docs/web-api.md`                              |
-| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0019-*.md`            |
-| Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                             |
-| Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs` |
+| Question                                               | File                                                |
+| ------------------------------------------------------ | --------------------------------------------------- |
+| What are we building, in what order, and what is done? | `ROADMAP.md`                                        |
+| Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`                  |
+| Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                       |
+| Web API, error codes, options blob                     | `docs/web-api.md`                                   |
+| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0019-*.md`                 |
+| How does SVG export work, and where does it differ?    | `docs/svg-export.md`, `docs/adr/0020-svg-export.md` |
+| Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                                  |
+| Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs`      |
 
 ## Key decisions and measured facts
 
@@ -94,6 +97,9 @@ CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime cargo test -p oviyan-core --target wa
 cargo run --release -p oviyan-core --example perf_line       # target: prevalidated p50 <= 1.5 ms at 5M points
 cargo run --release -p oviyan-core --example perf_hit        # hover hit-test plus overlay, 5M points
 UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden      # regenerate goldens, then read the diff
+cargo run -p oviyan-export --example svg -- --demo legend-grid -o chart.svg   # write a demo chart as SVG
+UPDATE_GOLDEN=1 cargo test -p oviyan-export --test conformance                    # regenerate the SVG goldens and the web copy of line_basic.svg
+node scripts/subset-fonts.mjs          # rebuild the pinned Noto test fonts (network needed)
 pnpm install && pnpm exec playwright install chromium
 pnpm dev                               # bench page at http://localhost:5173
 pnpm demo                              # build:wasm, then open the chart demo page (/e2e/chart.html)
@@ -124,5 +130,5 @@ Bench page URL options: `?engine=ts|wasm|pyr|tspyr|chart`, `&m4=0`.
 - **Never panic in oviyan-core.** Release uses `panic = "abort"`, which kills a host app. Public functions are total: no unchecked indexing on input-sized data, checked arithmetic, caps from `limits.rs`. Use `debug_assert` only for internal invariants.
 - **Non-finite y values are gaps**, never block min/max.
 - **Markdown** is formatted by Prettier and checked by markdownlint (`pnpm lint:md`, also in CI). `docs/BASELINE.md` is generated and excluded.
-- **Goldens:** regenerate only with `UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden`; never hand-edit. CI pins the toolchain (rustc 1.100.0) because `synthetic.txt` escapes Tamil with `str::escape_debug`, which follows the toolchain's Unicode tables; re-check it on a bump.
+- **Goldens:** regenerate only with `UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden`; never hand-edit. CI pins the toolchain (rustc 1.100.0) because `synthetic.txt` escapes Tamil with `str::escape_debug`, which follows the toolchain's Unicode tables; re-check it on a bump. The export crate's `.svg` goldens are made from the core's `.bin` files, which are written only under `UPDATE_GOLDEN=1` and never compared in CI; regenerate them with `UPDATE_GOLDEN=1 cargo test -p oviyan-export --test conformance`.
 - **x validation is O(n):** `build_line` checks x every call; per-frame paths use `build_line_prevalidated` with validity kept incrementally (`WasmSeries::x_valid`).

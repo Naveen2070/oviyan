@@ -41,6 +41,7 @@ oviyan/
 ├── packages/angular/             @oviyan/angular: the Angular component (ng-packagr, TypeScript 5.9)
 │                                 schematics/ holds the ng-add command, test/ its Node tests
 ├── packages/chart-contract/      one Playwright scenario list run against both components
+├── showcase/                     three sample-data dashboards (plant monitor, energy report, 1M-point explorer) in vanilla JS, React and Angular, plus shared/ data and theme.css
 ├── examples/                     vite-react/, next/, webpack/, angular/: apps built from packed tarballs, not workspace members
 ├── scripts/
 │   ├── clean.mjs                 removes every node_modules folder and target/ (pnpm clean:all)
@@ -105,6 +106,7 @@ pnpm dev                               # bench page at http://localhost:5173
 pnpm demo                              # build:wasm, then open the chart demo page (/e2e/chart.html)
 pnpm demo:react                        # build, then open the React demo page
 pnpm demo:angular                      # build, then open the Angular demo page
+pnpm showcase:vanilla | showcase:react | showcase:angular   # run a showcase dashboard (showcase:build builds all three)
 pnpm lint:md                           # check markdown formatting (Prettier) and rules (markdownlint)
 pnpm format:md                         # format the markdown
 pnpm build:wasm                        # wasm-pack build into packages/chart/src/wasm, then build @oviyan/chart

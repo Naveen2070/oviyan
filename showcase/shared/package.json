@@ -1,0 +1,12 @@
+{
+  "name": "@oviyan-showcase/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Sample data generators and the stylesheet shared by the three showcase apps",
+  "exports": {
+    ".": { "types": "./data.d.ts", "default": "./data.js" },
+    "./theme.css": "./theme.css"
+  },
+  "files": ["data.js", "data.d.ts", "theme.css"]
+}

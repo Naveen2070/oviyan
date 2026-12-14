@@ -57,3 +57,4 @@ Thumbs.db
 
 # local agent instructions (imports AGENTS.md)
 CLAUDE.md
+.angular/

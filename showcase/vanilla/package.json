@@ -1,0 +1,18 @@
+{
+  "name": "@oviyan-showcase/vanilla",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@oviyan-showcase/shared": "workspace:*",
+    "@oviyan/chart": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  }
+}

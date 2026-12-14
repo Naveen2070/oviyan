@@ -240,6 +240,26 @@ describe("touch", () => {
     expect(t.state.onHover).toHaveBeenLastCalledWith(null);
   });
 
+  it("a pinned tooltip drops a series hidden from the legend by keyboard, stays pinned, and keeps the viewport seq", async () => {
+    const t = await started();
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    const p = t.at(0.5);
+    t.pointer("pointerdown", p, touch);
+    t.pointer("pointerup", p, touch);
+    t.dom.tick();
+    expect(t.state.onHover.mock.calls.at(-1)![0]!.hits.map((h) => h.name)).toEqual(["a", "b"]);
+    const seq = t.chart.getViewport().seq;
+    t.viewportControl(t.chart).toggleSeries(1, false); // what Enter or Space on the second entry calls
+    t.dom.tick();
+    const after = t.state.onHover.mock.calls.at(-1)![0]!;
+    expect(after.hits.map((h) => h.name)).toEqual(["a"]); // still pinned, no longer lists "b"
+    expect(t.tip()!.style.display).toBe("");
+    expect(t.chart.getViewport().seq).toBe(seq); // a toggle is not a viewport change
+    t.viewportControl(t.chart).toggleSeries(1, false); // show it again
+    t.dom.tick();
+    expect(t.state.onHover.mock.calls.at(-1)![0]!.hits.map((h) => h.name)).toEqual(["a", "b"]);
+  });
+
   it("does not pin when the finger moves 8 px or the press is long", async () => {
     vi.useFakeTimers();
     const t = await started();

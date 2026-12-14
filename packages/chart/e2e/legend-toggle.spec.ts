@@ -141,6 +141,39 @@ test("a scrolled 32-series legend hits the right item, and every focused entry i
   expect(inside).toBe(true);
 });
 
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a swipe over the legend scrolls it and does not toggle; a tap on an entry does", async ({ page }) => {
+    const series = Array.from({ length: 32 }, (_, i) => ({ type: "line", id: `s${i}`, name: `Sensor ${i + 1}`, y: wave(i) }));
+    await make(page, "t8", { series });
+    const view = page.locator("#t8 [aria-label=legend] > div");
+    await view.scrollIntoViewIfNeeded();
+    const box = (await view.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    // a finger starts on an entry and drags up 60 px in small paced steps, well past the tap slop
+    const startY = box.y + box.height - 12;
+    await touch("touchStart", startY);
+    for (let d = 4; d <= 60; d += 4) {
+      await page.waitForTimeout(16);
+      await touch("touchMove", startY - d);
+    }
+    await touch("touchEnd", startY - 60);
+    await expect.poll(() => view.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+    expect(await events(page, "t8")).toEqual([]);
+    // a tap on the first visible entry toggles it
+    await view.evaluate((e) => (e.scrollTop = 0));
+    const first = (await entries(page, "t8").nth(0).boundingBox())!;
+    const at = { x: first.x + first.width / 2, y: first.y + first.height / 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForTimeout(30);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => events(page, "t8")).toEqual([["s0"]]);
+  });
+});
+
 test("a name with markup is shown as text", async ({ page }) => {
   const name = "<img src=x onerror=window.__hit=1>";
   await make(page, "t7", { series: [{ type: "line", id: "a<b", name, y: wave(0) }, { type: "line", y: wave(5) }] });

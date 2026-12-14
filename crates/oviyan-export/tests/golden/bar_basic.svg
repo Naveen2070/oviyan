@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" direction="ltr">
+<defs>
+</defs>
+<g transform="translate(0 0)">
+<line x1="19.2" y1="121.5" x2="311.2" y2="121.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="19.2" y1="88.5" x2="311.2" y2="88.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="19.2" y1="56.5" x2="311.2" y2="56.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="19.2" y1="24.5" x2="311.2" y2="24.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="19.5" y1="8" x2="19.5" y2="153.6" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<line x1="19.2" y1="153.5" x2="311.2" y2="153.5" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<text x="15.2" y="153.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">0</text>
+<text x="15.2" y="121.24" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">2</text>
+<text x="15.2" y="88.89" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">4</text>
+<text x="15.2" y="56.53" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">6</text>
+<text x="15.2" y="24.18" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">8</text>
+<text x="48.4" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">a</text>
+<text x="106.8" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">b</text>
+<text x="165.2" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">c</text>
+<text x="223.6" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">d</text>
+<text x="282" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">e</text>
+<rect x="25.04" y="105.07" width="46.72" height="48.53" fill="#2c5282"/>
+<rect x="83.44" y="40.36" width="46.72" height="113.24" fill="#2c5282"/>
+<rect x="141.84" y="72.71" width="46.72" height="80.89" fill="#2c5282"/>
+<rect x="200.24" y="8" width="46.72" height="145.6" fill="#2c5282"/>
+<rect x="258.64" y="137.42" width="46.72" height="16.18" fill="#2c5282"/>
+</g>
+</svg>

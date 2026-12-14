@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" direction="ltr">
+<defs>
+<clipPath id="oviyan-clip-0"><rect x="26.4" y="8" width="285" height="145.6"/></clipPath>
+</defs>
+<g transform="translate(0 0)">
+<line x1="26.4" y1="121.5" x2="311.4" y2="121.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="88.5" x2="311.4" y2="88.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="56.5" x2="311.4" y2="56.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="24.5" x2="311.4" y2="24.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.5" y1="8" x2="26.5" y2="153.6" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="153.5" x2="311.4" y2="153.5" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<text x="22.4" y="153.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">0</text>
+<text x="22.4" y="121.24" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">20</text>
+<text x="22.4" y="88.89" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">40</text>
+<text x="22.4" y="56.53" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">60</text>
+<text x="22.4" y="24.18" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">80</text>
+<text x="54.9" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">Jan</text>
+<text x="111.9" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">Feb</text>
+<text x="168.9" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">Mar</text>
+<text x="225.9" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">Apr</text>
+<text x="282.9" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">May</text>
+<rect x="32.1" y="105.07" width="45.6" height="48.53" fill="#2c5282"/>
+<rect x="89.1" y="40.36" width="45.6" height="113.24" fill="#2c5282"/>
+<rect x="146.1" y="72.71" width="45.6" height="80.89" fill="#2c5282"/>
+<rect x="203.1" y="8" width="45.6" height="145.6" fill="#2c5282"/>
+<rect x="260.1" y="137.42" width="45.6" height="16.18" fill="#2c5282"/>
+<g clip-path="url(#oviyan-clip-0)">
+<polyline fill="none" stroke="#d9621e" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="54.9,88.89 111.9,80.8 168.9,56.53 225.9,64.62 282.9,24.18"/>
+</g>
+</g>
+</svg>

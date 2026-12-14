@@ -1,0 +1,235 @@
+//! Writes a demo chart as an SVG file.
+//!
+//! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
+//!     [--font-family <name>] -o <file.svg>
+//!
+//! Demos: line, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
+//! `FixedWidth` measurer, so they match no real font; a real consumer lays its lists out with its
+//! own measurer and passes the family it used.
+
+use oviyan_core::dl::{decode, Builder};
+use oviyan_core::layout::chart::{build, Laid};
+use oviyan_core::layout::legend::LegendBox;
+use oviyan_core::layout::line::LineScratch;
+use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind};
+use oviyan_core::text::FixedWidth;
+use oviyan_export::{svg, Options, Part};
+
+/// The width of the scroll arrows of an overflowing legend (the host's `ARROW` in `legend.ts`).
+const ARROW: f32 = 20.0;
+
+const MONTHS: [&str; 5] = ["Jan", "Feb", "Mar", "Apr", "May"];
+const INDEX: [f64; 5] = [0.0, 1.0, 2.0, 3.0, 4.0];
+const REVENUE: [f32; 5] = [30.0, 70.0, 50.0, 90.0, 10.0];
+const TREND: [f32; 5] = [40.0, 45.0, 60.0, 55.0, 80.0];
+
+fn usage() -> String {
+    "usage: svg --demo <line|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
+     [--font-family <name>] -o <file.svg>"
+        .into()
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), String> {
+    let (mut demo, mut position, mut family, mut out) = (None, LegendPosition::Bottom, None, None);
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        let mut value = || args.next().ok_or_else(usage);
+        match a.as_str() {
+            "--demo" => demo = Some(value()?),
+            "--position" => {
+                position = match value()?.as_str() {
+                    "bottom" => LegendPosition::Bottom,
+                    "left" => LegendPosition::Left,
+                    "right" => LegendPosition::Right,
+                    _ => return Err(usage()),
+                }
+            }
+            "--font-family" => family = Some(value()?),
+            "-o" => out = Some(value()?),
+            _ => return Err(usage()),
+        }
+    }
+    let (demo, out) = (demo.ok_or_else(usage)?, out.ok_or_else(usage)?);
+    let mut options = Options::default();
+    if let Some(f) = family {
+        options.font_family = f;
+    }
+    let svg = demo_svg(&demo, position, options)?;
+    std::fs::write(&out, svg).map_err(|e| format!("{out}: {e}"))
+}
+
+fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Result<String, String> {
+    let x: Vec<f64> = (0..20).map(f64::from).collect();
+    let ys: Vec<Vec<f32>> = (0..6)
+        .map(|k| {
+            (0..20)
+                .map(|i| ((i * (37 + k * 11)) % 101) as f32)
+                .collect()
+        })
+        .collect();
+    let named = |names: &[&'static str]| -> Vec<Series<'_>> {
+        names
+            .iter()
+            .zip(&ys)
+            .map(|(&name, y)| Series {
+                x: &x,
+                y,
+                pyr: None,
+                rgba: None,
+                name,
+                visible: true,
+                kind: SeriesKind::Line,
+                axis: 0,
+            })
+            .collect()
+    };
+    let legend = |layout| {
+        Some(Legend {
+            position,
+            layout,
+            ..Default::default()
+        })
+    };
+    let (series, labels, legend): (Vec<Series>, &[&str], Option<Legend>) = match demo {
+        "line" => (named(&["Power"]), &[], None),
+        "bar" => (vec![bar(&REVENUE)], &MONTHS, None),
+        "mixed" => (
+            vec![bar(&REVENUE), line(&TREND, "Trend")],
+            &MONTHS,
+            legend(LegendLayout::Grid),
+        ),
+        "legend-line" => (
+            named(&["Phase L1", "Phase L2", "Phase L3"]),
+            &[],
+            legend(LegendLayout::Line),
+        ),
+        "legend-grid" => (
+            named(&[
+                "Phase L1", "Phase L2", "Phase L3", "Neutral", "Earth", "Ground",
+            ]),
+            &[],
+            legend(LegendLayout::Grid),
+        ),
+        _ => return Err(usage()),
+    };
+    let cfg = ChartConfig {
+        width: 480.0,
+        height: 320.0,
+        legend,
+        ..Default::default()
+    };
+    let (mut b, mut l, mut scratch) = (Builder::new(), Builder::new(), LineScratch::default());
+    let laid = build(
+        &cfg,
+        &series,
+        labels,
+        false,
+        &FixedWidth::default(),
+        &mut scratch,
+        &mut b,
+        &mut l,
+    )
+    .map_err(|e| format!("layout failed: {e:?}"))?;
+    let chart = b.finish().to_owned();
+    let boxed = match &laid {
+        Laid::Line(c) => c.legend,
+        Laid::Mixed(m) => m.legend,
+        Laid::Bar(_) => None,
+    };
+    // the full frame: the chart was laid out in what the legend left
+    options.size = Some((cfg.width, cfg.height));
+    let Some(lb) = boxed else {
+        return svg(
+            &[Part {
+                list: &chart,
+                x: 0.0,
+                y: 0.0,
+                clip: None,
+            }],
+            &options,
+        )
+        .map_err(|e| e.to_string());
+    };
+    let list = l.finish().to_owned();
+    let chart_size = {
+        let h = decode(&chart).map_err(|e| format!("{e:?}"))?.header;
+        (h.width, h.height)
+    };
+    let sideways = position == LegendPosition::Bottom
+        && legend.is_some_and(|g| g.layout == LegendLayout::Line);
+    let parts = place(&chart, &list, chart_size, lb, position, sideways);
+    svg(&parts, &options).map_err(|e| e.to_string())
+}
+
+fn place<'a>(
+    chart: &'a [u8],
+    list: &'a [u8],
+    (cw, ch): (f32, f32),
+    lb: LegendBox,
+    position: LegendPosition,
+    sideways: bool,
+) -> [Part<'a>; 2] {
+    let (bx, by) = match position {
+        LegendPosition::Bottom => (0.0, ch),
+        LegendPosition::Right => (cw, 0.0),
+        LegendPosition::Left => (0.0, 0.0),
+    };
+    // where the scroll view starts inside the box: past the arrow strip when the legend overflows
+    let overflows = if sideways {
+        lb.content_width > lb.view_width
+    } else {
+        lb.content_height > lb.view_height
+    };
+    let (vx, vy) = match (overflows, sideways) {
+        (true, true) => (ARROW, 0.0),
+        (true, false) => (0.0, ARROW),
+        _ => (0.0, 0.0),
+    };
+    let chart_x = if position == LegendPosition::Left {
+        lb.width
+    } else {
+        0.0
+    };
+    [
+        Part {
+            list: chart,
+            x: chart_x,
+            y: 0.0,
+            clip: None,
+        },
+        Part {
+            list,
+            x: bx + vx,
+            y: by + vy,
+            clip: Some((lb.view_width, lb.view_height)),
+        },
+    ]
+}
+
+fn bar(v: &'static [f32]) -> Series<'static> {
+    Series {
+        x: &INDEX,
+        y: v,
+        pyr: None,
+        rgba: None,
+        name: "Revenue",
+        visible: true,
+        kind: SeriesKind::Bar,
+        axis: 0,
+    }
+}
+
+fn line(v: &'static [f32], name: &'static str) -> Series<'static> {
+    Series {
+        kind: SeriesKind::Line,
+        name,
+        ..bar(v)
+    }
+}

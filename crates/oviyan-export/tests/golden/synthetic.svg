@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" direction="ltr">
+<defs>
+<clipPath id="oviyan-clip-0"><rect x="40" y="10" width="350" height="260"/></clipPath>
+</defs>
+<g transform="translate(0 0)">
+<g clip-path="url(#oviyan-clip-0)">
+<rect x="40" y="10" width="350" height="260" rx="4" ry="4" fill="#f7fafc"/>
+<line x1="40" y1="270" x2="390" y2="270" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<polyline fill="none" stroke="#2c5282" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="40,200 80,150.5"/>
+<polyline fill="none" stroke="#2c5282" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="160,90.25 200,0"/>
+<circle cx="240" cy="120" r="0.75" fill="#2c5282"/>
+<text x="215" y="290" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">மார்ச்</text>
+<text x="35" y="200" font-size="11" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">tab here &quot;q&quot;</text>
+</g>
+</g>
+</svg>

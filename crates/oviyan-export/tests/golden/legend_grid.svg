@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="44" viewBox="0 0 320 44" direction="ltr">
+<defs>
+</defs>
+<g transform="translate(0 0)">
+<rect x="4" y="9.5" width="12" height="3" fill="#2c5282"/>
+<text x="22" y="11" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">Phase L1</text>
+<rect x="91.6" y="9.5" width="12" height="3" fill="#d9621e"/>
+<text x="109.6" y="11" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">Phase L2</text>
+<rect x="179.2" y="9.5" width="12" height="3" fill="#0a9e86"/>
+<text x="197.2" y="11" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">Phase L3</text>
+<rect x="4" y="31.5" width="12" height="3" fill="#8c6d00"/>
+<text x="22" y="33" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">Neutral</text>
+<rect x="91.6" y="31.5" width="12" height="3" fill="#e0609a"/>
+<text x="109.6" y="33" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">Series 5</text>
+<rect x="179.2" y="31.5" width="12" height="3" fill="#1d7a1d"/>
+<text x="197.2" y="33" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">Earth</text>
+</g>
+</svg>

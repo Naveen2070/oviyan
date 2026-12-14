@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" direction="ltr">
+<defs>
+<clipPath id="oviyan-clip-0"><rect x="33.6" y="8" width="278" height="145.6"/></clipPath>
+</defs>
+<g transform="translate(0 0)">
+<line x1="33.6" y1="146.5" x2="311.6" y2="146.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="119.5" x2="311.6" y2="119.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="92.5" x2="311.6" y2="92.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="65.5" x2="311.6" y2="65.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="37.5" x2="311.6" y2="37.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="10.5" x2="311.6" y2="10.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="106.5" y1="8" x2="106.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="179.5" y1="8" x2="179.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="253.5" y1="8" x2="253.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.5" y1="8" x2="33.5" y2="153.6" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="153.5" x2="311.6" y2="153.5" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<text x="29.6" y="146.98" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">0</text>
+<text x="29.6" y="119.69" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">20</text>
+<text x="29.6" y="92.4" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">40</text>
+<text x="29.6" y="65.11" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">60</text>
+<text x="29.6" y="37.82" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">80</text>
+<text x="29.6" y="10.52" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">100</text>
+<text x="33.6" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">0</text>
+<text x="106.76" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">5</text>
+<text x="179.92" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">10</text>
+<text x="253.07" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">15</text>
+<g clip-path="url(#oviyan-clip-0)">
+<polyline fill="none" stroke="#2c5282" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="33.6,146.98 48.23,96.49 62.86,46 77.49,133.34 92.13,82.85 106.76,32.36 121.39,119.69 136.02,69.2 150.65,18.71 165.28,106.04 179.92,55.56 194.55,142.89 209.18,92.4 223.81,41.91 238.44,129.24 253.07,78.75 267.71,28.26 282.34,115.6 296.97,65.11 311.6,14.62"/>
+</g>
+</g>
+</svg>

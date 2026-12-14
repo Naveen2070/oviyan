@@ -1,7 +1,8 @@
 // The optional slider strip: two native range inputs over the data's x extent, one for each end of
 // the window. It is laid over the bottom edge of the chart's box, not placed in the flow: the chart
 // sizes itself from its container, so an element in the flow would make an auto-height box grow
-// on every redraw.
+// on every redraw. The box gets bottom padding for the strip, so it does not cover the legend or the
+// x labels (the chart fills the content box).
 import type { ChartHandle } from "../chart.ts";
 import type { Control } from "../control.ts";
 
@@ -55,7 +56,10 @@ export function mountSlider(chart: ChartHandle, control: Control): () => void {
   end.addEventListener("input", onEnd);
   for (const el of [start, end]) el.addEventListener("change", onRelease);
   sync(false);
-  control.container.appendChild(strip);
+  const { container } = control;
+  const padding = container.style.paddingBottom;
+  container.style.paddingBottom = "30px";
+  container.appendChild(strip);
   const off = control.onDraw(() => sync());
   return () => {
     off();
@@ -63,5 +67,6 @@ export function mountSlider(chart: ChartHandle, control: Control): () => void {
     end.removeEventListener("input", onEnd);
     for (const el of [start, end]) el.removeEventListener("change", onRelease);
     strip.remove();
+    container.style.paddingBottom = padding;
   };
 }

@@ -566,6 +566,13 @@ describe("slider strip", () => {
     void end;
   });
 
+  it("pads the box for the strip and takes the padding off on detach", async () => {
+    const { box, detach } = await started({}, { slider: true });
+    expect(box.style.paddingBottom).toBe("30px");
+    detach();
+    expect(box.style.paddingBottom).not.toBe("30px");
+  });
+
   it("follows a reset and is removed on detach", async () => {
     const { chart, box, flush, detach } = await started({}, { slider: true });
     const [start] = inputs(box);

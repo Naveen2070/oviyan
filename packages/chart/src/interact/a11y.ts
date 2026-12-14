@@ -27,7 +27,8 @@ export function mountA11y(chart: ChartHandle, control: Control): () => void {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "Reset zoom";
-  Object.assign(button.style, { position: "absolute", top: "4px", right: "4px", font: "12px sans-serif" });
+  // top middle: the unit labels of the axes sit in the corners, so the middle of that row is free
+  Object.assign(button.style, { position: "absolute", top: "4px", left: "50%", font: "12px sans-serif" });
   const status = document.createElement("div");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");

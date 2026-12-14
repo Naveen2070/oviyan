@@ -1,0 +1,175 @@
+{
+  "exempt": [
+    8205,
+    65039
+  ],
+  "fonts": [
+    {
+      "file": "noto-arabic.ttf",
+      "package": "@fontsource/noto-sans-arabic@5.3.1",
+      "codepoints": [
+        1575,
+        1576,
+        1581,
+        1585,
+        1587,
+        1593,
+        1604,
+        1605,
+        1606,
+        1608
+      ],
+      "bytes": 8164
+    },
+    {
+      "file": "noto-cjk-115.ttf",
+      "package": "@fontsource/noto-sans-sc@5.3.2",
+      "codepoints": [
+        28201
+      ],
+      "bytes": 1844
+    },
+    {
+      "file": "noto-cjk-116.ttf",
+      "package": "@fontsource/noto-sans-sc@5.3.2",
+      "codepoints": [
+        22120
+      ],
+      "bytes": 1892
+    },
+    {
+      "file": "noto-cjk-117.ttf",
+      "package": "@fontsource/noto-sans-sc@5.3.2",
+      "codepoints": [
+        20256,
+        24863
+      ],
+      "bytes": 2260
+    },
+    {
+      "file": "noto-cjk-118.ttf",
+      "package": "@fontsource/noto-sans-sc@5.3.2",
+      "codepoints": [
+        24230
+      ],
+      "bytes": 1880
+    },
+    {
+      "file": "noto-devanagari.ttf",
+      "package": "@fontsource/noto-sans-devanagari@5.3.2",
+      "codepoints": [
+        2325,
+        2340,
+        2351,
+        2352,
+        2359,
+        2367,
+        2381
+      ],
+      "bytes": 13252
+    },
+    {
+      "file": "noto-emoji-0.ttf",
+      "package": "@fontsource/noto-emoji@5.3.3",
+      "codepoints": [
+        127470,
+        127475
+      ],
+      "bytes": 2108
+    },
+    {
+      "file": "noto-emoji-8.ttf",
+      "package": "@fontsource/noto-emoji@5.3.3",
+      "codepoints": [
+        127997,
+        128103,
+        128104,
+        128105
+      ],
+      "bytes": 2772
+    },
+    {
+      "file": "noto-emoji-9.ttf",
+      "package": "@fontsource/noto-emoji@5.3.3",
+      "codepoints": [
+        128077
+      ],
+      "bytes": 1596
+    },
+    {
+      "file": "noto-hebrew.ttf",
+      "package": "@fontsource/noto-sans-hebrew@5.3.1",
+      "codepoints": [
+        1493,
+        1500,
+        1501,
+        1513
+      ],
+      "bytes": 1768
+    },
+    {
+      "file": "noto-latin-cyrillic.ttf",
+      "package": "@fontsource/noto-sans@5.3.1",
+      "codepoints": [
+        769
+      ],
+      "bytes": 1572
+    },
+    {
+      "file": "noto-latin.ttf",
+      "package": "@fontsource/noto-sans@5.3.1",
+      "codepoints": [
+        32,
+        40,
+        41,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        65,
+        83,
+        86,
+        101,
+        110,
+        111,
+        114,
+        115,
+        8230
+      ],
+      "bytes": 6788
+    },
+    {
+      "file": "noto-tamil.ttf",
+      "package": "@fontsource/noto-sans-tamil@5.3.1",
+      "codepoints": [
+        2965,
+        2980,
+        2990,
+        2996,
+        2999,
+        3007,
+        3021
+      ],
+      "bytes": 3784
+    },
+    {
+      "file": "noto-thai.ttf",
+      "package": "@fontsource/noto-sans-thai@5.3.1",
+      "codepoints": [
+        3607,
+        3616,
+        3618,
+        3625,
+        3634,
+        3652
+      ],
+      "bytes": 2100
+    }
+  ]
+}

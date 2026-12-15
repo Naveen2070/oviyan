@@ -1,6 +1,6 @@
 use crate::escape::{colour, num, text};
 use crate::{ExportError, Options, Part};
-use oviyan_core::dl::{decode, Decoded, Op};
+use oviyan_core::dl::{Decoded, Op, decode};
 
 /// Writes the parts, in order, as one SVG string. Every part is validated first; on any error
 /// nothing is returned. See `docs/svg-export.md`.

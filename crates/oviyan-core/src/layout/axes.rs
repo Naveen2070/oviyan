@@ -43,11 +43,7 @@ pub(crate) fn single_domain(
         Some((a, b)) => {
             let pad = (b - a) * PAD_SHARE;
             let fits = ((a - pad) as f32).is_finite() && ((b + pad) as f32).is_finite();
-            if fits {
-                (a - pad, b + pad)
-            } else {
-                (a, b)
-            }
+            if fits { (a - pad, b + pad) } else { (a, b) }
         }
         None => (0.0, 1.0),
     };

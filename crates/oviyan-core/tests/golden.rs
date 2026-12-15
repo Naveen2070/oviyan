@@ -1,13 +1,13 @@
 #[macro_use]
 mod common;
 
-use oviyan_core::dl::ops::{HAlign, VAlign, FLAG_CLAMPED};
 use oviyan_core::dl::Builder;
+use oviyan_core::dl::ops::{FLAG_CLAMPED, HAlign, VAlign};
 use oviyan_core::downsample::{LineMode, Pyramid};
-use oviyan_core::layout::bar::{build_bar, Bars};
-use oviyan_core::layout::hit::{hit_test, overlay, HitFrame, HitMode};
+use oviyan_core::layout::bar::{Bars, build_bar};
+use oviyan_core::layout::hit::{HitFrame, HitMode, hit_test, overlay};
 use oviyan_core::layout::legend::build_chart;
-use oviyan_core::layout::line::{build_line, build_lines, LineScratch};
+use oviyan_core::layout::line::{LineScratch, build_line, build_lines};
 use oviyan_core::layout::{
     ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, Side, TimeAxis, YAxis,
 };

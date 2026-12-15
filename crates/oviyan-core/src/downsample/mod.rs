@@ -6,7 +6,7 @@
 mod pyramid;
 mod scan;
 
-pub use pyramid::{query, Pyramid};
+pub use pyramid::{Pyramid, query};
 pub use scan::scan;
 
 use crate::limits::{MAX_HEIGHT_PX, MAX_WIDTH_PX};

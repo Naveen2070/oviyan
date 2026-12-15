@@ -14,7 +14,7 @@ mod view;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm {
-    use crate::series::{ignored_len, Series};
+    use crate::series::{Series, ignored_len};
     use oviyan_core::downsample;
     use wasm_bindgen::prelude::*;
 

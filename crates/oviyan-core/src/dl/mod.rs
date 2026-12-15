@@ -7,5 +7,5 @@ pub mod disasm;
 pub mod ops;
 
 pub use builder::{Builder, ListView};
-pub use decode::{decode, DecodeError, Decoded, Header, Op};
+pub use decode::{DecodeError, Decoded, Header, Op, decode};
 pub use disasm::dump;

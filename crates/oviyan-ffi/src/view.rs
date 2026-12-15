@@ -85,7 +85,7 @@ impl View {
 mod tests {
     use super::*;
     use oviyan_core::dl::Builder;
-    use oviyan_core::layout::bar::{build_bar, Bars};
+    use oviyan_core::layout::bar::{Bars, build_bar};
     use oviyan_core::layout::legend::build_chart;
     use oviyan_core::layout::line::LineScratch;
     use oviyan_core::layout::{ChartConfig, Series, SeriesKind, YAxis};
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn view_of_mixed_reports_plot_and_domains() {
-        use oviyan_core::layout::chart::{build, Laid};
+        use oviyan_core::layout::chart::{Laid, build};
         let cfg = ChartConfig {
             x_domain: Some((0.5, 2.5)),
             y_axes: vec![YAxis::default(), YAxis::default()],

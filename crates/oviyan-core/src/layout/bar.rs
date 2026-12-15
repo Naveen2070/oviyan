@@ -3,15 +3,15 @@
 use super::labels;
 use super::line::validate_x;
 use super::{
-    inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect,
-    GRID_STROKE, LABEL_GAP, PAD,
+    ChartConfig, GRID_STROKE, LABEL_GAP, PAD, Rect, inside, plot_box, tick_step, validate_view,
+    widen, y_label_rows,
 };
-use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS};
 use crate::dl::Builder;
+use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS, HAlign, VAlign};
 use crate::error::ConfigError;
 use crate::limits::{MAX_BARS, MAX_LABELS};
-use crate::scale::{snap_hairline, Linear};
-use crate::text::{safe_width, TextMeasurer};
+use crate::scale::{Linear, snap_hairline};
+use crate::text::{TextMeasurer, safe_width};
 use crate::ticks::{format_tick, nice_ticks};
 use std::ops::Range;
 
@@ -191,11 +191,7 @@ pub fn build_bar(
                 .fold((0.0f64, 0.0f64), |(lo, hi), v| {
                     (lo.min(v.into()), hi.max(v.into()))
                 });
-            if lo == hi {
-                (0.0, 1.0)
-            } else {
-                (lo, hi)
-            }
+            if lo == hi { (0.0, 1.0) } else { (lo, hi) }
         }
     };
     let (y0, y1) = widen((y0, y1), f64::MAX);
@@ -359,8 +355,8 @@ pub fn build_bar(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dl::ops::{text_flags, Dir, FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS};
-    use crate::dl::{decode, Decoded, Op};
+    use crate::dl::ops::{Dir, FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS, text_flags};
+    use crate::dl::{Decoded, Op, decode};
     use crate::text::FixedWidth;
     use proptest::prelude::*;
 
@@ -605,9 +601,10 @@ mod tests {
         for ((_, x), (rx, _, rw, _)) in cats.iter().zip(rects(&d)) {
             assert!((x - (rx + rw / 2.0)).abs() < 1e-3);
         }
-        assert!(cats
-            .iter()
-            .all(|c| c.1 > l.plot.x && c.1 < l.plot.x + l.plot.w));
+        assert!(
+            cats.iter()
+                .all(|c| c.1 > l.plot.x && c.1 < l.plot.x + l.plot.w)
+        );
     }
 
     #[test]

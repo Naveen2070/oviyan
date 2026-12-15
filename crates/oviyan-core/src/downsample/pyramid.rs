@@ -1,6 +1,6 @@
 //! NaN-safe min/max pyramid and `query`, a pyramid-backed `scan` with identical output.
 
-use super::{scan, Frame, LineMode, Sink, Window};
+use super::{Frame, LineMode, Sink, Window, scan};
 use crate::limits::MAX_SERIES_LEN;
 
 /// Node slot with no finite sample under it. Indices are < MAX_SERIES_LEN < NONE.
@@ -26,11 +26,7 @@ fn pick(y: &[f32], a: u32, b: u32, max: bool) -> u32 {
         return if a == NONE { b } else { a };
     };
     let better = if max { yb > ya } else { yb < ya };
-    if better || (yb == ya && b < a) {
-        b
-    } else {
-        a
-    }
+    if better || (yb == ya && b < a) { b } else { a }
 }
 
 fn leaf(y: &[f32], i: usize) -> u32 {

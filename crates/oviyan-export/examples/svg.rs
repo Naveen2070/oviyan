@@ -7,13 +7,13 @@
 //! `FixedWidth` measurer, so they match no real font; a real consumer lays its lists out with its
 //! own measurer and passes the family it used.
 
-use oviyan_core::dl::{decode, Builder};
-use oviyan_core::layout::chart::{build, Laid};
+use oviyan_core::dl::{Builder, decode};
+use oviyan_core::layout::chart::{Laid, build};
 use oviyan_core::layout::legend::LegendBox;
 use oviyan_core::layout::line::LineScratch;
 use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind};
 use oviyan_core::text::FixedWidth;
-use oviyan_export::{svg, Options, Part};
+use oviyan_export::{Options, Part, svg};
 
 /// The width of the scroll arrows of an overflowing legend (the host's `ARROW` in `legend.ts`).
 const ARROW: f32 = 20.0;

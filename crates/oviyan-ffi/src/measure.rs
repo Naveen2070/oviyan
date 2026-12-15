@@ -2,7 +2,7 @@
 //! browser layout can be reproduced in a Rust test.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
-use crate::host::{sane_width, Guard};
+use crate::host::{Guard, sane_width};
 use oviyan_core::text::TextMeasurer;
 use std::cell::RefCell;
 use std::collections::HashMap;

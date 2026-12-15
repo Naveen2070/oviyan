@@ -1,20 +1,20 @@
 //! One entry point for every chart: routes pure line and pure bar charts to their layouts and
 //! everything else to the mixed path.
 
-use super::bar::{build_bar, group_rect, spread, BarLayout, Bars};
+use super::bar::{BarLayout, Bars, build_bar, group_rect, spread};
 use super::legend::{
-    build_chart, build_chart_prevalidated, compose, ChartLayout, LegendBox, LegendItem,
+    ChartLayout, LegendBox, LegendItem, build_chart, build_chart_prevalidated, compose,
 };
 use super::line::{
-    draw_lines, frame, validate_lines, validate_x, AxisLayout, BarSet, Frame, Framed, LineScratch,
+    AxisLayout, BarSet, Frame, Framed, LineScratch, draw_lines, frame, validate_lines, validate_x,
 };
-use super::{validate_view, widen, ChartConfig, Rect, Series, SeriesKind, PALETTE};
-use crate::dl::ops::FLAG_HAD_GAPS;
+use super::{ChartConfig, PALETTE, Rect, Series, SeriesKind, validate_view, widen};
 use crate::dl::Builder;
+use crate::dl::ops::FLAG_HAD_GAPS;
 use crate::error::ConfigError;
 use crate::limits::{
-    within_point_budget, MAX_BARS, MAX_LABELS, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN,
-    MAX_UNIT_BYTES, MAX_Y_AXES,
+    MAX_BARS, MAX_LABELS, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_UNIT_BYTES, MAX_Y_AXES,
+    within_point_budget,
 };
 use crate::scale::Linear;
 use crate::text::TextMeasurer;
@@ -113,10 +113,10 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
     let mut shown_bars = series
         .iter()
         .filter(|s| s.kind == SeriesKind::Bar && s.visible);
-    if let Some(first) = shown_bars.next() {
-        if shown_bars.any(|s| s.y.len() != first.y.len()) {
-            return Err(LengthMismatch);
-        }
+    if let Some(first) = shown_bars.next()
+        && shown_bars.any(|s| s.y.len() != first.y.len())
+    {
+        return Err(LengthMismatch);
     }
     if !within_point_budget(series.iter().map(|s| s.y.len()), cfg.max_points) {
         return Err(TooManyItems);
@@ -454,7 +454,7 @@ mod tests {
     // the mixed path
 
     use crate::dl::ops::FLAG_DROPPED_OPS;
-    use crate::dl::{decode, Op};
+    use crate::dl::{Op, decode};
 
     const IDX: [f64; 3] = [0.0, 1.0, 2.0];
     const V: [f32; 3] = [3.0, 5.0, 4.0];
@@ -621,9 +621,10 @@ mod tests {
                 "{n}"
             );
         }
-        assert!(!o
-            .iter()
-            .any(|o| matches!(o, Op::Text { text, .. } if text == "0.5")));
+        assert!(
+            !o.iter()
+                .any(|o| matches!(o, Op::Text { text, .. } if text == "0.5"))
+        );
         assert_eq!(vertical_grid(&o, cfg.grid_rgba), 0);
         // a value axis has vertical grid lines
         let sr = [s(SeriesKind::Bar, &X, &Y), s(SeriesKind::Line, &X, &Y)];

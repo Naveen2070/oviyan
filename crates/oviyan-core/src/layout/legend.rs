@@ -1,12 +1,12 @@
 //! The legend: one item per series, drawn into a display list of its own that the host shows in a
 //! scroll box beside or below the chart.
 
-use super::line::{build_lines_prevalidated, validate_lines, validate_x, LineLayout, LineScratch};
-use super::{ChartConfig, Legend, LegendLayout, LegendPosition, Rect, Series, SeriesKind, PALETTE};
-use crate::dl::ops::{HAlign, VAlign};
+use super::line::{LineLayout, LineScratch, build_lines_prevalidated, validate_lines, validate_x};
+use super::{ChartConfig, Legend, LegendLayout, LegendPosition, PALETTE, Rect, Series, SeriesKind};
 use crate::dl::Builder;
+use crate::dl::ops::{HAlign, VAlign};
 use crate::error::ConfigError;
-use crate::text::{safe_width, TextMeasurer};
+use crate::text::{TextMeasurer, safe_width};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Sizes in css px. A bottom grid and a side legend include their two arrow strips.
@@ -103,11 +103,7 @@ fn plan(cfg: &ChartConfig, legend: Legend, widths: &[Width]) -> Option<Plan> {
         |room: f64| Some(((room - 2.0 * ARROW) / row).floor() * row).filter(|&v| v >= row);
     let size = |default: f64| {
         let s = f64::from(legend.size);
-        if s.is_finite() && s > 0.0 {
-            s
-        } else {
-            default
-        }
+        if s.is_finite() && s > 0.0 { s } else { default }
     };
     if legend.position != LegendPosition::Bottom {
         // wide enough for every unit, within the same limits
@@ -430,7 +426,7 @@ pub(crate) fn fit_label(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dl::{decode, Decoded, Op};
+    use crate::dl::{Decoded, Op, decode};
     use crate::layout::line::build_lines;
     use crate::layout::{SeriesKind, Side, YAxis};
     use crate::text::FixedWidth;

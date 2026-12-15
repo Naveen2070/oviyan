@@ -440,12 +440,16 @@ mod tests {
             assert!(h.hits.is_empty(), "{px},{py}");
             assert_eq!((h.nearest, h.anchor_px), (-1, None));
         }
-        assert!(!at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)
-            .hits
-            .is_empty());
-        assert!(at(&frame(), &s, f32::NAN, 50.0, HitMode::Grouped)
-            .hits
-            .is_empty());
+        assert!(
+            !at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)
+                .hits
+                .is_empty()
+        );
+        assert!(
+            at(&frame(), &s, f32::NAN, 50.0, HitMode::Grouped)
+                .hits
+                .is_empty()
+        );
     }
 
     #[test]
@@ -526,9 +530,11 @@ mod tests {
                 "{px}"
             );
         }
-        assert!(at(&frame(), &s[..1], 140.0, 50.0, HitMode::Solo)
-            .hits
-            .is_empty());
+        assert!(
+            at(&frame(), &s[..1], 140.0, 50.0, HitMode::Solo)
+                .hits
+                .is_empty()
+        );
     }
 
     #[test]
@@ -539,9 +545,11 @@ mod tests {
             idx(&at(&frame(), &s, 140.0, 50.0, HitMode::Grouped)),
             [(1, 1)]
         );
-        assert!(at(&frame(), &s[..1], 140.0, 50.0, HitMode::Grouped)
-            .hits
-            .is_empty());
+        assert!(
+            at(&frame(), &s[..1], 140.0, 50.0, HitMode::Grouped)
+                .hits
+                .is_empty()
+        );
     }
 
     #[test]

@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use oviyan_core::ticks::{time_ticks, TimeTick};
-use oviyan_core::timefmt::{civil, english_label, tier_of, OffsetSource, Utc};
+use oviyan_core::ticks::{TimeTick, time_ticks};
+use oviyan_core::timefmt::{OffsetSource, Utc, civil, english_label, tier_of};
 use proptest::prelude::*;
 use std::cell::Cell;
 
@@ -24,7 +24,9 @@ fn day_utc() {
     assert_eq!(t[1].ms - t[0].ms, 3.0 * 3_600_000.0);
     assert_eq!(
         labels(&t, &Utc),
-        ["2026", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "Fri 2"]
+        [
+            "2026", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "Fri 2"
+        ]
     );
 }
 
@@ -80,7 +82,9 @@ fn gap_hourly() {
     );
     assert_eq!(
         labels(&t, &NY_TABLE),
-        ["Sun 8", "01:00", "03:00", "04:00", "05:00", "06:00", "07:00"]
+        [
+            "Sun 8", "01:00", "03:00", "04:00", "05:00", "06:00", "07:00"
+        ]
     );
 }
 
@@ -146,7 +150,9 @@ fn half_hour_shift() {
     );
     assert_eq!(
         labels(&t, &HALF_TABLE),
-        ["09:00", "10:00", "11:00", "12:30", "13:00", "14:00", "15:00"]
+        [
+            "09:00", "10:00", "11:00", "12:30", "13:00", "14:00", "15:00"
+        ]
     );
 }
 

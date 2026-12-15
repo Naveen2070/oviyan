@@ -4,7 +4,7 @@
 //! plus `overlay` timed together, grouped and solo. Target: p50 under 0.1 ms at 5M points.
 
 use oviyan_core::dl::Builder;
-use oviyan_core::layout::hit::{hit_test, overlay, HitFrame, HitMode};
+use oviyan_core::layout::hit::{HitFrame, HitMode, hit_test, overlay};
 use oviyan_core::layout::{Rect, Series, SeriesKind};
 use std::time::Instant;
 
@@ -75,7 +75,9 @@ fn main() {
         };
         for (mode, label) in [(HitMode::Grouped, "grouped"), (HitMode::Solo, "solo")] {
             let (p50, p95, hits) = time(&frame, &s, mode);
-            println!("{name} x {points} points, {label:<7} p50 {p50:.4} ms  p95 {p95:.4} ms  ({hits} hits)");
+            println!(
+                "{name} x {points} points, {label:<7} p50 {p50:.4} ms  p95 {p95:.4} ms  ({hits} hits)"
+            );
             worst = worst.max(p50);
         }
     }

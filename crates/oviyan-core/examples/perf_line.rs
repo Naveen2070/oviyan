@@ -7,8 +7,8 @@
 
 use oviyan_core::dl::Builder;
 use oviyan_core::downsample::Pyramid;
-use oviyan_core::layout::line::{build_line, build_line_prevalidated, LineScratch};
 use oviyan_core::layout::ChartConfig;
+use oviyan_core::layout::line::{LineScratch, build_line, build_line_prevalidated};
 use oviyan_core::text::FixedWidth;
 use std::time::Instant;
 

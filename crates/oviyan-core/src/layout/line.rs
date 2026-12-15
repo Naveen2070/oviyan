@@ -1,21 +1,21 @@
 //! Line chart layout.
 
 use super::bar::BAR_PADDING;
-use super::{axes, labels};
 use super::{
-    inside, plot_box, tick_step, validate_view, widen, y_label_rows, ChartConfig, Rect, Series,
-    SeriesKind, Side, YAxis, GRID_STROKE, LABEL_GAP, PAD, PALETTE, SERIES_STROKE,
+    ChartConfig, GRID_STROKE, LABEL_GAP, PAD, PALETTE, Rect, SERIES_STROKE, Series, SeriesKind,
+    Side, YAxis, inside, plot_box, tick_step, validate_view, widen, y_label_rows,
 };
-use crate::dl::ops::{HAlign, VAlign, FLAG_EMPTY_VIEWPORT};
+use super::{axes, labels};
 use crate::dl::Builder;
-use crate::downsample::{query, scan, Pyramid, Window};
+use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, HAlign, VAlign};
+use crate::downsample::{Pyramid, Window, query, scan};
 use crate::error::ConfigError;
 use crate::limits::{
-    within_point_budget, MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_TICK_LABEL_BYTES,
-    MAX_UNIT_BYTES, MAX_Y_AXES,
+    MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_TICK_LABEL_BYTES, MAX_UNIT_BYTES, MAX_Y_AXES,
+    within_point_budget,
 };
-use crate::scale::{snap_hairline, Linear};
-use crate::text::{safe_width, TextMeasurer};
+use crate::scale::{Linear, snap_hairline};
+use crate::text::{TextMeasurer, safe_width};
 use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals, time_ticks};
 use crate::timefmt::{civil, english_label};
 
@@ -691,10 +691,10 @@ pub(crate) fn draw_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dl::ops::{text_flags, Dir, FLAG_DROPPED_OPS, FLAG_HAD_GAPS, POLY_ROUND_CAPS};
-    use crate::dl::{decode, Decoded, Op};
+    use crate::dl::ops::{Dir, FLAG_DROPPED_OPS, FLAG_HAD_GAPS, POLY_ROUND_CAPS, text_flags};
+    use crate::dl::{Decoded, Op, decode};
     use crate::downsample::LineMode;
-    use crate::layout::{SeriesKind, PALETTE};
+    use crate::layout::{PALETTE, SeriesKind};
     use crate::layout::{Side, YAxis};
     use crate::limits::{
         MAX_NAME_BYTES, MAX_SERIES, MAX_TICKS, MAX_TOTAL_POINTS, MAX_UNIT_BYTES, MAX_WIDTH_PX,
@@ -928,16 +928,18 @@ mod tests {
         };
         assert!(build_line(&bad, &x, &y, None, &m, &mut s, &mut b).is_err());
         assert!(decode(b.finish().bytes).unwrap().ops.is_empty());
-        assert!(build_line(
-            &ChartConfig::default(),
-            &[1.0, 0.0],
-            &y[..2],
-            None,
-            &m,
-            &mut s,
-            &mut b
-        )
-        .is_err());
+        assert!(
+            build_line(
+                &ChartConfig::default(),
+                &[1.0, 0.0],
+                &y[..2],
+                None,
+                &m,
+                &mut s,
+                &mut b
+            )
+            .is_err()
+        );
         assert!(decode(b.finish().bytes).unwrap().ops.is_empty());
     }
 
@@ -1856,7 +1858,7 @@ mod tests {
     mod time_axis {
         use super::*;
         use crate::layout::TimeAxis;
-        use crate::timefmt::{days_from_civil, TickFormatter, Tier};
+        use crate::timefmt::{TickFormatter, Tier, days_from_civil};
         use std::rc::Rc;
 
         fn iso(y: i64, mo: u32, d: u32, h: u32, mi: u32) -> f64 {
@@ -1910,7 +1912,9 @@ mod tests {
             let (layout, d) = run(&time_cfg(TimeAxis::utc()), &x, &y).unwrap();
             assert_eq!(
                 x_label_texts(&d),
-                ["2026", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "Fri 2"]
+                [
+                    "2026", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "Fri 2"
+                ]
             );
             let want: Vec<f64> = [0, 3, 6, 9, 12, 15, 18, 21, 24]
                 .iter()

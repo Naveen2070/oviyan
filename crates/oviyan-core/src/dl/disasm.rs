@@ -1,18 +1,14 @@
 //! Text dump of a display list, the golden-test form. Byte-identical on every platform: floats
 //! go through Rust's own `{:.2}` formatting, never the platform's.
 
-use super::decode::{decode, DecodeError, Op};
+use super::decode::{DecodeError, Op, decode};
 use super::ops::POLY_ROUND_CAPS;
 use core::fmt::Write;
 
 /// `{:.2}` of `v` widened to `f64`; `-0.00` (negative zero or a tiny negative) prints `0.00`.
 fn f(v: f32) -> String {
     let s = format!("{:.2}", f64::from(v));
-    if s == "-0.00" {
-        "0.00".into()
-    } else {
-        s
-    }
+    if s == "-0.00" { "0.00".into() } else { s }
 }
 
 /// Name for a 2-bit field, or the raw number when out of range.
@@ -136,8 +132,8 @@ pub fn dump(bytes: &[u8]) -> Result<String, DecodeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dl::ops::{HAlign, VAlign, HEADER_BYTES};
     use crate::dl::Builder;
+    use crate::dl::ops::{HAlign, HEADER_BYTES, VAlign};
 
     fn every_op() -> Vec<u8> {
         let mut b = Builder::new();

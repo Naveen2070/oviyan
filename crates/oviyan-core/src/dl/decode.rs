@@ -103,8 +103,20 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, DecodeError> {
     let (head, body) = bytes.split_first_chunk::<HEADER_BYTES>().ok_or(Truncated)?;
     let mut hw = [0u32; HEADER_WORDS];
     hw.iter_mut().zip(words(head)).for_each(|(d, s)| *d = s);
-    let [magic, version, n_ops, n_floats, n_ints, text_bytes, flags, epoch, w, h, dpr, _reserved] =
-        hw;
+    let [
+        magic,
+        version,
+        n_ops,
+        n_floats,
+        n_ints,
+        text_bytes,
+        flags,
+        epoch,
+        w,
+        h,
+        dpr,
+        _reserved,
+    ] = hw;
     if magic != MAGIC {
         return Err(BadMagic);
     }

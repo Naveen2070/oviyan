@@ -1,8 +1,8 @@
 //! Builds one display-list arena. See `docs/display-list-format.md`.
 
 use super::ops::*;
-use crate::limits::{MAX_SECTION_LEN, MAX_TEXT_BYTES};
 use crate::DISPLAY_LIST_VERSION;
+use crate::limits::{MAX_SECTION_LEN, MAX_TEXT_BYTES};
 
 /// Records ops into reusable section buffers; `finish` assembles the arena. Ops with a
 /// non-finite operand, or that would push a section past `MAX_SECTION_LEN` (the text blob past
@@ -31,11 +31,7 @@ impl ListView<'_> {
 }
 
 fn finite_or_zero(v: f32) -> f32 {
-    if v.is_finite() {
-        v
-    } else {
-        0.0
-    }
+    if v.is_finite() { v } else { 0.0 }
 }
 
 /// Radius, stroke width and text size: a finite negative becomes 0; a non-finite value passes

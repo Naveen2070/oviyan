@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use oviyan_core::dl::ops::{HAlign, VAlign};
-use oviyan_core::dl::{decode, Builder, Op};
+use oviyan_core::dl::{Builder, Op, decode};
 
 pub const HEADER_BYTES: usize = 48;
 

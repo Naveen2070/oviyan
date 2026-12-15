@@ -3,18 +3,18 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use crate::options::{self, Options};
-use crate::series::{split_labels, Series};
+use crate::series::{Series, split_labels};
 use crate::view::View;
+use oviyan_core::ConfigError;
 use oviyan_core::dl::Builder;
-use oviyan_core::layout::chart::{build, validate, Laid};
-use oviyan_core::layout::hit::{hit_test, overlay, HitFrame, HitMode, Hits};
-use oviyan_core::layout::legend::{legend_items, LegendBox, LegendItem};
+use oviyan_core::layout::chart::{Laid, build, validate};
+use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
+use oviyan_core::layout::legend::{LegendBox, LegendItem, legend_items};
 use oviyan_core::layout::line::LineScratch;
 use oviyan_core::layout::{ChartConfig, Rect, Series as LineSeries, SeriesKind, TimeAxis};
 use oviyan_core::limits::MAX_LABELS;
 use oviyan_core::text::TextMeasurer;
 use oviyan_core::timefmt::{OffsetSource, TickFormatter, Utc};
-use oviyan_core::ConfigError;
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
@@ -344,7 +344,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oviyan_core::dl::{decode, Op};
+    use oviyan_core::dl::{Op, decode};
     use oviyan_core::text::FixedWidth;
 
     fn record(tag: u16, value: &[u8]) -> Vec<u8> {

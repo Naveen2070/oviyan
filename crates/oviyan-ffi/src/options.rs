@@ -3,8 +3,8 @@
 //! add up instead), and any error applies nothing.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
-use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Side, YAxis};
 use oviyan_core::ConfigError;
+use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Side, YAxis};
 
 /// Series colour, `u32` as `0xRRGGBBAA`. Tags are never reused or renumbered.
 const TAG_SERIES_COLOR: u16 = 1;

@@ -4,7 +4,7 @@
 use crate::limits::{MAX_OFFSET_CALLS, MAX_TICKS};
 use crate::math;
 use crate::timefmt::{
-    civil, clean_offset, days_from_civil, local_to_utc, tier_of, OffsetSource, Tier,
+    OffsetSource, Tier, civil, clean_offset, days_from_civil, local_to_utc, tier_of,
 };
 use std::cell::Cell;
 

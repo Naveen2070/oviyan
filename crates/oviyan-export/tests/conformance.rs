@@ -1,15 +1,15 @@
 mod common;
 
 use common::*;
-use oviyan_core::dl::ops::{HAlign, VAlign};
 use oviyan_core::dl::Builder;
-use oviyan_core::dl::{decode, DecodeError, Op};
+use oviyan_core::dl::ops::{HAlign, VAlign};
+use oviyan_core::dl::{DecodeError, Op, decode};
 use oviyan_core::downsample::Pyramid;
 use oviyan_core::layout::legend::build_chart;
 use oviyan_core::layout::line::LineScratch;
 use oviyan_core::layout::{ChartConfig, Legend, LegendPosition, Series, SeriesKind};
 use oviyan_core::text::FixedWidth;
-use oviyan_export::{svg, ExportError, Options, Part};
+use oviyan_export::{ExportError, Options, Part, svg};
 
 fn part(list: &[u8]) -> Part<'_> {
     Part {
@@ -155,23 +155,27 @@ fn bad_input_gives_errors_and_no_output() {
         ExportError::BadSize
     );
     assert_eq!(err(&[], &o), ExportError::BadSize);
-    assert!(svg(
-        &[],
-        &Options {
-            size: Some((10.0, 10.0)),
-            ..o.clone()
-        }
-    )
-    .is_ok());
+    assert!(
+        svg(
+            &[],
+            &Options {
+                size: Some((10.0, 10.0)),
+                ..o.clone()
+            }
+        )
+        .is_ok()
+    );
     // a zero clip draws nothing and is allowed
-    assert!(svg(
-        &[Part {
-            clip: Some((0.0, 0.0)),
-            ..part(&good)
-        }],
-        &o
-    )
-    .is_ok());
+    assert!(
+        svg(
+            &[Part {
+                clip: Some((0.0, 0.0)),
+                ..part(&good)
+            }],
+            &o
+        )
+        .is_ok()
+    );
     for id in ["", "1a", "a b", "a\"", "é"] {
         let o = Options {
             id_prefix: id.into(),

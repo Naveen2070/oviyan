@@ -187,8 +187,8 @@ mod tests {
     #[test]
     fn a_window_change_leaves_the_series_and_its_pyramid_alone() {
         use oviyan_core::dl::Builder;
-        use oviyan_core::layout::line::{build_line_prevalidated, LineScratch};
         use oviyan_core::layout::ChartConfig;
+        use oviyan_core::layout::line::{LineScratch, build_line_prevalidated};
         use oviyan_core::text::FixedWidth;
 
         let n = 2_000;

@@ -1,10 +1,32 @@
 {
   "name": "@oviyan/chart",
-  "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "description": "Line and bar charts on a canvas, drawn from a Rust core compiled to WebAssembly. Handles millions of points, several y axes, zoom, a tooltip and a legend.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Naveen R",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Naveen2070/oviyan.git",
+    "directory": "packages/chart"
+  },
+  "homepage": "https://github.com/Naveen2070/oviyan#readme",
+  "bugs": {
+    "url": "https://github.com/Naveen2070/oviyan/issues"
+  },
+  "keywords": [
+    "chart",
+    "charts",
+    "canvas",
+    "webassembly",
+    "wasm",
+    "time-series",
+    "downsampling"
+  ],
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "sideEffects": false,
   "exports": {

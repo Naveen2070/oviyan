@@ -7,10 +7,14 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
+authors = ["Naveen R"]
+repository = "https://github.com/Naveen2070/oviyan"
+keywords = ["chart", "charts", "display-list", "visualization", "svg"]
+categories = ["visualization", "graphics"]
 
 [profile.release]
 opt-level = "z"

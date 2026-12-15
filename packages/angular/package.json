@@ -1,7 +1,25 @@
 {
   "name": "@oviyan/angular",
-  "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "description": "Angular component for @oviyan/chart, with an ng-add setup command.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Naveen R",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Naveen2070/oviyan.git",
+    "directory": "packages/angular"
+  },
+  "homepage": "https://github.com/Naveen2070/oviyan#readme",
+  "bugs": {
+    "url": "https://github.com/Naveen2070/oviyan/issues"
+  },
+  "keywords": [
+    "angular",
+    "chart",
+    "canvas",
+    "webassembly",
+    "time-series"
+  ],
   "type": "module",
   "schematics": "./schematics/collection.json",
   "publishConfig": {
@@ -19,7 +37,7 @@
   "peerDependencies": {
     "@angular/common": "^21.0.0 || ^22.0.0",
     "@angular/core": "^21.0.0 || ^22.0.0",
-    "@oviyan/chart": "workspace:*",
+    "@oviyan/chart": "workspace:^",
     "rxjs": "^7.8.0"
   },
   "devDependencies": {

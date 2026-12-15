@@ -1,10 +1,30 @@
 {
   "name": "@oviyan/react",
-  "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "description": "React component for @oviyan/chart.",
+  "license": "MIT OR Apache-2.0",
+  "author": "Naveen R",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Naveen2070/oviyan.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/Naveen2070/oviyan#readme",
+  "bugs": {
+    "url": "https://github.com/Naveen2070/oviyan/issues"
+  },
+  "keywords": [
+    "react",
+    "chart",
+    "canvas",
+    "webassembly",
+    "time-series"
+  ],
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "sideEffects": false,
   "exports": {
@@ -19,7 +39,7 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@oviyan/chart": "workspace:*",
+    "@oviyan/chart": "workspace:^",
     "react": "^18.0.0 || ^19.0.0"
   },
   "devDependencies": {

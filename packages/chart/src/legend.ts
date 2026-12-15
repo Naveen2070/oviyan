@@ -59,7 +59,7 @@ const ENTRY_STYLE: Partial<CSSStyleDeclaration> = {
 };
 
 /** Shift, Alt or Meta, or Ctrl off the Mac (where it opens a menu), asks to show only this series. */
-function solo({ shiftKey, altKey, metaKey, ctrlKey }: MouseEvent): boolean {
+function solo({ shiftKey, altKey, metaKey, ctrlKey }: MouseEvent | KeyboardEvent): boolean {
   const mac = (globalThis.navigator?.platform ?? "").startsWith("Mac");
   return !!(shiftKey || altKey || metaKey || (ctrlKey && !mac));
 }
@@ -72,8 +72,8 @@ export class LegendView {
   /** Holds the canvas and the entry buttons, which are placed against its corner. */
   #content = element("div", { position: "relative" });
   #canvas = element("canvas", { display: "block" });
-  /** The entry buttons, reused between frames, each with its click listener. */
-  #entries: { button: HTMLButtonElement; click: (event: MouseEvent) => void }[] = [];
+  /** The entry buttons, reused between frames, each with its click and keydown listeners. */
+  #entries: { button: HTMLButtonElement; click: (event: MouseEvent) => void; key: (event: KeyboardEvent) => void }[] = [];
   #onToggle: LegendFrame["onToggle"] = () => {};
   #toggling = false;
   #context: CanvasRenderingContext2D | null;
@@ -189,20 +189,29 @@ export class LegendView {
     if (on || this.#toggling) this.#canvas.setAttribute("aria-hidden", String(on));
     this.#toggling = on;
     while (this.#entries.length > rects.length) {
-      const { button, click } = this.#entries.pop()!;
+      const { button, click, key } = this.#entries.pop()!;
       button.removeEventListener("click", click);
+      button.removeEventListener("keydown", key);
       button.remove();
     }
     while (this.#entries.length < rects.length) {
       const button = element("button", ENTRY_STYLE);
       button.type = "button";
-      const click = (event: MouseEvent): void => {
+      const toggle = (event: MouseEvent | KeyboardEvent): void => {
         const index = this.#entries.findIndex((entry) => entry.button === button);
         if (index >= 0) this.#onToggle(index, solo(event));
       };
-      button.addEventListener("click", click);
+      // Enter is taken on keydown, with no click after it: Firefox gives the click Enter makes no
+      // Shift, Alt, Ctrl or Meta, so a click alone could not tell "show only this series".
+      const key = (event: KeyboardEvent): void => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        toggle(event);
+      };
+      button.addEventListener("click", toggle);
+      button.addEventListener("keydown", key);
       this.#content.appendChild(button);
-      this.#entries.push({ button, click });
+      this.#entries.push({ button, click: toggle, key });
     }
     const last = visible.filter(Boolean).length === 1 ? visible.indexOf(true) : -1;
     this.#entries.forEach(({ button }, i) => {

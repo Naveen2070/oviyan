@@ -935,7 +935,7 @@ describe("legend", () => {
     const { box, chart, dom } = await drawn(lines(32));
     const parts = [scrollBox(box), ...buttons(box), ...entries(box)];
     const listening = () => parts.flatMap((e) => Object.values(e.listeners)).reduce((n, set) => n + set.size, 0);
-    expect(listening()).toBe(4 + 32);
+    expect(listening()).toBe(4 + 2 * 32); // each entry has a click and a keydown listener
     chart.update({ legend: false });
     dom.tick();
     expect(box.children).toEqual([canvasOf(box)]);

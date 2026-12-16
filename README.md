@@ -1,85 +1,61 @@
 # Oviyan (ஓவியன்)
 
-Cross-platform chart engine: a shared Rust core emitting a flat, versioned display list, with thin native 2D players on Web, iOS, Android, and React Native, plus headless SVG/PNG/PDF export.
+A chart engine for dashboards that must stay fast with millions of points. A shared Rust core does the layout and writes a flat, versioned **display list**; thin players replay it: Canvas 2D on the web today, with iOS, Android and headless export on the same list. The core never draws.
 
-## Repository Structure
+![A plant monitor: three line series on three y axes, a time axis, a legend and a range slider](docs/images/showcase-plant.png)
 
-```text
-oviyan/
-├── Cargo.toml                 # Rust workspace root (ready for v0.1)
-├── crates/
-│   ├── oviyan-core/           # Scales, ticks, downsampling, layout, display list
-│   ├── oviyan-ffi/            # C ABI + wasm-bindgen entrypoints
-│   └── oviyan-export/         # SVG / PNG / PDF exporter
-├── packages/
-│   ├── chart/                 # Web layer: createChart over WASM and Canvas 2D
-│   ├── react/                 # React component
-│   ├── angular/               # Angular component
-│   ├── chart-contract/        # One browser test list for both components
-│   └── bench-v0/              # v0.0 TypeScript + Canvas 2D benchmark spike
-├── examples/                  # Vite + React, Next.js, webpack and Angular apps built from packed tarballs
-├── scripts/
-│   ├── pack-and-smoke.mjs     # Builds and checks every app in examples/
-│   └── record-baseline.mjs    # Automated Playwright baseline recorder
-├── docs/
-│   └── BASELINE.md            # v0.0 exit deliverable
-└── pnpm-workspace.yaml
+## What it does
+
+- **Line and bar charts**, alone or mixed: up to 32 series on shared axes.
+- **Large data:** a min/max pyramid downsamples to one pair per pixel column, so laying out 5 million points takes about 1 ms on weak hardware (see [`docs/BASELINE.md`](docs/BASELINE.md)).
+- **Up to 4 y axes**, on either side, with units; a **time axis** with calendar ticks and time zones through `Intl`.
+- **Legend** that scrolls, with click and keyboard toggling.
+- **Zoom and pan** with wheel, drag, pinch, keys and a range slider; **linked charts** that share one x window.
+- **Hover tooltip** for mouse and touch.
+- **SVG export** from the same display list, with no browser ([`docs/svg-export.md`](docs/svg-export.md)).
+- **React and Angular** components over the same chart.
+
+| Energy report                                                   | High-rate explorer                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ![Bars and a line on two axes](docs/images/showcase-report.png) | ![Three linked charts of one million points each](docs/images/showcase-explorer.png) |
+
+All three screens are in [`showcase/`](showcase/), on generated sample data, in plain JavaScript, React and Angular: `pnpm showcase:vanilla`, `pnpm showcase:react`, `pnpm showcase:angular`.
+
+## Status
+
+Version 0.1 is experimental: the display-list format and the API may still change. The plan and what is done are in [`ROADMAP.md`](ROADMAP.md). Native iOS and Android players and React Native come later.
+
+## Packages
+
+| Package           | What it is                                              |
+| ----------------- | ------------------------------------------------------- |
+| `@oviyan/chart`   | The web chart: `createChart` over WASM and Canvas 2D    |
+| `@oviyan/react`   | React component                                         |
+| `@oviyan/angular` | Angular component, with an `ng add` command             |
+| `oviyan-core`     | Rust: scales, ticks, downsampling, layout, display list |
+| `oviyan-export`   | Rust: display list to SVG                               |
+| `oviyan-ffi`      | The WebAssembly bindings of the core                    |
+
+```bash
+npm install @oviyan/chart        # or @oviyan/react, @oviyan/angular
 ```
 
-## Web chart (experimental)
-
-`@oviyan/chart` draws line and bar charts on a canvas from the Rust core compiled to WebAssembly. It is private to this workspace and not published. API: [`docs/web-api.md`](docs/web-api.md).
+## Quick start
 
 ```ts
-import { createChart, initOviyan } from "@oviyan/chart";
+import { createChart } from "@oviyan/chart";
 
 // the container needs its own size, and should hold only the chart
 const chart = createChart(document.getElementById("chart")!, {
-  series: [{ type: "line", y: [3, 7, 5, 9, 1] }],
+  series: [
+    { type: "line", name: "input", y: [3, 7, 5, 9, 1] },
+    { type: "line", name: "output", y: [2, 6, 6, 7, 3] },
+  ],
   onError: (code, message) => console.error(code, message),
 });
 chart.update({ series: [{ type: "bar", y: [3, 7] }], xAxis: { categories: ["a", "b"] } });
 chart.destroy();
 ```
-
-A line chart holds up to 32 series on shared axes, coloured from a default palette. With two or more it shows a [legend](docs/web-api.md#legend) below the plot, or beside it, which scrolls when the names do not fit. This changes existing charts with several series, whose plot becomes smaller; `legend: false` turns it off.
-
-```ts
-createChart(element, {
-  series: [
-    { type: "line", name: "input", y: [3, 7, 5, 9, 1] },
-    { type: "line", name: "output", y: [2, 6, 6, 7, 3] },
-  ],
-});
-```
-
-It can also have up to 4 y axes, on either side, that share the same grid rows. See [y axes](docs/web-api.md#y-axes).
-
-```ts
-createChart(element, {
-  yAxis: [{ unit: "V" }, { unit: "A" }],
-  series: [
-    { type: "line", y: [229, 231, 228, 233, 230] },
-    { type: "line", y: [2, 6, 3, 7, 4], yAxis: 1 },
-  ],
-});
-```
-
-Three creation modes (`mode` option):
-
-| Mode                   | Behaviour                                                                     |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `'deferred'` (default) | Returns a handle at once; it draws when the engine has loaded (`chart.ready`) |
-| `'async'`              | `await createChart(...)`                                                      |
-| `'sync'`               | `await initOviyan()` once, then `createChart` is synchronous                  |
-
-The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari).
-
-See it: `pnpm demo` (the demo page is `/e2e/chart.html`; the server root has no page). Build and test it: `pnpm build:wasm`, `pnpm test`, `pnpm test:e2e`, `pnpm size`.
-
-## React and Angular (experimental)
-
-`@oviyan/react` and `@oviyan/angular` wrap the same chart; both are private to this workspace.
 
 ```tsx
 <Chart series={series} width={600} height={300} />
@@ -89,7 +65,35 @@ See it: `pnpm demo` (the demo page is `/e2e/chart.html`; the server root has no 
 <oviyan-chart [series]="series" [width]="600" [height]="300" />
 ```
 
-See them: `pnpm demo:react` or `pnpm demo:angular`. Usage, and how to use the chart without any build tool, is in [`docs/web-api.md`](docs/web-api.md). Test both: `pnpm test:contract`.
+The full API, options, error codes and input rules are in [`docs/web-api.md`](docs/web-api.md). The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari).
+
+Creation modes (`mode` option):
+
+| Mode                   | Behaviour                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `'deferred'` (default) | Returns a handle at once; it draws when the engine has loaded (`chart.ready`) |
+| `'async'`              | `await createChart(...)`                                                      |
+| `'sync'`               | `await initOviyan()` once, then `createChart` is synchronous                  |
+
+## Repository structure
+
+```text
+oviyan/
+├── crates/
+│   ├── oviyan-core/           # Scales, ticks, downsampling, layout, display list
+│   ├── oviyan-ffi/            # wasm-bindgen entry points (C ABI later)
+│   └── oviyan-export/         # SVG exporter (PNG and PDF later)
+├── packages/
+│   ├── chart/                 # Web layer: createChart over WASM and Canvas 2D
+│   ├── react/                 # React component
+│   ├── angular/               # Angular component and ng-add schematic
+│   ├── chart-contract/        # One browser test list for both components
+│   └── bench-v0/              # v0.0 benchmark page
+├── showcase/                  # Three dashboards on sample data, in JS, React and Angular
+├── examples/                  # Vite + React, Next.js, webpack and Angular apps built from packed tarballs
+├── scripts/                   # Packaging check, baseline recorder, size gate
+└── docs/                      # API, display-list format, decisions (adr/), benchmark report
+```
 
 ## Packaging check
 
@@ -97,12 +101,12 @@ See them: `pnpm demo:react` or `pnpm demo:angular`. Usage, and how to use the ch
 
 Most bundlers ship the engine's `.wasm` file by themselves; for the Angular CLI, `ng generate @oviyan/angular:ng-add` adds the one `assets` entry it needs. Where a file cannot be shipped, `initInline()` from `@oviyan/chart/inline` loads the engine from inside the script. See [loading the engine](docs/web-api.md#loading-the-engine).
 
-## Quickstart (`v0.0` Benchmark)
+## Development and the benchmark
 
 ### Prerequisites
 
 - Node.js 20+ and `pnpm`
-- Rust toolchain (`rustup target add wasm32-unknown-unknown` for `v0.1`)
+- Rust 1.88 or newer (`rustup target add wasm32-unknown-unknown` for the web packages)
 - `wasm-pack` (version in [`docs/web-toolchain.md`](docs/web-toolchain.md)) for the web packages
 - `adb` (only if running the automated Android benchmark over USB)
 
@@ -168,4 +172,4 @@ CI pins the Rust toolchain to the exact version the goldens were made with (rust
 
 ### Next
 
-Overlay list, C ABI export, and area, scatter and style (dash, gradient) tables are the next plan. See [`ROADMAP.md`](ROADMAP.md).
+C ABI export, PNG and PDF export, and area, scatter and style (dash, gradient) tables are the next plan. See [`ROADMAP.md`](ROADMAP.md).

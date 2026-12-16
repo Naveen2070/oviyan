@@ -244,7 +244,15 @@ export class LegendView {
     const box = this.#box;
     const { deltaX, deltaY, deltaMode, shiftKey, ctrlKey } = event;
     // sideways gestures, shift and zooming are the browser's own
-    if (!box || !this.#sideways || shiftKey || ctrlKey || Math.abs(deltaX) >= Math.abs(deltaY)) return;
+    if (!box || shiftKey || ctrlKey || Math.abs(deltaX) >= Math.abs(deltaY)) return;
+    if (!this.#sideways) {
+      // a column scrolls natively, but at its end Firefox and WebKit hand the wheel to the page despite `overscroll-behavior: contain`
+      const { scrollTop, clientHeight, scrollHeight } = this.#view;
+      if (scrollHeight > clientHeight && (deltaY < 0 ? scrollTop <= 0 : scrollTop >= scrollHeight - clientHeight - 1)) {
+        event.preventDefault();
+      }
+      return;
+    }
     const at = this.#view.scrollLeft;
     // at an end the page scrolls instead
     if (deltaY < 0 ? at <= 0 : at >= box.contentWidth - box.viewWidth - 1) return;

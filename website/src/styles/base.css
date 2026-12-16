@@ -1,0 +1,188 @@
+/*
+ * Shared by the landing page and the docs: the top bar, the theme toggle and the controls.
+ * No hairlines, no shadows at rest: the bar is a step in tone from the page under it.
+ */
+.ov-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--ov-bar);
+  background: var(--ov-surface);
+  color: var(--ov-ink);
+}
+
+.ov-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 32px);
+  height: 100%;
+  padding: 0 var(--ov-pad);
+}
+
+.ov-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ov-ink);
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.ov-brand:hover {
+  text-decoration: none;
+  color: var(--ov-ink);
+}
+
+.ov-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ov-radius);
+  background: var(--ov-accent);
+  color: var(--ov-accent-ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ov-bar-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ov-bar-link {
+  padding: 8px 12px;
+  border-radius: var(--ov-radius);
+  color: var(--ov-ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ov-bar-link:hover {
+  background: var(--ov-accent-soft);
+  color: var(--ov-ink);
+  text-decoration: none;
+}
+
+.ov-bar-link[aria-current="page"] {
+  background: var(--ov-accent-soft);
+  color: var(--ov-accent);
+}
+
+.ov-bar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ov-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ov-radius);
+  background: transparent;
+  color: var(--ov-ink-soft);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ov-icon-btn:hover {
+  background: var(--ov-accent-soft);
+  color: var(--ov-ink);
+}
+
+.ov-icon-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ov-icon-btn .ov-gh {
+  fill: currentColor;
+  stroke: none;
+}
+
+:root[data-theme="dark"] .ov-sun,
+:root:not([data-theme="dark"]) .ov-moon {
+  display: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ov-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 49.99rem) {
+  .ov-bar-links {
+    display: none;
+  }
+}
+
+/* controls */
+.ov-btn {
+  appearance: none;
+  border: 0;
+  border-radius: var(--ov-radius);
+  background: var(--ov-surface-alt);
+  color: var(--ov-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.ov-btn:hover {
+  background: var(--ov-accent-soft);
+}
+
+.ov-btn:active {
+  transform: translateY(1px);
+}
+
+.ov-btn.is-active {
+  background: var(--ov-accent);
+  color: var(--ov-accent-ink);
+}
+
+.ov-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ov-radius);
+  background: var(--ov-surface-alt);
+}
+
+.ov-seg .ov-btn {
+  background: transparent;
+  padding: 6px 12px;
+}
+
+.ov-seg .ov-btn:hover {
+  background: var(--ov-accent-soft);
+}
+
+.ov-seg .ov-btn.is-active {
+  background: var(--ov-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

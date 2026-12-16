@@ -1,0 +1,41 @@
+---
+title: Legend & multiple axes
+description: Configure up to 4 Y axes, color-matched axis units, core-drawn legends, and series visibility toggling.
+---
+
+## Multiple Y axes (up to 4)
+
+Each chart supports 1 to 4 entries in `yAxis`. By default, positions alternate `left`, `right`, `left`, `right`, or you can override `side` per axis.
+
+```ts
+createChart(el, {
+  series: [
+    { type: "line", id: "power", name: "AC power", x, y: power, yAxis: 0 },
+    { type: "line", id: "irr", name: "Irradiance", x, y: irradiance, yAxis: 1 },
+    { type: "line", id: "temp", name: "Module temp", x, y: temp, yAxis: 2 },
+  ],
+  yAxis: [
+    { unit: "kW" },
+    { unit: "W/m²", side: "right" },
+    { unit: "°C" },
+  ],
+  colorAxisUnits: true,
+});
+```
+
+Setting `colorAxisUnits: true` renders each axis unit in the color of the first visible series bound to that axis.
+
+## Core-drawn legend & toggling
+
+Legends are drawn by the Rust core when there are two or more series (unless `legend: false`).
+
+- `position`: `"bottom"` *(default)*, `"left"`, or `"right"`
+- `layout`: `"grid"` *(default)* or `"line"` (for `bottom` position)
+- `toggle`: `true` by default for 2+ series — clicking a legend item hides/shows it; double-clicking solos it.
+
+### Uncontrolled vs. controlled visibility
+
+- **Uncontrolled:** pass `defaultHiddenSeries: ["temp"]` and optionally listen to `onHiddenSeriesChange`.
+- **Controlled:** pass `hiddenSeries: hiddenKeys` and update it from `onHiddenSeriesChange(nextKeys)`.
+
+Read [ADR 0016](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0016-several-y-axes.md) and [ADR 0019](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0019-legend-toggle.md) for full design rationale.

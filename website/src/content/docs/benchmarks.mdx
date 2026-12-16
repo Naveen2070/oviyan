@@ -1,0 +1,80 @@
+---
+title: Benchmarks
+description: Measured layout, Canvas 2D replay, linked viewport, and bundle size benchmarks from docs/baseline-data.json.
+---
+
+import { Badge, Tabs, TabItem } from "@astrojs/starlight/components";
+import { formatKiB, formatPointCount, getChartBaselines } from "../../data/benchmarks";
+
+export const baselines = getChartBaselines();
+export const sizes = baselines[0]?.sizes;
+
+All numbers below are loaded directly from `docs/baseline-data.json` at build time (recorded via `pnpm bench:desktop` and `pnpm bench:android`).
+
+{sizes && (
+  <p>
+    <Badge text={`WASM gzip: ${formatKiB(sizes.wasmGzip)}`} variant="note" />{" "}
+    <Badge text={`JS gzip: ${formatKiB(sizes.jsGzip)}`} variant="tip" />{" "}
+    <Badge text={`Interact gzip: ${formatKiB(sizes.interactJsGzip)}`} variant="success" />
+  </p>
+)}
+
+## By device
+
+<Tabs>
+  {baselines.map((machine) => (
+    <TabItem label={machine.phone ? "Android (I2221)" : machine.id.includes("i7") ? "Desktop (i7-1255U)" : "Laptop (i3-1125G4)"}>
+      <p>
+        <strong>{machine.label}</strong> · Recorded {machine.date}
+      </p>
+
+      <h3>Single-chart layout &amp; replay (300 frames)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Points</th>
+            <th>First build</th>
+            <th>Layout p50 / p95</th>
+            <th>Replay p50 / p95</th>
+          </tr>
+        </thead>
+        <tbody>
+          {machine.results.map((r) => (
+            <tr>
+              <td><strong>{formatPointCount(r.points)}</strong></td>
+              <td>{r.firstMs.toFixed(1)} ms</td>
+              <td>{r.layoutP50.toFixed(1)} / {r.layoutP95.toFixed(1)} ms</td>
+              <td>{r.replayP50.toFixed(1)} / {r.replayP95.toFixed(1)} ms</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {machine.viewport.length > 0 && (
+        <>
+          <h3>Viewport pan &amp; linked charts (300 frames)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Charts</th>
+                <th>Points / chart</th>
+                <th>Time zone</th>
+                <th>Frame p50 / p95</th>
+              </tr>
+            </thead>
+            <tbody>
+              {machine.viewport.map((v) => (
+                <tr>
+                  <td>{v.charts}</td>
+                  <td>{formatPointCount(v.points)}</td>
+                  <td>{v.tz ? "IANA tz" : "UTC"}</td>
+                  <td>{v.p50.toFixed(1)} / {v.p95.toFixed(1)} ms</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </TabItem>
+  ))}
+</Tabs>

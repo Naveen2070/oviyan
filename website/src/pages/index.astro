@@ -1,0 +1,244 @@
+---
+import BenchSection from "../components/BenchSection.astro";
+import HeroChart from "../components/HeroChart.astro";
+import { formatKiB, getChartBaselines } from "../data/benchmarks";
+import "../styles/tokens.css";
+import "../styles/landing.css";
+
+const desktop = getChartBaselines().find((b) => b.id.includes("i7-1255u-16gb"));
+const oneMillion = desktop?.results.find((r) => r.points === 1_000_000);
+const oneMillionMs = oneMillion ? (oneMillion.layoutP50 + oneMillion.replayP50).toFixed(1) : "1.3";
+const totalGzip = desktop?.sizes ? formatKiB(desktop.sizes.wasmGzip + desktop.sizes.jsGzip) : "97.9 KiB";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Oviyan (ஓவியன்) — High-speed cross-platform chart engine</title>
+    <meta
+      name="description"
+      content="Charts built for millions of points. A shared Rust layout core compiles into a flat display list replayed on Canvas 2D and SVG."
+    />
+    <script is:inline>
+      (() => {
+        const stored = typeof localStorage !== "undefined" ? localStorage.getItem("starlight-theme") : null;
+        const theme =
+          stored === "dark" || stored === "light"
+            ? stored
+            : window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="ov-nav">
+      <div class="ov-container ov-nav-inner">
+        <a class="ov-brand" href="/">
+          <span class="ov-brand-mark">ஓ</span>
+          <span>Oviyan</span>
+          <span class="ov-brand-tamil">ஓவியன்</span>
+        </a>
+        <nav class="ov-nav-links" aria-label="Primary">
+          <a class="ov-nav-link" href="/getting-started">Docs</a>
+          <a class="ov-nav-link" href="/frameworks/vanilla">Frameworks</a>
+          <a class="ov-nav-link" href="/reference/web-api">Web API</a>
+          <a class="ov-nav-link" href="/benchmarks">Benchmarks</a>
+          <a class="ov-nav-link" href="https://github.com/Naveen2070/oviyan">GitHub</a>
+          <button
+            type="button"
+            class="ov-theme-toggle"
+            id="ov-theme-btn"
+            aria-label="Toggle color theme"
+          >
+            <span data-theme-icon>☀</span>
+            <span data-theme-label>Light</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <div class="ov-hero-wrap">
+      <section class="ov-hero">
+        <div class="ov-container">
+          <div class="ov-hero-top">
+            <div class="ov-pill">v0.1 Experimental · Rust Core + WASM + Canvas 2D</div>
+            <h1>Millions of points. Smooth 60 fps.</h1>
+            <p class="ov-hero-lead">
+              Oviyan computes scales, ticks, and min/max pyramids in Rust, emitting a flat display list that replays
+              on Canvas 2D and SVG in under 2 ms.
+            </p>
+            <div class="ov-hero-actions">
+              <a class="ov-cta-primary" href="/getting-started">Get started →</a>
+              <a class="ov-cta-secondary" href="/reference/web-api">Web API</a>
+              <button type="button" class="ov-install-btn" id="ov-copy-install" aria-label="Copy install command">
+                <span>npm install @oviyan/chart</span>
+                <span class="ov-install-copy" data-copy-label>Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <HeroChart />
+
+          <div class="ov-metrics-strip">
+            <div class="ov-kpi">
+              <div class="ov-kpi-label">1M-pt Frame Median</div>
+              <div class="ov-kpi-value">{oneMillionMs} <span class="ov-kpi-unit">ms</span></div>
+              <div class="ov-kpi-hint">Layout + Canvas 2D replay</div>
+            </div>
+            <div class="ov-kpi">
+              <div class="ov-kpi-label">Core Footprint</div>
+              <div class="ov-kpi-value">{totalGzip}</div>
+              <div class="ov-kpi-hint">WASM + JS gzipped</div>
+            </div>
+            <div class="ov-kpi">
+              <div class="ov-kpi-label">Series &amp; Axes</div>
+              <div class="ov-kpi-value">32 / 4</div>
+              <div class="ov-kpi-hint">Mixed line &amp; bar, up to 4 Y axes</div>
+            </div>
+            <div class="ov-kpi">
+              <div class="ov-kpi-label">Display List v0</div>
+              <div class="ov-kpi-value">6 ops</div>
+              <div class="ov-kpi-hint">Same bytes for Canvas &amp; SVG</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="ov-section">
+      <div class="ov-container">
+        <div class="ov-section-head">
+          <div>
+            <div class="ov-section-eyebrow">How it works</div>
+            <h2 class="ov-section-title">One Rust core, thin players everywhere</h2>
+            <p class="ov-section-sub">The core computes layout into bytes; players just draw.</p>
+          </div>
+          <a class="ov-card-link" href="/reference/display-list">Read display list overview →</a>
+        </div>
+
+        <div class="ov-arch-grid">
+          <div class="ov-card">
+            <span class="ov-step-num">01 · INGEST</span>
+            <h3>Min/max pyramid</h3>
+            <p>Typed arrays build an <code>O(log n)</code> pyramid once, keeping peaks and gaps intact.</p>
+          </div>
+          <div class="ov-card">
+            <span class="ov-step-num">02 · LAYOUT</span>
+            <h3>Rust core</h3>
+            <p>Computes scales, calendar time zones, legends, and up to 4 shared Y axes.</p>
+          </div>
+          <div class="ov-card">
+            <span class="ov-step-num">03 · DISPLAY LIST</span>
+            <h3>Flat binary arena</h3>
+            <p>Writes a validated 48-byte header and 6 deterministic v0 opcodes.</p>
+          </div>
+          <div class="ov-card">
+            <span class="ov-step-num">04 · REPLAY</span>
+            <h3>Canvas 2D &amp; SVG</h3>
+            <p><code>@oviyan/chart</code> draws in &lt;0.5 ms; <code>oviyan-export</code> writes SVG headless.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ov-section">
+      <div class="ov-container">
+        <div class="ov-section-head">
+          <div>
+            <div class="ov-section-eyebrow">Frameworks</div>
+            <h2 class="ov-section-title">Ready for Vanilla, React, and Angular</h2>
+            <p class="ov-section-sub">Shared wrapper contract with SSR safety, zoom/pan, tooltips, and legend toggle.</p>
+          </div>
+        </div>
+
+        <div class="ov-fw-grid">
+          <div class="ov-card">
+            <h3>Vanilla TypeScript</h3>
+            <p>Zero dependencies. Deferred, async, or sync WASM loading.</p>
+            <pre class="ov-code"><code>{`import { createChart } from "@oviyan/chart";
+
+createChart(el, {
+  series: [{ type: "line", x, y }],
+  interactive: true,
+});`}</code></pre>
+            <a class="ov-card-link" href="/frameworks/vanilla">Vanilla demo &amp; guide →</a>
+          </div>
+
+          <div class="ov-card">
+            <h3>React 18 &amp; 19</h3>
+            <p>Typed <code>&lt;Chart /&gt;</code> component with <code>useViewport</code> hook.</p>
+            <pre class="ov-code"><code>{`import { Chart } from "@oviyan/react";
+
+<Chart series={series} interactive slider />`}</code></pre>
+            <a class="ov-card-link" href="/frameworks/react">React demo &amp; guide →</a>
+          </div>
+
+          <div class="ov-card">
+            <h3>Angular 21 &amp; 22</h3>
+            <p>Signal-based standalone component with <code>ng add</code> setup.</p>
+            <pre class="ov-code"><code>{`<oviyan-chart
+  [series]="series"
+  [interactive]="true"
+/>`}</code></pre>
+            <a class="ov-card-link" href="/frameworks/angular">Angular demo &amp; guide →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <BenchSection />
+
+    <footer class="ov-footer">
+      <div class="ov-container ov-footer-inner">
+        <div>Oviyan (ஓவியன்) · MIT / Apache-2.0</div>
+        <div class="ov-footer-links">
+          <a href="/getting-started">Docs</a>
+          <a href="/reference/web-api">Web API</a>
+          <a href="/reference/svg-export">SVG export</a>
+          <a href="/reference/architecture-decisions">ADRs</a>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const btn = document.getElementById("ov-theme-btn");
+        const icon = btn?.querySelector("[data-theme-icon]");
+        const label = btn?.querySelector("[data-theme-label]");
+
+        const syncLabel = (theme) => {
+          if (icon) icon.textContent = theme === "dark" ? "☾" : "☀";
+          if (label) label.textContent = theme === "dark" ? "Dark" : "Light";
+        };
+
+        syncLabel(document.documentElement.getAttribute("data-theme") || "light");
+
+        btn?.addEventListener("click", () => {
+          const prev = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          const next = prev === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try {
+            localStorage.setItem("starlight-theme", next);
+          } catch {}
+          syncLabel(next);
+        });
+
+        const copyBtn = document.getElementById("ov-copy-install");
+        const copyLabel = copyBtn?.querySelector("[data-copy-label]");
+        copyBtn?.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText("npm install @oviyan/chart");
+            if (copyLabel) {
+              copyLabel.textContent = "Copied!";
+              setTimeout(() => (copyLabel.textContent = "Copy"), 1500);
+            }
+          } catch {}
+        });
+      })();
+    </script>
+  </body>
+</html>

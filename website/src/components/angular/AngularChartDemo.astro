@@ -1,0 +1,30 @@
+---
+---
+
+<div class="ov-doc-demo" style="padding: 0; overflow: hidden;">
+  <iframe
+    id="ov-angular-demo-frame"
+    src="/demos/angular/index.html"
+    title="Live Angular @oviyan/angular chart demo"
+    style="width: 100%; height: 440px; border: 0; display: block;"
+    loading="lazy"
+  ></iframe>
+</div>
+
+<script is:inline>
+  (() => {
+    const frame = document.getElementById("ov-angular-demo-frame");
+    if (!(frame instanceof HTMLIFrameElement)) return;
+
+    const getTheme = () => (document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+    frame.src = `/demos/angular/index.html?theme=${getTheme()}`;
+
+    const sync = () => {
+      frame.contentWindow?.postMessage({ type: "oviyan-theme", theme: getTheme() }, window.location.origin);
+    };
+
+    frame.addEventListener("load", sync);
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  })();
+</script>

@@ -1,0 +1,4 @@
+.astro/
+dist/
+public/demos/angular/
+.angular/

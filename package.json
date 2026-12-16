@@ -10,6 +10,8 @@
     "showcase:react": "pnpm --filter @oviyan/chart --filter @oviyan/react build && pnpm --filter @oviyan-showcase/react dev",
     "showcase:angular": "pnpm --filter @oviyan/chart --filter @oviyan/angular build && pnpm --filter @oviyan-showcase/angular dev",
     "showcase:build": "pnpm --filter \"@oviyan-showcase/*\" build",
+    "docs:dev": "pnpm --filter @oviyan/chart --filter @oviyan/react --filter @oviyan/angular build && pnpm --filter @oviyan/website dev",
+    "docs:build": "pnpm --filter @oviyan/chart --filter @oviyan/react --filter @oviyan/angular build && pnpm --filter @oviyan/website build",
     "dev:host": "pnpm --filter bench-v0 dev --host",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r --if-present typecheck",

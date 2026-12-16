@@ -1,0 +1,104 @@
+---
+title: Getting started
+description: Install Oviyan in Vanilla TypeScript, React, or Angular and render your first chart in seconds.
+---
+
+import { Tabs, TabItem, Card, CardGrid } from "@astrojs/starlight/components";
+import VanillaChartDemo from "../../components/vanilla/VanillaChartDemo.astro";
+
+Oviyan renders line, bar, and mixed charts from a shared Rust + WebAssembly layout core onto Canvas 2D—supporting up to **32 series**, **4 Y axes**, time zones, interactive zoom/pan, and hover tooltips.
+
+## 1. Install
+
+<Tabs syncKey="framework">
+  <TabItem label="Vanilla TS">
+    ```bash
+    npm install @oviyan/chart
+    ```
+  </TabItem>
+  <TabItem label="React">
+    ```bash
+    npm install @oviyan/chart @oviyan/react
+    ```
+  </TabItem>
+  <TabItem label="Angular">
+    ```bash
+    ng add @oviyan/angular
+    ```
+    Automatically adds `@oviyan/chart`, `@oviyan/angular`, and the WASM asset entry in `angular.json`.
+  </TabItem>
+</Tabs>
+
+## 2. Render a chart
+
+<Tabs syncKey="framework">
+  <TabItem label="Vanilla TS">
+    ```ts
+    import { createChart } from "@oviyan/chart";
+
+    const chart = createChart(document.getElementById("chart")!, {
+      series: [
+        { type: "line", name: "Input", y: [3, 7, 5, 9, 1] },
+        { type: "line", name: "Output", y: [2, 6, 6, 7, 3] },
+      ],
+      interactive: true,
+      tooltip: { mode: "grouped" },
+    });
+    ```
+  </TabItem>
+  <TabItem label="React">
+    ```tsx
+    import { Chart, type Series } from "@oviyan/react";
+
+    const series: Series[] = [
+      { type: "line", name: "Input", y: [3, 7, 5, 9, 1] },
+      { type: "line", name: "Output", y: [2, 6, 6, 7, 3] },
+    ];
+
+    export function EnergyChart() {
+      return <Chart series={series} width={680} height={320} interactive tooltip={{ mode: "grouped" }} />;
+    }
+    ```
+  </TabItem>
+  <TabItem label="Angular">
+    ```ts
+    import { Component } from "@angular/core";
+    import { OviyanChartComponent, type Series } from "@oviyan/angular";
+
+    @Component({
+      selector: "app-energy-chart",
+      imports: [OviyanChartComponent],
+      template: `<oviyan-chart [series]="series" [width]="680" [height]="320" [interactive]="true" />`,
+    })
+    export class EnergyChartComponent {
+      readonly series: Series[] = [
+        { type: "line", name: "Input", y: [3, 7, 5, 9, 1] },
+        { type: "line", name: "Output", y: [2, 6, 6, 7, 3] },
+      ];
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Live preview
+
+<VanillaChartDemo />
+
+## WASM loading modes
+
+| Mode | When to use |
+| --- | --- |
+| `'deferred'` *(default)* | Returns a handle at once and draws when WASM loads (`await chart.ready`). |
+| `'async'` | `await createChart(el, { ...opts, mode: "async" })`. |
+| `'sync'` | Call `await initOviyan()` at startup, then `createChart` is synchronous. |
+
+Need a single-file JS bundle with no `.wasm` asset? Import `initInline` from `@oviyan/chart/inline`.
+
+<CardGrid>
+  <Card title="Framework demos" icon="puzzle">
+    Try live components for [Vanilla](/frameworks/vanilla), [React](/frameworks/react), and [Angular](/frameworks/angular).
+  </Card>
+  <Card title="Reference & ADRs" icon="open-book">
+    Browse the [Web API](/reference/web-api), [Display list v0](/reference/display-list), and [Architecture decisions](/reference/architecture-decisions).
+  </Card>
+</CardGrid>

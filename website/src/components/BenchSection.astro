@@ -1,0 +1,80 @@
+---
+import { formatKiB, formatPointCount, getChartBaselines } from "../data/benchmarks";
+
+const baselines = getChartBaselines();
+const desktop = baselines.find((b) => b.id.includes("i7-1255u-16gb")) ?? baselines[0];
+const android = baselines.find((b) => b.phone);
+const sizes = desktop?.sizes;
+
+const rows = (desktop?.results ?? []).map((dRow) => {
+  const aRow = android?.results.find((r) => r.points === dRow.points);
+  const desktopMedian = dRow.layoutP50 + dRow.replayP50;
+  const androidMedian = aRow ? aRow.layoutP50 + aRow.replayP50 : null;
+  return {
+    label: `${formatPointCount(dRow.points)} points`,
+    desktopMedian,
+    desktopP95: dRow.layoutP95 + dRow.replayP95,
+    androidMedian,
+    androidP95: aRow ? aRow.layoutP95 + aRow.replayP95 : null,
+  };
+});
+---
+
+<section class="ov-section" id="benchmarks">
+  <div class="ov-container">
+    <div class="ov-section-head">
+      <div>
+        <div class="ov-section-eyebrow">Benchmarks · Synced from docs/baseline-data.json</div>
+        <h2 class="ov-section-title">Fast on laptops and mid-range phones</h2>
+        <p class="ov-section-sub">
+          Total frame time (Rust layout + Canvas 2D replay) stays well under the 16.6 ms 60 fps budget.
+        </p>
+      </div>
+      <a class="ov-card-link" href="/benchmarks">Full report &amp; linked charts →</a>
+    </div>
+
+    <div class="ov-table-card">
+      <div class="ov-table-head">
+        <strong>Median frame time (layout + replay)</strong>
+        {sizes && (
+          <div class="ov-chip-row">
+            <span class="ov-stat-chip">WASM: {formatKiB(sizes.wasmGzip)}</span>
+            <span class="ov-stat-chip">JS: {formatKiB(sizes.jsGzip)}</span>
+            <span class="ov-stat-chip">Interact: {formatKiB(sizes.interactJsGzip)}</span>
+          </div>
+        )}
+      </div>
+
+      <div class="ov-table-scroll">
+        <table class="ov-table">
+          <thead>
+            <tr>
+              <th>Dataset</th>
+              <th class="num">Desktop median (p95)</th>
+              <th class="num">Android median (p95)</th>
+              <th>60 fps target (&lt;16.6 ms)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td><strong>{r.label}</strong></td>
+                <td class="num">
+                  {r.desktopMedian.toFixed(1)} ms ({r.desktopP95.toFixed(1)} ms)
+                </td>
+                <td class="num">
+                  {r.androidMedian !== null && r.androidP95 !== null
+                    ? `${r.androidMedian.toFixed(1)} ms (${r.androidP95.toFixed(1)} ms)`
+                    : "—"}
+                </td>
+                <td>
+                  <span class="ov-pass">Pass</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>

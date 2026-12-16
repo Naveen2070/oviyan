@@ -1,0 +1,56 @@
+---
+title: Angular (@oviyan/angular)
+description: Use OviyanChartComponent with Angular signals, zoneless change detection, and ng add.
+---
+
+import AngularChartDemo from "../../../components/angular/AngularChartDemo.astro";
+
+`@oviyan/angular` ships the standalone `<oviyan-chart>` component (`OviyanChartComponent`) using Angular signal inputs/outputs and `OnPush`, running chart work outside `NgZone` and working seamlessly in zoneless apps.
+
+<AngularChartDemo />
+
+## Setup
+
+```bash
+ng add @oviyan/angular
+```
+
+This installs `@oviyan/angular` and `@oviyan/chart`, and configures `angular.json` to serve `oviyan_ffi_bg.wasm` from `/wasm`.
+
+## Quick example
+
+```ts
+import { Component, signal, viewChild } from "@angular/core";
+import { OviyanChartComponent, type Series, type ViewportEvent } from "@oviyan/angular";
+
+@Component({
+  selector: "app-plant-chart",
+  imports: [OviyanChartComponent],
+  template: `
+    <oviyan-chart
+      [series]="series"
+      [xAxis]="{ type: 'time', tz: 'Asia/Kolkata' }"
+      [interactive]="true"
+      [slider]="true"
+      [drag]="drag()"
+      (viewportChange)="onViewport($event)"
+    />
+  `,
+})
+export class PlantChartComponent {
+  readonly chart = viewChild.required(OviyanChartComponent);
+  readonly drag = signal<"pan" | "zoom">("pan");
+  readonly series: Series[] = [{ type: "line", name: "AC power", x: [0, 1, 2], y: [10, 24, 18] }];
+
+  onViewport(event: ViewportEvent): void {
+    console.log(event.min, event.max, event.final);
+  }
+}
+```
+
+## Outputs
+
+- `(viewportChange)` / `chart.viewport$` — Emits `ViewportEvent` when the x window changes.
+- `(hover)` — Emits `HoverEvent | null`.
+- `(hiddenSeriesChange)` — Emits updated hidden series keys on legend toggle.
+- `(chartError)` — Emits `{ code, message }`.

@@ -1,0 +1,34 @@
+---
+title: Hover tooltips
+description: Configure grouped or solo hover tooltips, custom formatters, and custom DOM renderers.
+---
+
+Pass `tooltip` to enable the hover overlay (`@oviyan/chart/hover`), which renders crosshairs, active point markers, and a floating tooltip on mouse and touch interactions.
+
+## Modes
+
+- `tooltip: { mode: "grouped" }` *(default)* — Shows all visible series at the nearest x position.
+- `tooltip: { mode: "solo" }` — Highlights only the single point closest to the pointer.
+- `tooltip: false` or omitted — Hover overlay is not loaded.
+
+## Custom formatters and styling
+
+```ts
+tooltip: {
+  mode: "grouped",
+  formatX: (x, ctx) => {
+    if (ctx.axis === "category") return ctx.category ?? String(x);
+    return new Date(x).toISOString().slice(11, 16) + " UTC";
+  },
+  formatY: (y, series) => `${y.toFixed(1)}${series.unit ? ` ${series.unit}` : ""}`,
+}
+```
+
+The default tooltip reads these CSS custom properties so it automatically matches your app's typography and surfaces:
+
+- `--oviyan-tooltip-font`
+- `--oviyan-tooltip-bg`
+- `--oviyan-tooltip-color`
+- `--oviyan-tooltip-border`
+
+For full control over tooltip markup, supply `render(event, box)`. Read [ADR 0018](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0018-hover-overlay.md) and the [Web API](/reference/web-api) for `HoverEvent` details.

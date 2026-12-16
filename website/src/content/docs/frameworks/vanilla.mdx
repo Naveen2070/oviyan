@@ -1,0 +1,42 @@
+---
+title: Vanilla TypeScript
+description: Use @oviyan/chart directly with zero framework dependencies.
+---
+
+import VanillaChartDemo from "../../../components/vanilla/VanillaChartDemo.astro";
+
+`@oviyan/chart` gives you direct control over chart creation, updates, viewport ranges, and legend state.
+
+<VanillaChartDemo />
+
+## Quick example
+
+```ts
+import { createChart, initOviyan } from "@oviyan/chart";
+
+await initOviyan(); // optional: enables mode: "sync"
+
+const chart = createChart(document.getElementById("chart")!, {
+  mode: "sync",
+  series: [
+    { type: "bar", id: "gen", name: "Generation", y: [140, 152, 168] },
+    { type: "line", id: "avail", name: "Availability", y: [98.2, 99.1, 98.7], yAxis: 1 },
+  ],
+  xAxis: { type: "category", categories: ["Jan", "Feb", "Mar"] },
+  yAxis: [{ unit: "MWh", min: 0 }, { unit: "%", side: "right", min: 90, max: 100 }],
+  colorAxisUnits: true,
+  interactive: true,
+  tooltip: { mode: "grouped" },
+});
+```
+
+## Handle methods
+
+- `chart.ready` — Resolves after the first draw.
+- `chart.update(opts)` — Replaces `series` and shallow-merges options ([ADR 0008](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0008-update-semantics.md)).
+- `chart.setViewport({ min, max })` / `chart.clearViewport()` / `chart.getViewport()`.
+- `chart.getLegendItems()` — Resolved colors, units, and visibility.
+- `chart.subscribe(fn)` — Listen to `ViewportEvent` changes; returns unsubscribe.
+- `chart.destroy()` — Cleans up canvases, observers, and WASM memory.
+
+Full reference: [Web API](/reference/web-api).

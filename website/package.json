@@ -1,0 +1,26 @@
+{
+  "name": "@oviyan/website",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @oviyan/website-angular build && astro dev",
+    "build": "pnpm --filter @oviyan/website-angular build && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.10",
+    "@astrojs/starlight": "^0.43.3",
+    "@oviyan/chart": "workspace:*",
+    "@oviyan/react": "workspace:*",
+    "@oviyan/website-angular": "workspace:*",
+    "astro": "^7.5.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

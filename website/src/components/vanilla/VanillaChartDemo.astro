@@ -1,0 +1,63 @@
+---
+---
+
+<div class="ov-doc-demo">
+  <div class="ov-doc-demo-head">
+    <h3 class="ov-doc-demo-title">Live Vanilla Demo — Mixed Bars &amp; Availability Line</h3>
+    <span class="ov-doc-demo-badge">@oviyan/chart</span>
+  </div>
+  <div class="ov-doc-chart-stage">
+    <div id="ov-vanilla-demo" class="ov-chart-box" aria-label="Vanilla Oviyan chart demo"></div>
+  </div>
+  <div class="ov-doc-controls">
+    <button type="button" class="ov-btn is-active" data-vanilla-mode="grouped">Grouped tooltip</button>
+    <button type="button" class="ov-btn" data-vanilla-mode="solo">Solo tooltip</button>
+    <button type="button" class="ov-btn" data-vanilla-reset>Reset zoom</button>
+    <span class="ov-readout" data-vanilla-readout>Ready</span>
+  </div>
+</div>
+
+<script>
+  import { createChart } from "@oviyan/chart";
+  import { generateMonthlyEnergy, OVIYAN_COLORS } from "../../data/samples";
+
+  const host = document.getElementById("ov-vanilla-demo");
+  const readout = document.querySelector<HTMLElement>("[data-vanilla-readout]");
+  const modeBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-vanilla-mode]"));
+  const resetBtn = document.querySelector<HTMLButtonElement>("[data-vanilla-reset]");
+
+  if (host) {
+    const report = generateMonthlyEnergy();
+    const chart = createChart(host, {
+      series: [
+        { type: "bar", id: "gen", name: "Generation", y: report.generation, color: OVIYAN_COLORS.power },
+        { type: "bar", id: "target", name: "Target", y: report.target, color: OVIYAN_COLORS.target },
+        { type: "line", id: "avail", name: "Availability", y: report.availability, yAxis: 1, color: OVIYAN_COLORS.availability },
+      ],
+      xAxis: { type: "category", categories: report.months },
+      yAxis: [{ unit: "MWh", min: 0 }, { unit: "%", side: "right", min: 90, max: 100 }],
+      colorAxisUnits: true,
+      legend: { position: "bottom", layout: "line" },
+      interactive: true,
+      tooltip: { mode: "grouped" },
+      onViewportChange: (ev) => {
+        if (readout) {
+          readout.textContent = `x: ${ev.min.toFixed(1)} .. ${ev.max.toFixed(1)}`;
+        }
+      },
+    });
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.vanillaMode === "solo" ? "solo" : "grouped";
+        modeBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+        chart.update({ tooltip: { mode } });
+      });
+    });
+
+    resetBtn?.addEventListener("click", () => {
+      chart.clearViewport();
+      if (readout) readout.textContent = "Full 12 months";
+    });
+  }
+</script>

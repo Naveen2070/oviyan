@@ -1,8 +1,12 @@
 packages:
   - "packages/*"
   - "showcase/*"
+  - "website"
+  - "website/demos/*"
 allowBuilds:
   "@parcel/watcher": false
   esbuild: true
   lmdb: false
   msgpackr-extract: false
+minimumReleaseAgeExclude:
+  - astro@7.5.2

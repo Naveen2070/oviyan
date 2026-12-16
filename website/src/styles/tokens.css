@@ -1,0 +1,89 @@
+/*
+ * Shared design tokens for Oviyan's landing page and Starlight docs.
+ * Derived directly from showcase/shared/theme.css and showcase/shared/data.js,
+ * with a matched dark palette keyed on [data-theme="dark"] (matching Starlight).
+ */
+:root,
+:root[data-theme="light"] {
+  --ov-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ov-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+
+  --ov-bg: #f4f6f9;
+  --ov-surface: #ffffff;
+  --ov-surface-alt: #f8fafc;
+  --ov-surface-raised: #ffffff;
+  --ov-ink: #1a202c;
+  --ov-ink-soft: #4a5568;
+  --ov-ink-faint: #718096;
+  --ov-line: #e2e8f0;
+  --ov-line-strong: #cbd5e1;
+
+  --ov-accent: #2c5282;
+  --ov-accent-hover: #224168;
+  --ov-accent-soft: #ebf2fa;
+  --ov-accent-ink: #ffffff;
+
+  --ov-good: #1d7a1d;
+  --ov-good-bg: #ecfdf3;
+  --ov-bad: #c4262e;
+
+  --ov-grid-line: rgba(44, 82, 130, 0.055);
+  --ov-radius: 10px;
+  --ov-shadow: 0 1px 2px rgba(26, 32, 44, 0.06), 0 4px 16px rgba(26, 32, 44, 0.04);
+  --ov-shadow-lg: 0 12px 32px rgba(26, 32, 44, 0.08), 0 2px 6px rgba(26, 32, 44, 0.04);
+
+  /* Oviyan showcase series palette */
+  --ov-series-1: #2c5282;
+  --ov-series-2: #d9621e;
+  --ov-series-3: #0a9e86;
+  --ov-series-4: #8c6d00;
+  --ov-series-5: #8a63f2;
+  --ov-series-6: #c4262e;
+
+  /* Chart canvas & tooltip integration */
+  --ov-chart-surface: #ffffff;
+  --ov-chart-border: #e2e8f0;
+  --oviyan-tooltip-font: var(--ov-font);
+  --oviyan-tooltip-color: var(--ov-ink);
+  --oviyan-tooltip-border: var(--ov-line);
+}
+
+:root[data-theme="dark"] {
+  --ov-bg: #0f141c;
+  --ov-surface: #161d27;
+  --ov-surface-alt: #111822;
+  --ov-surface-raised: #1c2532;
+  --ov-ink: #e2e8f0;
+  --ov-ink-soft: #a0aec0;
+  --ov-ink-faint: #7b8ba1;
+  --ov-line: #273244;
+  --ov-line-strong: #37465d;
+
+  --ov-accent: #7aa7e0;
+  --ov-accent-hover: #96bcf0;
+  --ov-accent-soft: rgba(122, 167, 224, 0.14);
+  --ov-accent-ink: #0b111a;
+
+  --ov-good: #4ade80;
+  --ov-good-bg: rgba(74, 222, 128, 0.12);
+  --ov-bad: #f87171;
+
+  --ov-grid-line: rgba(122, 167, 224, 0.06);
+  --ov-shadow: 0 1px 3px rgba(0, 0, 0, 0.38), 0 6px 20px rgba(0, 0, 0, 0.25);
+  --ov-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+
+  /* High-contrast series palette for dark surfaces */
+  --ov-series-1: #5b93d6;
+  --ov-series-2: #f08843;
+  --ov-series-3: #2dd4bf;
+  --ov-series-4: #eab308;
+  --ov-series-5: #a78bfa;
+  --ov-series-6: #f87171;
+
+  /* Core display list v0 emits dark-ink axes/labels; keep chart stage crisp light-paper or softly framed */
+  --ov-chart-surface: #f8fafc;
+  --ov-chart-border: #273244;
+  --oviyan-tooltip-font: var(--ov-font);
+  --oviyan-tooltip-color: #1a202c;
+  --oviyan-tooltip-border: #cbd5e1;
+}

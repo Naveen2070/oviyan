@@ -58,9 +58,11 @@ oviyan/
     ├── web-toolchain.md          version pins for the web layer
     ├── web-draw-semantics.md     how the web player draws a display list
     ├── svg-export.md             SVG export: use, differences from the canvas, limits, fonts
+    ├── website/                  curated web-facing docs (rendered into website/ with links to full specs)
     └── adr/  0001-display-list-v0.md   decisions for the display list
               0002 to 0019              decisions for the web layer (0018: hover overlay, 0019: legend toggle)
               0020                      SVG export
+└── website/                      Astro + Starlight landing page & docs site (demos/angular/ builds the Angular demo)
 ```
 
 ## Where to look
@@ -107,6 +109,7 @@ pnpm demo                              # build:wasm, then open the chart demo pa
 pnpm demo:react                        # build, then open the React demo page
 pnpm demo:angular                      # build, then open the Angular demo page
 pnpm showcase:vanilla | showcase:react | showcase:angular   # run a showcase dashboard (showcase:build builds all three)
+pnpm docs:dev | docs:build             # build web packages + run or build the Astro/Starlight docs site in website/
 pnpm lint:md                           # check markdown formatting (Prettier) and rules (markdownlint)
 pnpm format:md                         # format the markdown
 pnpm build:wasm                        # wasm-pack build into packages/chart/src/wasm, then build @oviyan/chart

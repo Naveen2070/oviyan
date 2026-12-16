@@ -1,0 +1,143 @@
+---
+---
+
+<div class="ov-hero-card" data-hero-chart-card>
+  <div class="ov-hero-card-head">
+    <div>
+      <h2 class="ov-hero-card-title">Live 1M-point WebAssembly Canvas</h2>
+      <p class="ov-hero-card-sub">Scroll to zoom · Drag to pan or box-zoom · Hover for grouped values</p>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <div class="ov-btn-group" role="group" aria-label="Point count">
+        <button type="button" class="ov-seg-btn" data-points="100000">100k</button>
+        <button type="button" class="ov-seg-btn" data-points="500000">500k</button>
+        <button type="button" class="ov-seg-btn is-active" data-points="1000000">1M pts</button>
+      </div>
+      <div class="ov-btn-group" role="group" aria-label="Drag mode">
+        <button type="button" class="ov-seg-btn is-active" data-drag="pan">Pan</button>
+        <button type="button" class="ov-seg-btn" data-drag="zoom">Zoom</button>
+      </div>
+      <button type="button" class="ov-btn" data-reset>Reset</button>
+    </div>
+  </div>
+
+  <div class="ov-hero-stage">
+    <div id="ov-hero-chart" class="ov-hero-chart-box" aria-label="Interactive Oviyan chart"></div>
+  </div>
+
+  <div class="ov-hero-card-foot">
+    <span data-hero-status>Loading WASM engine…</span>
+    <span data-hero-window>Window: full range</span>
+  </div>
+</div>
+
+<script>
+  import { createChart, type ChartHandle, type Series } from "@oviyan/chart";
+  import { generateHighRateWave } from "../data/samples";
+
+  const container = document.getElementById("ov-hero-chart");
+  const statusEl = document.querySelector<HTMLElement>("[data-hero-status]");
+  const windowEl = document.querySelector<HTMLElement>("[data-hero-window]");
+  const pointButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-points]"));
+  const dragButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-drag]"));
+  const resetBtn = document.querySelector<HTMLButtonElement>("[data-reset]");
+
+  if (container) {
+    let activePoints = 1_000_000;
+    let activeDrag: "pan" | "zoom" = "pan";
+    const cache = new Map<number, ReturnType<typeof generateHighRateWave>>();
+
+    const getPalette = () => {
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      return {
+        signal: dark ? "#5B93D6" : "#2C5282",
+        envelope: dark ? "#F08843" : "#D9621E",
+      };
+    };
+
+    const getSeries = (count: number): Series[] => {
+      let data = cache.get(count);
+      if (!data) {
+        data = generateHighRateWave(count);
+        cache.set(count, data);
+      }
+      const palette = getPalette();
+      return [
+        { type: "line", id: "signal", name: "Sensor signal (100 Hz)", x: data.x, y: data.signal, color: palette.signal },
+        { type: "line", id: "envelope", name: "Upper envelope", x: data.x, y: data.envelope, color: palette.envelope },
+      ];
+    };
+
+    const formatTime = (ms: number) => new Date(ms).toISOString().slice(11, 19) + " UTC";
+
+    const startMs = performance.now();
+    const chart: ChartHandle = createChart(container, {
+      series: getSeries(activePoints),
+      xAxis: { type: "time" },
+      yAxis: [{ unit: "mV" }],
+      legend: { position: "bottom", layout: "line" },
+      interactive: true,
+      drag: activeDrag,
+      slider: true,
+      tooltip: { mode: "grouped" },
+      onViewportChange: (ev) => {
+        if (windowEl) {
+          windowEl.textContent = `Window: ${formatTime(ev.min)} → ${formatTime(ev.max)}`;
+        }
+      },
+      onError: (_code, msg) => {
+        if (statusEl) statusEl.textContent = `Error: ${msg}`;
+      },
+    });
+
+    chart.ready.then(() => {
+      const elapsed = (performance.now() - startMs).toFixed(1);
+      if (statusEl) {
+        statusEl.textContent = `${activePoints.toLocaleString()} pts × 2 series ready in ${elapsed} ms`;
+      }
+    });
+
+    const applyUpdate = () => {
+      const t0 = performance.now();
+      chart.update({
+        series: getSeries(activePoints),
+        drag: activeDrag,
+      });
+      const dt = (performance.now() - t0).toFixed(1);
+      if (statusEl) {
+        statusEl.textContent = `${activePoints.toLocaleString()} pts × 2 series · updated in ${dt} ms`;
+      }
+    };
+
+    pointButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = Number(btn.dataset.points);
+        if (!Number.isFinite(next) || next === activePoints) return;
+        activePoints = next;
+        pointButtons.forEach((b) => b.classList.toggle("is-active", b === btn));
+        chart.clearViewport();
+        applyUpdate();
+      });
+    });
+
+    dragButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.drag === "zoom" ? "zoom" : "pan";
+        if (next === activeDrag) return;
+        activeDrag = next;
+        dragButtons.forEach((b) => b.classList.toggle("is-active", b === btn));
+        chart.update({ drag: activeDrag });
+      });
+    });
+
+    resetBtn?.addEventListener("click", () => {
+      chart.clearViewport();
+      if (windowEl) windowEl.textContent = "Window: full range";
+    });
+
+    const observer = new MutationObserver(() => {
+      chart.update({ series: getSeries(activePoints) });
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+</script>

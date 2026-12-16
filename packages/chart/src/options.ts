@@ -18,6 +18,7 @@ export interface YAxis {
   side?: "left" | "right"; // default by position: left, right, left, right
   min?: number; // a fixed end; otherwise taken from the data
   max?: number;
+  labelWidth?: number; // least width of the label column in CSS pixels, 0 to 1000; give linked charts the same value to line up their plots
 }
 
 /** The largest calendar boundary a time tick sits on. */
@@ -191,6 +192,9 @@ function checkAxis(a: YAxis): string | null {
   if (a.side !== undefined && a.side !== "left" && a.side !== "right") return ".side must be 'left' or 'right'";
   if (a.min !== undefined && typeof a.min !== "number") return ".min must be a number";
   if (a.max !== undefined && typeof a.max !== "number") return ".max must be a number";
+  if (a.labelWidth !== undefined && !(Number.isFinite(a.labelWidth) && a.labelWidth >= 0 && a.labelWidth <= 1000)) {
+    return ".labelWidth must be a number from 0 to 1000";
+  }
   return null;
 }
 
@@ -366,7 +370,8 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
  * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
  * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis), the colour, the axis index
  * when flagged, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
- * flags (1 has min, 2 has max, 4 right side), min, max, the unit. Tag 5 colours the units. Tag 6
+ * flags (1 has min, 2 has max, 4 right side, 8 has a least label width), min, max, the label width
+ * when flagged, the unit. Tag 5 colours the units. Tag 6
  * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default). Tag 7
  * (written last) makes x a time axis.
  */
@@ -383,7 +388,7 @@ export function encodeOptions(
   const units = yAxis.map((a) => encoder.encode(a.unit ?? ""));
   const size =
     names.reduce((n, name, i) => n + 11 + (series[i].yAxis ? 1 : 0) + name.length, 0) +
-    units.reduce((n, unit) => n + 15 + unit.length, 0) +
+    units.reduce((n, unit, i) => n + 15 + (yAxis[i].labelWidth ? 4 : 0) + unit.length, 0) +
     (maxPoints === undefined ? 0 : 10) +
     (colorAxisUnits ? 7 : 0) +
     (legend ? 12 : 0) +
@@ -413,11 +418,14 @@ export function encodeOptions(
   if (maxPoints !== undefined) view.setUint32(record(3, 4), maxPoints, true);
   yAxis.forEach((a, i) => {
     const right = (a.side ?? (i % 2 ? "right" : "left")) === "right";
-    const value = record(4, 9 + units[i].length);
-    view.setUint8(value, (a.min === undefined ? 0 : 1) | (a.max === undefined ? 0 : 2) | (right ? 4 : 0));
+    // 0 is not written: it means no least width
+    const head = a.labelWidth ? 13 : 9;
+    const value = record(4, head + units[i].length);
+    view.setUint8(value, (a.min === undefined ? 0 : 1) | (a.max === undefined ? 0 : 2) | (right ? 4 : 0) | (a.labelWidth ? 8 : 0));
     view.setFloat32(value + 1, a.min ?? 0, true);
     view.setFloat32(value + 5, a.max ?? 0, true);
-    bytes.set(units[i], value + 9);
+    if (a.labelWidth) view.setFloat32(value + 9, a.labelWidth, true);
+    bytes.set(units[i], value + head);
   });
   if (colorAxisUnits) view.setUint8(record(5, 1), 1);
   if (legend) {

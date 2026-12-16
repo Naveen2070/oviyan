@@ -13,7 +13,8 @@ const TAG_SERIES_COLOR: u16 = 1;
 const TAG_SERIES: u16 = 2;
 /// Points allowed over all series, `u32`.
 const TAG_MAX_POINTS: u16 = 3;
-/// One y axis, in axis order: `u8` flags, `f32` min, `f32` max, then the unit in UTF-8.
+/// One y axis, in axis order: `u8` flags, `f32` min, `f32` max, the `f32` least label width (only
+/// with `AXIS_HAS_LABEL_WIDTH`), then the unit in UTF-8.
 const TAG_Y_AXIS: u16 = 4;
 /// `u8`: 1 writes each unit in its axis's first series colour, 0 does not.
 const TAG_COLOR_UNITS: u16 = 5;
@@ -30,6 +31,7 @@ const FLAG_HAS_AXIS: u8 = 4;
 const AXIS_HAS_MIN: u8 = 1;
 const AXIS_HAS_MAX: u8 = 2;
 const AXIS_RIGHT: u8 = 4;
+const AXIS_HAS_LABEL_WIDTH: u8 = 8;
 
 /// What the blob says about one series; its data crosses separately.
 #[derive(Clone, Debug, PartialEq)]
@@ -71,10 +73,16 @@ fn series_record(value: &[u8]) -> Option<SeriesMeta> {
 fn axis_record(value: &[u8]) -> Option<YAxis> {
     let (&flags, rest) = value.split_first()?;
     let (min, rest) = rest.split_first_chunk::<4>()?;
-    let (max, unit) = rest.split_first_chunk::<4>()?;
-    if flags & !(AXIS_HAS_MIN | AXIS_HAS_MAX | AXIS_RIGHT) != 0 {
+    let (max, rest) = rest.split_first_chunk::<4>()?;
+    if flags & !(AXIS_HAS_MIN | AXIS_HAS_MAX | AXIS_RIGHT | AXIS_HAS_LABEL_WIDTH) != 0 {
         return None;
     }
+    let (label_width, unit) = if flags & AXIS_HAS_LABEL_WIDTH != 0 {
+        let (w, unit) = rest.split_first_chunk::<4>()?;
+        (f32::from_le_bytes(*w), unit)
+    } else {
+        (0.0, rest)
+    };
     Some(YAxis {
         side: if flags & AXIS_RIGHT != 0 {
             Side::Right
@@ -84,6 +92,7 @@ fn axis_record(value: &[u8]) -> Option<YAxis> {
         min: (flags & AXIS_HAS_MIN != 0).then(|| f32::from_le_bytes(*min)),
         max: (flags & AXIS_HAS_MAX != 0).then(|| f32::from_le_bytes(*max)),
         unit: std::str::from_utf8(unit).ok()?.to_owned(),
+        label_width,
     })
 }
 
@@ -278,6 +287,7 @@ mod tests {
                 min: Some(-1.5),
                 max: Some(10.0),
                 unit: "°C".into(),
+                ..Default::default()
             },
         ];
         assert_eq!(out.cfg.y_axes, want);
@@ -285,10 +295,31 @@ mod tests {
     }
 
     #[test]
+    fn axis_label_width_is_read_before_the_unit() {
+        let mut v = vec![8u8];
+        v.extend(0f32.to_le_bytes());
+        v.extend(0f32.to_le_bytes());
+        v.extend(48.5f32.to_le_bytes());
+        v.extend_from_slice(b"V");
+        let (r, out) = decoded(&record(4, &v));
+        assert_eq!(r, Ok(()));
+        assert_eq!(
+            (
+                out.cfg.y_axes[0].label_width,
+                out.cfg.y_axes[0].unit.as_str()
+            ),
+            (48.5, "V")
+        );
+        // the flag without its four bytes is refused
+        let (r, _) = decoded(&axis(8, 0.0, 0.0, b""));
+        assert_eq!(r, Err(ConfigError::OptionsBadValue));
+    }
+
+    #[test]
     fn bad_axis_record_is_refused() {
         let bad = [
             record(4, &[0; 8]),
-            axis(0b1000, 0.0, 0.0, b""),
+            axis(0b10000, 0.0, 0.0, b""),
             axis(0, 0.0, 0.0, &[0xFF, 0xFE]),
             record(5, &[2]),
             record(5, &[]),

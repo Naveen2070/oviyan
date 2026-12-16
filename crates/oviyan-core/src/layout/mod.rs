@@ -62,6 +62,9 @@ pub struct YAxis {
     pub max: Option<f32>,
     /// Written above the axis, at most `MAX_UNIT_BYTES`; empty for none.
     pub unit: String,
+    /// A least width for the label column, in pixels, so charts stacked above one another can
+    /// line their plots up; 0 for none. NaN and negative count as none; one wider than the chart leaves no plot.
+    pub label_width: f32,
 }
 
 /// Where a legend stands.

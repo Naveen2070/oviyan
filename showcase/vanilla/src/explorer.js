@@ -34,7 +34,7 @@ export function initExplorer(root) {
       fontFamily: FONT,
       group: "explorer", // same group, same window: zooming one zooms all three
       xAxis: { type: "time", tz: PLANT.tz },
-      yAxis: [{ unit: c.unit }],
+      yAxis: [{ unit: c.unit, labelWidth: 48 }], // the same label width on all three charts lines their plots up
       legend: false,
       series: [{ type: "line", id: c.id, name: c.name, color: c.color, x: t, y: c.y }],
       // the charts move together, so one of them is enough to follow the window

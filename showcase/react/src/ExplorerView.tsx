@@ -19,7 +19,7 @@ function build() {
     id,
     title: `${name} (${unit})`,
     series: [{ type: "line", id, name, color, x: data.t, y }] satisfies Series[],
-    yAxis: [{ unit }] satisfies YAxis[],
+    yAxis: [{ unit, labelWidth: 48 }] satisfies YAxis[], // the same label width on all three charts lines their plots up
   });
   return {
     data,

@@ -82,6 +82,7 @@ Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Key
 - Non-Latin fixtures (Tamil, Hindi, Arabic RTL, Thai, CJK, emoji) render without split grapheme clusters or missing-glyph boxes. **Done**: core tests of legend name cuts, pinned Noto subsets with a cmap coverage test and a Chromium glyph page (`docs/svg-export.md`).
 - SVG export (`oviyan-export`, Rust crate and example; no wasm change). **Done**: [ADR 0020](docs/adr/0020-svg-export.md), [`docs/svg-export.md`](docs/svg-export.md).
 - Showcase dashboards in plain JS, React and Angular on sample data (`showcase/`). **Done**: see [`showcase/README.md`](showcase/README.md).
+- Linked charts line up their plots: `yAxis[].labelWidth` gives every chart the same label column width. **Done**: [`docs/web-api.md`](docs/web-api.md#y-axes).
 - Published to npm and crates.io as `v0.1.0`.
 
 ## Not started

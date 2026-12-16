@@ -38,6 +38,7 @@ export interface YAxis {
   side?: 'left' | 'right'; // default by position: left, right, left, right
   min?: number;
   max?: number;
+  labelWidth?: number; // least width of the label column in CSS pixels, 0 to 1000
 }
 
 export type TimeTier = 'year' | 'month' | 'day' | 'hour' | 'minute' | 'second';
@@ -180,6 +181,7 @@ createChart(box, {
 - With two or more, all axes share the same five grid rows: each starts on the bottom line and ends on the top line, on steps of 1, 2, 2.5 or 5 times a power of ten. Rounding can leave part of an axis empty; `min` and `max` narrow it. An axis that holds a bar has 0 added to its range first, so a bar always has its baseline; an axis with lines only is unchanged.
 - `min` and `max` fix an end. With both given on one of several axes, the range is cut into equal parts, so the labels may not be round. Data outside the range is clipped.
 - An axis with no visible data shows 0 to 1, unless `min` or `max` says otherwise.
+- `labelWidth` is the least width, in CSS pixels, of the column that holds the axis numbers and unit (0 to 1000; the column is never narrower than its widest label). Each chart fits its column to its own numbers, so charts stacked above one another, such as [linked charts](#linked-charts), start their plots at different places. Give them the same `labelWidth`, a little wider than the widest label any of them shows, and the plots line up. A width wider than the chart leaves no plot.
 - Bars take `yAxis` and `colorAxisUnits` like lines; a bar series names its axis with `yAxis`, so bars and lines can sit on different axes.
 
 ## Time axis

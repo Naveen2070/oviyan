@@ -126,7 +126,7 @@ export class ExplorerViewComponent {
       title: `${name} (${unit})`,
       label: `${name} in ${unit}, one sample a second`,
       series: [{ type: "line", id, name, x: this.data.t, y, color }],
-      yAxis: [{ unit }],
+      yAxis: [{ unit, labelWidth: 48 }], // the same label width on all three charts lines their plots up
     };
   }
 }

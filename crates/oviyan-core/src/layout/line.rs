@@ -383,7 +383,11 @@ pub(crate) fn frame(
             } else {
                 measure(&axis.unit)
             };
-            let width = labels.iter().map(|l| l.1).fold(unit, f64::max);
+            // `max` skips a NaN, and a negative width is below any label
+            let width = labels
+                .iter()
+                .map(|l| l.1)
+                .fold(unit.max(f64::from(axis.label_width)), f64::max);
             Scaled {
                 axis,
                 domain,
@@ -1529,6 +1533,25 @@ mod tests {
     }
 
     #[test]
+    fn label_width_lines_up_plots_with_different_labels() {
+        let (narrow, wide) = (span(1.0, 9.0), span(1000.0, 90000.0));
+        let left = |lo_hi: &(Vec<f64>, Vec<f32>), label_width: f32| {
+            let cfg = with_axes(vec![YAxis {
+                label_width,
+                ..Default::default()
+            }]);
+            run(&cfg, &lo_hi.0, &lo_hi.1).unwrap().0.plot.x
+        };
+        assert_ne!(left(&narrow, 0.0), left(&wide, 0.0));
+        assert_eq!(left(&narrow, 60.0), left(&wide, 60.0));
+        // a width smaller than the labels changes nothing, and a bad one counts as none
+        assert_eq!(left(&wide, 1.0), left(&wide, 0.0));
+        for bad in [f32::NAN, -5.0] {
+            assert_eq!(left(&narrow, bad), left(&narrow, 0.0), "{bad}");
+        }
+    }
+
+    #[test]
     fn two_axes_share_rows() {
         let ((ax, ay), (bx, by)) = (span(219.0, 237.0), span(1.0, 7.0));
         let cfg = with_axes(vec![at(Side::Left), at(Side::Right)]);
@@ -1771,6 +1794,7 @@ mod tests {
                 min,
                 max,
                 unit: "u".repeat(len),
+                label_width: 0.0,
             })
     }
 

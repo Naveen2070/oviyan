@@ -121,6 +121,19 @@ describe("checkOptions", () => {
     expect(checkOptions({ ...bar, legend: false })).toBeNull();
   });
 
+  it("a label width is encoded before the unit, and 0 is not written", () => {
+    const view = (bytes: Uint8Array) => new DataView(bytes.buffer);
+    const wide = encodeOptions([line.series[0]], undefined, [{ unit: "V", labelWidth: 48.5 }]);
+    const axis = wide.length - 20; // the axis record (6 + 13 + the unit) is last
+    expect(view(wide).getUint16(axis, true)).toBe(4);
+    expect(view(wide).getUint8(axis + 6) & 8).toBe(8);
+    expect(view(wide).getFloat32(axis + 6 + 9, true)).toBe(48.5);
+    expect(new TextDecoder().decode(wide.subarray(wide.length - 1))).toBe("V");
+    const none = encodeOptions([line.series[0]], undefined, [{ unit: "V", labelWidth: 0 }]);
+    expect(none).toEqual(encodeOptions([line.series[0]], undefined, [{ unit: "V" }]));
+    expect(wide.length - none.length).toBe(4);
+  });
+
   it("a chart may mix bar and line series", () => {
     const mixed: ChartOptions = {
       series: [{ type: "bar", x: [0, 1, 2], y: [1, 2, 3] }, { type: "line", x: [0, 2], y: [1, 2] }],
@@ -175,6 +188,9 @@ describe("checkOptions", () => {
     ["min as text", { ...line, yAxis: [{ min: "1" }] }, "yAxis[0].min"],
     ["max as text", { ...line, yAxis: [{}, { max: "1" }] }, "yAxis[1].max"],
     ["a unit that is not a string", { ...line, yAxis: [{ unit: 2 }] }, "yAxis[0].unit"],
+    ["a negative label width", { ...line, yAxis: [{ labelWidth: -1 }] }, "yAxis[0].labelWidth"],
+    ["a label width above 1000", { ...line, yAxis: [{ labelWidth: 1001 }] }, "yAxis[0].labelWidth"],
+    ["a label width of NaN", { ...line, yAxis: [{ labelWidth: NaN }] }, "yAxis[0].labelWidth"],
     ["a negative axis index", series({ yAxis: -1 }), "series[0].yAxis"],
     ["a fractional axis index", series({ yAxis: 1.5 }), "series[0].yAxis"],
     ["an axis index above a byte", series({ yAxis: 256 }), "series[0].yAxis"],

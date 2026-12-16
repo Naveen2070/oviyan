@@ -18,63 +18,39 @@ const rows = (desktop?.results ?? []).map((dRow) => {
     androidP95: aRow ? aRow.layoutP95 + aRow.replayP95 : null,
   };
 });
+const worst = Math.max(0, ...rows.flatMap((r) => [r.desktopMedian, r.androidMedian ?? 0]));
 ---
 
-<section class="ov-section" id="benchmarks">
-  <div class="ov-container">
-    <div class="ov-section-head">
-      <div>
-        <div class="ov-section-eyebrow">Benchmarks · Synced from docs/baseline-data.json</div>
-        <h2 class="ov-section-title">Fast on laptops and mid-range phones</h2>
-        <p class="ov-section-sub">
-          Total frame time (Rust layout + Canvas 2D replay) stays well under the 16.6 ms 60 fps budget.
-        </p>
-      </div>
-      <a class="ov-card-link" href="/benchmarks">Full report &amp; linked charts →</a>
-    </div>
+<section class="ov-field" id="benchmarks">
+  <h2 class="ov-field-title" data-reveal>A frame takes {worst.toFixed(1)} ms at most.</h2>
+  <p class="ov-field-lead" data-reveal>
+    A 60 fps frame has 16.6 ms. Median frame time at 100k, 1M and 5M points, layout in Rust plus the Canvas 2D replay, with the 95th percentile in brackets.{" "}
+    {sizes && <>Gzipped: {formatKiB(sizes.wasmGzip)} of WebAssembly, {formatKiB(sizes.jsGzip)} of JavaScript, {formatKiB(sizes.interactJsGzip)} for interaction.</>}
+  </p>
 
-    <div class="ov-table-card">
-      <div class="ov-table-head">
-        <strong>Median frame time (layout + replay)</strong>
-        {sizes && (
-          <div class="ov-chip-row">
-            <span class="ov-stat-chip">WASM: {formatKiB(sizes.wasmGzip)}</span>
-            <span class="ov-stat-chip">JS: {formatKiB(sizes.jsGzip)}</span>
-            <span class="ov-stat-chip">Interact: {formatKiB(sizes.interactJsGzip)}</span>
-          </div>
-        )}
-      </div>
-
-      <div class="ov-table-scroll">
-        <table class="ov-table">
-          <thead>
-            <tr>
-              <th>Dataset</th>
-              <th class="num">Desktop median (p95)</th>
-              <th class="num">Android median (p95)</th>
-              <th>60 fps target (&lt;16.6 ms)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr>
-                <td><strong>{r.label}</strong></td>
-                <td class="num">
-                  {r.desktopMedian.toFixed(1)} ms ({r.desktopP95.toFixed(1)} ms)
-                </td>
-                <td class="num">
-                  {r.androidMedian !== null && r.androidP95 !== null
-                    ? `${r.androidMedian.toFixed(1)} ms (${r.androidP95.toFixed(1)} ms)`
-                    : "—"}
-                </td>
-                <td>
-                  <span class="ov-pass">Pass</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  <div class="ov-table-wrap" data-reveal>
+    <table class="ov-table">
+      <thead>
+        <tr>
+          <th>Dataset</th>
+          <th class="num">Laptop</th>
+          <th class="num">Phone</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <th scope="row">{r.label}</th>
+            <td class="num">{r.desktopMedian.toFixed(1)} ms ({r.desktopP95.toFixed(1)})</td>
+            <td class="num">
+              {r.androidMedian !== null && r.androidP95 !== null
+                ? `${r.androidMedian.toFixed(1)} ms (${r.androidP95.toFixed(1)})`
+                : "not measured"}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   </div>
+  <a class="ov-link" href="/benchmarks/">Full report and linked charts</a>
 </section>

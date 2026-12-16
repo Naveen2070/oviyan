@@ -1,34 +1,31 @@
 ---
 ---
 
-<div class="ov-hero-card" data-hero-chart-card>
-  <div class="ov-hero-card-head">
+<div class="ov-live" data-hero-chart-card data-ui data-reveal>
+  <div class="ov-live-head">
     <div>
-      <h2 class="ov-hero-card-title">Live 1M-point WebAssembly Canvas</h2>
-      <p class="ov-hero-card-sub">Scroll to zoom · Drag to pan or box-zoom · Hover for grouped values</p>
+      <h2>A live chart of a million points</h2>
+      <p>Scroll to zoom. Drag to pan or box-zoom. Hover for the values.</p>
+      <p class="ov-live-status"><span data-hero-status>Loading the engine…</span> <span data-hero-window>Window: full range</span></p>
     </div>
-    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-      <div class="ov-btn-group" role="group" aria-label="Point count">
-        <button type="button" class="ov-seg-btn" data-points="100000">100k</button>
-        <button type="button" class="ov-seg-btn" data-points="500000">500k</button>
-        <button type="button" class="ov-seg-btn is-active" data-points="1000000">1M pts</button>
+    <div class="ov-live-controls">
+      <div class="ov-seg" role="group" aria-label="Point count">
+        <button type="button" class="ov-btn" data-points="100000">100k</button>
+        <button type="button" class="ov-btn" data-points="500000">500k</button>
+        <button type="button" class="ov-btn is-active" data-points="1000000">1M</button>
       </div>
-      <div class="ov-btn-group" role="group" aria-label="Drag mode">
-        <button type="button" class="ov-seg-btn is-active" data-drag="pan">Pan</button>
-        <button type="button" class="ov-seg-btn" data-drag="zoom">Zoom</button>
+      <div class="ov-seg" role="group" aria-label="Drag mode">
+        <button type="button" class="ov-btn is-active" data-drag="pan">Pan</button>
+        <button type="button" class="ov-btn" data-drag="zoom">Zoom</button>
       </div>
       <button type="button" class="ov-btn" data-reset>Reset</button>
     </div>
   </div>
 
-  <div class="ov-hero-stage">
-    <div id="ov-hero-chart" class="ov-hero-chart-box" aria-label="Interactive Oviyan chart"></div>
+  <div class="ov-live-stage">
+    <div id="ov-hero-chart" class="ov-live-box" aria-label="Interactive Oviyan chart"></div>
   </div>
 
-  <div class="ov-hero-card-foot">
-    <span data-hero-status>Loading WASM engine…</span>
-    <span data-hero-window>Window: full range</span>
-  </div>
 </div>
 
 <script>

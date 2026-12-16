@@ -1,0 +1,15 @@
+---
+// The default sidebar (it keeps the open groups and the mobile menu working), framed by
+// a title block above and the project's links below.
+import Default from "@astrojs/starlight/components/Sidebar.astro";
+---
+
+<div class="ov-side-head">
+  <span class="ov-side-title">Documentation</span>
+  <span class="ov-side-version">Version 0.1, experimental</span>
+</div>
+<Default {...Astro.props}><slot /></Default>
+<div class="ov-side-foot">
+  <a href="https://github.com/Naveen2070/oviyan">Source on GitHub</a>
+  <a href="https://github.com/Naveen2070/oviyan/blob/main/ROADMAP.md">Roadmap</a>
+</div>

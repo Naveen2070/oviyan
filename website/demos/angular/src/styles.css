@@ -2,25 +2,25 @@
 :root[data-theme="light"] {
   --bg: #ffffff;
   --ink: #1a202c;
-  --ink-soft: #4a5568;
-  --ink-faint: #718096;
-  --line: #e2e8f0;
+  --ink-soft: #3d4a5c;
+  --ink-faint: #5d6b7e;
+  --tone: #eaeff5;
   --accent: #2c5282;
-  --accent-soft: #ebf2fa;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3ecf7;
   --stage: #ffffff;
-  --stage-border: #e2e8f0;
 }
 
 :root[data-theme="dark"] {
   --bg: #161d27;
-  --ink: #e2e8f0;
-  --ink-soft: #a0aec0;
-  --ink-faint: #7b8ba1;
-  --line: #273244;
+  --ink: #e8edf4;
+  --ink-soft: #b4c0d0;
+  --ink-faint: #8d9cb0;
+  --tone: #1d2633;
   --accent: #7aa7e0;
-  --accent-soft: rgba(122, 167, 224, 0.14);
+  --accent-ink: #0b111a;
+  --accent-soft: rgba(122, 167, 224, 0.13);
   --stage: #f8fafc;
-  --stage-border: #273244;
 }
 
 * {
@@ -33,11 +33,11 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", "Nirmala UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 .wrap {
-  padding: 16px;
+  padding: 20px;
 }
 
 .head {
@@ -46,30 +46,24 @@ body {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .title {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 700;
   margin: 0;
 }
 
 .badge {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--line);
+  color: var(--ink-faint);
 }
 
 .stage {
   background: var(--stage);
-  border: 1px solid var(--stage-border);
-  border-radius: 8px;
+  border-radius: 3px;
   padding: 8px;
 }
 
@@ -84,35 +78,34 @@ oviyan-chart {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .btn {
   appearance: none;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: var(--ink-soft);
+  background: var(--tone);
+  border: 0;
+  border-radius: 3px;
+  color: var(--ink);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 12px;
+  font-size: 13.5px;
+  font-weight: 650;
+  padding: 8px 14px;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
 .btn:hover {
-  color: var(--ink);
+  background: var(--accent-soft);
 }
 
 .btn.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .readout {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
   margin-left: auto;

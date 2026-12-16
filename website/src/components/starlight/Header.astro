@@ -1,0 +1,18 @@
+---
+// Replaces Starlight's header with the same bar the landing page uses, plus the docs search.
+import Search from "virtual:starlight/components/Search";
+import SiteHeader from "../SiteHeader.astro";
+
+const path = Astro.url.pathname;
+const current = path.includes("/frameworks/")
+  ? "frameworks"
+  : path.includes("/reference/")
+    ? "reference"
+    : path.includes("/benchmarks")
+      ? "benchmarks"
+      : "docs";
+---
+
+<SiteHeader current={current}>
+  <div slot="search" class="ov-search"><Search /></div>
+</SiteHeader>

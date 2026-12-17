@@ -1,0 +1,119 @@
+# The docs site (website/, Astro + Starlight) at https://oviyan.naveenr.in.
+# CI builds it (the wasm engine and the three framework packages first, then the link check inside the
+# Astro build), then deploys the finished static files to Vercel. Vercel never builds: it has no Rust.
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "packages/chart/**"
+      - "packages/react/**"
+      - "packages/angular/**"
+      - "crates/**"
+      - "docs/**"
+      - ".github/workflows/site.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - "packages/chart/**"
+      - "packages/react/**"
+      - "packages/angular/**"
+      - "crates/**"
+      - "docs/**"
+      - ".github/workflows/site.yml"
+  # deploys production from main by hand (for example right after the secrets are added)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and link check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12.20.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@fb72c7dba8678c49f2203198a77b99871dcab9f6 # 1.100.0
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: wasm-pack@0.15.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wasm
+      # fails on a broken internal link or anchor (starlight-links-validator) and indexes search (Pagefind)
+      - run: pnpm docs:build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site-dist
+          path: website/dist
+
+  # Production on a push to main, a preview on a pull request. Needs three repository secrets
+  # (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID); with any missing (a fork pull request, or before
+  # setup) the job says so and stops without failing. The Vercel project's Root Directory is empty.
+  deploy:
+    name: Deploy to Vercel
+    needs: build
+    if: ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: site-deploy-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      VERCEL_CLI: vercel@66.6.0
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Check the secrets
+        id: secrets
+        run: |
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::VERCEL_TOKEN, VERCEL_ORG_ID or VERCEL_PROJECT_ID is not available here; skipping the deploy."
+          fi
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: steps.secrets.outputs.have == 'true'
+        with:
+          name: site-dist
+          path: dist
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.secrets.outputs.have == 'true'
+        with:
+          node-version: 26.13.1
+
+      # Vercel's "Build Output API": static files plus a route table. Every page is a folder with an
+      # index.html, so a path without a trailing slash is redirected to the one with it.
+      - name: Deploy
+        if: steps.secrets.outputs.have == 'true'
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then env=production; flag=--prod; else env=preview; flag=; fi
+          npx --yes "$VERCEL_CLI" pull --yes --environment="$env"
+          mkdir -p .vercel/output/static
+          cp -r dist/. .vercel/output/static/
+          cat > .vercel/output/config.json <<'JSON'
+          {
+            "version": 3,
+            "routes": [
+              { "src": "^/(.+/)?([^/.]+)$", "status": 308, "headers": { "Location": "/$1$2/" } },
+              { "handle": "filesystem" },
+              { "src": "/(.*)", "status": 404, "dest": "/404.html" }
+            ]
+          }
+          JSON
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt $flag)
+          echo "Deployed ($env): $url" >> "$GITHUB_STEP_SUMMARY"

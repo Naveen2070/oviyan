@@ -62,7 +62,7 @@ oviyan/
     └── adr/  0001-display-list-v0.md   decisions for the display list
               0002 to 0019              decisions for the web layer (0018: hover overlay, 0019: legend toggle)
               0020                      SVG export
-└── website/                      Astro + Starlight landing page & docs site (demos/angular/ builds the Angular demo)
+└── website/                      Astro + Starlight landing page & docs site at https://oviyan.naveenr.in (demos/angular/ builds the Angular demo; fonts in public/fonts; .github/workflows/site.yml builds it with the wasm engine and deploys the static output to Vercel, DNS on Cloudflare)
 ```
 
 ## Where to look

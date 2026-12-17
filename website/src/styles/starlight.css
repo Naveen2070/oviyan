@@ -1,6 +1,6 @@
 /*
  * Maps the Oviyan tokens onto Starlight's variables, then reshapes the docs shell (top bar,
- * sidebar, page title) to match the landing page: one tone step per surface, no hairlines.
+ * sidebar, page title) to match the landing page.
  */
 :root,
 :root[data-theme="light"],
@@ -9,13 +9,13 @@
   --sl-font-mono: var(--ov-mono);
 
   --sl-color-bg: var(--ov-bg);
-  --sl-color-bg-nav: var(--ov-surface);
-  --sl-color-bg-sidebar: var(--ov-surface);
-  --sl-color-bg-inline-code: var(--ov-accent-soft);
+  --sl-color-bg-nav: var(--ov-sheet);
+  --sl-color-bg-sidebar: var(--ov-sheet);
+  --sl-color-bg-inline-code: var(--ov-surface-alt);
 
   --sl-color-hairline: var(--ov-line);
-  --sl-color-hairline-light: var(--ov-line);
-  --sl-color-hairline-shade: var(--ov-line-strong);
+  --sl-color-hairline-light: var(--ov-line-strong);
+  --sl-color-hairline-shade: var(--ov-line);
 
   --sl-color-text: var(--ov-ink);
   --sl-color-text-accent: var(--ov-accent);
@@ -23,45 +23,46 @@
 
   --sl-color-accent-low: var(--ov-accent-soft);
   --sl-color-accent: var(--ov-accent);
-  --sl-color-accent-high: var(--ov-accent-hover);
+  --sl-color-accent-high: var(--ov-accent);
 
   --sl-nav-height: var(--ov-bar);
   --sl-nav-pad-x: var(--ov-pad);
-  --sl-content-width: 46rem;
+  --sl-content-width: 50rem;
   --sl-sidebar-width: 18rem;
   --sl-text-body: 1rem;
 }
 
 :root[data-theme="light"],
 :root:not([data-theme]) {
-  --sl-color-white: var(--ov-ink);
-  --sl-color-gray-1: #2d3748;
-  --sl-color-gray-2: #3d4a5c;
-  --sl-color-gray-3: #5d6b7e;
-  --sl-color-gray-4: #94a3b8;
-  --sl-color-gray-5: #cbd5e1;
-  --sl-color-gray-6: #eaeff5;
-  --sl-color-gray-7: #f4f6f9;
-  --sl-color-black: #ffffff;
+  --sl-color-white: #211e19;
+  --sl-color-gray-1: #322d26;
+  --sl-color-gray-2: #554f46;
+  --sl-color-gray-3: #6e675c;
+  --sl-color-gray-4: #999082;
+  --sl-color-gray-5: #cbc2b2;
+  --sl-color-gray-6: #f0ebe3;
+  --sl-color-gray-7: #f8f5ef;
+  --sl-color-black: #fffdf9;
 }
 
 :root[data-theme="dark"] {
-  --sl-color-white: #f1f5f9;
-  --sl-color-gray-1: #e2e8f0;
-  --sl-color-gray-2: #cbd5e1;
-  --sl-color-gray-3: #94a3b8;
-  --sl-color-gray-4: #64748b;
-  --sl-color-gray-5: #273244;
-  --sl-color-gray-6: #1d2633;
-  --sl-color-gray-7: #161d27;
-  --sl-color-black: #0f141c;
+  --sl-color-white: #ececec;
+  --sl-color-gray-1: #dcdcdc;
+  --sl-color-gray-2: #adadad;
+  --sl-color-gray-3: #858585;
+  --sl-color-gray-4: #565656;
+  --sl-color-gray-5: #363636;
+  --sl-color-gray-6: #1f1f1f;
+  --sl-color-gray-7: #1a1a1a;
+  --sl-color-black: #161616;
 }
 
 /* top bar: the shared bar, no rule under it */
 header.header {
   border-bottom: 0;
   padding: 0;
-  background: var(--ov-surface);
+  background: color-mix(in srgb, var(--ov-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
 }
 
 header.header .ov-bar-inner {
@@ -81,8 +82,8 @@ header.header .ov-bar-inner {
 /* sidebar: a tone step from the page, groups as plain headings, the open page as a filled row */
 #starlight__sidebar,
 .sidebar-pane {
-  border-inline-end: 0;
-  background: var(--ov-surface);
+  border-inline-end: 1px solid var(--ov-line);
+  background: var(--ov-sheet);
 }
 
 .sidebar-content {
@@ -144,8 +145,8 @@ header.header .ov-bar-inner {
 
 .sidebar-content a[aria-current="page"],
 .sidebar-content a[aria-current="page"]:hover {
-  background: var(--ov-accent);
-  color: var(--ov-accent-ink);
+  background: var(--ov-accent-soft);
+  color: var(--ov-accent);
   font-weight: 650;
 }
 
@@ -178,6 +179,7 @@ main {
 
 .content-panel {
   border-top: 0;
+  background: transparent;
 }
 
 .content-panel + .content-panel {
@@ -193,8 +195,8 @@ main {
 }
 
 main h1 {
-  font-size: clamp(2rem, 4.2vw, 3rem);
-  font-weight: 750;
+  font-size: clamp(2rem, 4.2vw, 2.75rem);
+  font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.08;
 }
@@ -210,8 +212,9 @@ main h1 {
 
 /* Interactive demo frames inside MDX docs */
 .ov-doc-demo {
-  background: var(--ov-surface);
-  border-radius: var(--ov-radius);
+  background: var(--ov-sheet);
+  border: 1px solid var(--ov-line-strong);
+  border-radius: var(--ov-radius-card);
   padding: 20px;
   margin: 24px 0;
 }
@@ -240,12 +243,14 @@ main h1 {
 
 .ov-doc-chart-stage {
   background: var(--ov-chart-surface);
+  border: 1px solid var(--ov-line);
   border-radius: var(--ov-radius);
-  padding: 8px;
+  padding: 12px;
 }
 
 .ov-doc-chart-stage .ov-chart-box,
 .ov-doc-chart-stage oviyan-chart {
+  position: relative; /* the legend, slider and tooltip are absolute: they need the chart box as their frame */
   width: 100%;
   height: 320px;
   display: block;
@@ -274,6 +279,7 @@ starlight-tabs [role="tablist"] {
 
 starlight-tabs [role="tab"] {
   border-bottom: 0;
+  box-shadow: none; /* Starlight draws its underline as a shadow, which curls up at the rounded corners */
   border-radius: var(--ov-radius);
   padding: 0.45rem 0.9rem;
   margin-inline-end: 0.25rem;
@@ -281,9 +287,16 @@ starlight-tabs [role="tab"] {
 }
 
 starlight-tabs [role="tab"][aria-selected="true"] {
+  box-shadow: none;
   background: var(--ov-accent-soft);
   color: var(--ov-accent);
-  font-weight: 700;
+  font-weight: 650;
+}
+
+/* Starlight adds a top margin to every element that follows a block sibling. Inside a chart that is the canvas
+   followed by its legend: a 16px gap that pushes the legend out of the box. */
+.sl-markdown-content .ov-doc-chart-stage * {
+  margin-top: 0;
 }
 
 /* Starlight spaces the siblings in a page; the demo frames lay out their own children */
@@ -296,7 +309,84 @@ starlight-tabs [role="tab"][aria-selected="true"] {
 /* the mobile menu button: flat, like every other control */
 starlight-menu-button button {
   box-shadow: none;
+  border: 1px solid var(--ov-line-strong);
   border-radius: var(--ov-radius);
-  background: var(--ov-surface-alt);
+  background: var(--ov-surface);
   color: var(--ov-ink);
+}
+
+/* tables: full width, padded cells, one outline with rounded corners, a tinted header row */
+.sl-markdown-content table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--ov-line-strong);
+  border-radius: var(--ov-radius-card);
+  background: var(--ov-surface);
+  font-size: 0.9375rem;
+}
+
+.sl-markdown-content :is(th, td),
+.sl-markdown-content :is(th, td):first-child,
+.sl-markdown-content :is(th, td):last-child {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ov-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.sl-markdown-content tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+
+.sl-markdown-content thead th {
+  background: var(--ov-surface-alt);
+  color: var(--ov-ink-soft);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.sl-markdown-content thead th:first-child {
+  border-top-left-radius: calc(var(--ov-radius-card) - 1px);
+}
+
+.sl-markdown-content thead th:last-child {
+  border-top-right-radius: calc(var(--ov-radius-card) - 1px);
+}
+
+.sl-markdown-content tbody tr:last-child :is(th, td):first-child {
+  border-bottom-left-radius: calc(var(--ov-radius-card) - 1px);
+}
+
+.sl-markdown-content tbody tr:last-child :is(th, td):last-child {
+  border-bottom-right-radius: calc(var(--ov-radius-card) - 1px);
+}
+
+.sl-markdown-content tbody tr:nth-child(even) {
+  background: transparent;
+}
+
+/* a narrow screen scrolls the table inside its own box instead of squeezing the columns */
+@media (max-width: 50rem) {
+  .sl-markdown-content table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+.sl-markdown-content :not(pre) > code {
+  border: 1px solid var(--ov-line);
+  border-radius: 5px;
+}
+
+/* badges: a padded pill, not a tight box */
+.sl-badge {
+  padding: 0.2em 0.75em;
+  border-radius: 999px;
+  font-family: var(--ov-font);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
 }

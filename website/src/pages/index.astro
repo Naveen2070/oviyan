@@ -40,6 +40,19 @@ const ops = [
       name="description"
       content="A Rust layout core writes a flat display list that Canvas 2D and the SVG export replay. Built for charts with millions of points."
     />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://oviyan.naveenr.in/" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/inter-latin.woff2" crossorigin="anonymous" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/jetbrains-mono-latin.woff2" crossorigin="anonymous" />
+    <meta property="og:title" content="Oviyan: a chart engine for millions of points" />
+    <meta property="og:description" content="A Rust layout core writes a flat display list that Canvas 2D and the SVG export replay." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://oviyan.naveenr.in/" />
+    <meta property="og:image" content="https://oviyan.naveenr.in/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://oviyan.naveenr.in/og.jpg" />
     <script is:inline>
       document.documentElement.classList.add("ov-js");
       (() => {
@@ -59,25 +72,33 @@ const ops = [
 
     <main>
       <section class="ov-hero">
-        <h1 data-reveal>Millions of points.<br />Smooth 60 fps.</h1>
-        <div class="ov-hero-foot">
-          <p data-reveal>
+        <div class="ov-hero-copy">
+          <span class="ov-pill" data-reveal>v0.1 · Experimental · MIT or Apache-2.0</span>
+          <h1 data-reveal><span class="ov-accent">Millions of points.</span> Smooth 60 fps.</h1>
+          <p class="ov-hero-lead" data-reveal>
             Oviyan lays a chart out in Rust and writes it as a flat display list. Canvas 2D replays that list in the
-            browser, and the same list becomes an SVG with no browser at all. Version 0.1, experimental.
+            browser, and the same list becomes an SVG with no browser at all.
           </p>
           <div class="ov-hero-actions" data-reveal>
             <a class="ov-cta" href={`${base}/getting-started/`}>Get started</a>
-            <button type="button" class="ov-install" data-copy="npm install @oviyan/chart" aria-label="Copy the install command">
-              <code>npm install @oviyan/chart</code>
-              <span data-copy-label>Copy</span>
-            </button>
+            <a class="ov-cta-2" href="https://github.com/Naveen2070/oviyan">GitHub</a>
+            <a class="ov-link" href={`${base}/reference/display-list/`}>Display list</a>
+          </div>
+          <div class="ov-frame" data-reveal>
+            <div class="ov-frame-bar">
+              <span>Terminal</span>
+              <button type="button" class="ov-copy" data-copy="npm install @oviyan/chart" aria-label="Copy the install command">
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <pre><code>$ npm install @oviyan/chart</code></pre>
           </div>
         </div>
+        <HeroChart />
       </section>
 
-      <section class="ov-field ov-field-surface" aria-label="Live chart">
-        <HeroChart />
-        <ul class="ov-facts">
+      <section class="ov-field" aria-label="Key figures" style="padding-top: 0">
+        <ul class="ov-facts ov-card">
           {
             facts.map((f) => (
               <li data-reveal>
@@ -93,9 +114,10 @@ const ops = [
       </section>
 
       <section class="ov-field" id="how">
-        <div class="ov-split">
+        <p class="ov-eyebrow">How it works</p>
+        <h2 class="ov-field-title" data-reveal>The core draws nothing. It writes a list.</h2>
+        <div class="ov-split" style="margin-top: 28px">
           <div class="ov-split-text">
-            <h2 data-reveal>The core draws nothing. It writes a list.</h2>
             <p>
               Typed arrays build a min/max pyramid once, so a window of any size costs one pair of values per pixel
               column and keeps every peak and gap. The Rust core turns that into scales, ticks, time zones, a legend and
@@ -109,8 +131,9 @@ const ops = [
           </div>
           <ol class="ov-ops" aria-label="The six operations of display list v0">
             {
-              ops.map(([name, text]) => (
-                <li data-reveal>
+              ops.map(([name, text], i) => (
+                <li class="ov-card" data-reveal>
+                  <em>{String(i + 1).padStart(2, "0")}</em>
                   <strong>{name}</strong>
                   <span>{text}</span>
                 </li>
@@ -120,58 +143,61 @@ const ops = [
         </div>
       </section>
 
-      <section class="ov-field ov-field-surface" id="built">
+      <section class="ov-field" id="built">
+        <p class="ov-eyebrow">Built on it</p>
         <h2 class="ov-field-title" data-reveal>Three dashboards, built on it.</h2>
         <p class="ov-field-lead" data-reveal>
           A plant monitor, an energy report and a one-million-point explorer, each written in plain JavaScript, in React
           and in Angular, on generated sample data.
         </p>
         <div class="ov-shots">
-          <figure class="ov-shot-wide" data-reveal>
-            <img src={`${base}/images/showcase-plant.png`} width="1100" height="900" loading="lazy" alt="Plant monitor: three line series on three y axes with a time axis, a legend and a range slider" />
+          <figure class="ov-card" data-reveal>
+            <a href={`${base}/images/showcase-plant.png`} target="_blank" rel="noopener" aria-label="Open the full screenshot"><img src={`${base}/images/showcase-plant.png`} width="1100" height="900" loading="lazy" alt="Plant monitor: three line series on three y axes with a time axis, a legend and a range slider" /></a>
             <figcaption>Plant monitor: a time axis in India time, three y axes, a legend and a range slider.</figcaption>
           </figure>
-          <figure data-reveal>
-            <img src={`${base}/images/showcase-report.png`} width="1100" height="900" loading="lazy" alt="Energy report: monthly bars and a line on two y axes" />
+          <figure class="ov-card" data-reveal>
+            <a href={`${base}/images/showcase-report.png`} target="_blank" rel="noopener" aria-label="Open the full screenshot"><img src={`${base}/images/showcase-report.png`} width="1100" height="900" loading="lazy" alt="Energy report: monthly bars and a line on two y axes" /></a>
             <figcaption>Energy report: bars and a line on two axes, with series toggles.</figcaption>
           </figure>
-          <figure data-reveal>
-            <img src={`${base}/images/showcase-explorer.png`} width="1100" height="1190" loading="lazy" alt="High-rate explorer: three linked charts of one million points each" />
+          <figure class="ov-card" data-reveal>
+            <a href={`${base}/images/showcase-explorer.png`} target="_blank" rel="noopener" aria-label="Open the full screenshot"><img src={`${base}/images/showcase-explorer.png`} width="1100" height="1190" loading="lazy" alt="High-rate explorer: three linked charts of one million points each" /></a>
             <figcaption>Explorer: three linked charts of one million points each.</figcaption>
           </figure>
         </div>
         <a class="ov-link" href="https://github.com/Naveen2070/oviyan/tree/main/showcase">Source of the dashboards</a>
       </section>
 
-      <section class="ov-field ov-field-tint" id="frameworks">
+      <section class="ov-field" id="frameworks">
+        <p class="ov-eyebrow">Frameworks</p>
         <h2 class="ov-field-title" data-reveal>One chart, three frameworks.</h2>
         <div class="ov-fw">
-          <article data-reveal>
+          <article class="ov-card" data-reveal>
             <h3>Vanilla TypeScript</h3>
             <p>No dependencies. Load the engine deferred, async or sync.</p>
-            <pre class="ov-code"><code>{`import { createChart } from "@oviyan/chart";
+            <div class="ov-frame"><div class="ov-frame-bar"><span>TypeScript</span></div><pre><code>{`import { createChart } from "@oviyan/chart";
+import { attachInteraction } from "@oviyan/chart/interact";
 
-createChart(el, {
+const chart = createChart(el, {
   series: [{ type: "line", x, y }],
-  interactive: true,
-});`}</code></pre>
+});
+attachInteraction(chart, { slider: true });`}</code></pre></div>
             <a class="ov-link" href={`${base}/frameworks/vanilla/`}>Vanilla guide and demo</a>
           </article>
-          <article data-reveal>
+          <article class="ov-card" data-reveal>
             <h3>React 18 and 19</h3>
             <p>A typed <code>&lt;Chart /&gt;</code> component and a <code>useViewport</code> hook.</p>
-            <pre class="ov-code"><code>{`import { Chart } from "@oviyan/react";
+            <div class="ov-frame"><div class="ov-frame-bar"><span>TSX</span></div><pre><code>{`import { Chart } from "@oviyan/react";
 
-<Chart series={series} interactive slider />`}</code></pre>
+<Chart series={series} interactive slider />`}</code></pre></div>
             <a class="ov-link" href={`${base}/frameworks/react/`}>React guide and demo</a>
           </article>
-          <article data-reveal>
+          <article class="ov-card" data-reveal>
             <h3>Angular 21 and 22</h3>
             <p>A signal-based standalone component, with an <code>ng add</code> setup.</p>
-            <pre class="ov-code"><code>{`<oviyan-chart
+            <div class="ov-frame"><div class="ov-frame-bar"><span>HTML</span></div><pre><code>{`<oviyan-chart
   [series]="series"
   [interactive]="true"
-/>`}</code></pre>
+/>`}</code></pre></div>
             <a class="ov-link" href={`${base}/frameworks/angular/`}>Angular guide and demo</a>
           </article>
         </div>
@@ -181,17 +207,14 @@ createChart(el, {
     </main>
 
     <footer class="ov-footer">
-      <div class="ov-footer-top">
-        <p>Oviyan is released under MIT or Apache-2.0.</p>
-        <nav aria-label="Footer">
-          <a href={`${base}/getting-started/`}>Docs</a>
-          <a href={`${base}/reference/web-api/`}>Web API</a>
-          <a href={`${base}/reference/svg-export/`}>SVG export</a>
-          <a href={`${base}/reference/architecture-decisions/`}>Decisions</a>
-          <a href="https://github.com/Naveen2070/oviyan">GitHub</a>
-        </nav>
-      </div>
-      <div class="ov-footer-name" aria-hidden="true">ஓவியன்</div>
+      <span>Oviyan (ஓவியன்) · v0.1 · MIT or Apache-2.0</span>
+      <nav aria-label="Footer">
+        <a href={`${base}/getting-started/`}>Docs</a>
+        <a href={`${base}/reference/web-api/`}>Web API</a>
+        <a href={`${base}/reference/svg-export/`}>SVG export</a>
+        <a href={`${base}/reference/architecture-decisions/`}>Decisions</a>
+        <a href="https://github.com/Naveen2070/oviyan">GitHub</a>
+      </nav>
     </footer>
 
     <script is:inline>

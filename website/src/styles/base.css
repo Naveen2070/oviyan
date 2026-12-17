@@ -1,20 +1,77 @@
 /*
- * Shared by the landing page and the docs: the top bar, the theme toggle and the controls.
- * No hairlines, no shadows at rest: the bar is a step in tone from the page under it.
+ * Shared by the landing page and the docs: the page canvas, the top bar, the theme toggle and
+ * the controls. Surfaces take a 1px border; shadows are only for things that float.
  */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* thin scrollbars without the arrow buttons: the default ones put a small grey square in each corner of a code frame */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ov-line-strong) transparent;
+}
+
+/* the canvas: the page tone, a chart grid (fine lines every 14px, stronger every 70px), two soft colour washes
+   and a faint data curve behind the top of every page. All of it is behind the content and fades out downward. */
+html {
+  background-color: var(--ov-bg);
+}
+
+/* transparent, so the washes and grid behind the content show through */
+body {
+  background: transparent !important;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 36rem at 88% -8%, color-mix(in srgb, var(--ov-accent) 16%, transparent), transparent 70%),
+    radial-gradient(48rem 30rem at -6% 12%, color-mix(in srgb, var(--ov-orange, #d9621e) 9%, transparent), transparent 70%),
+    linear-gradient(var(--ov-grid) 1px, transparent 1px) 0 0 / 70px 70px,
+    linear-gradient(90deg, var(--ov-grid) 1px, transparent 1px) 0 0 / 70px 70px,
+    linear-gradient(color-mix(in srgb, var(--ov-grid) 45%, transparent) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ov-grid) 45%, transparent) 1px, transparent 1px) 0 0 / 14px 14px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 35%, transparent 85%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 35%, transparent 85%);
+  opacity: 0.7;
+}
+
+/* the data curve: a solid line and a dashed one, tinted with the accent through a mask */
+body::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 520px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ov-accent);
+  opacity: 0.1;
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%201600%20360'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%20250%20C90%20250%20110%20120%20200%20130%20S330%20270%20420%20220%20S560%2060%20650%2090%20S780%20230%20880%20200%20S1020%2040%201120%2070%20S1250%20210%201340%20170%20S1500%2090%201600%20110'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'2'%2F%3E%3Cpath%20d%3D'M0%20300%20C120%20290%20160%20220%20260%20235%20S400%20310%20500%20280%20S650%20170%20760%20190%20S900%20290%201000%20265%20S1160%20150%201260%20170%20S1460%20250%201600%20215'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.5'%20stroke-dasharray%3D'5%207'%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat, linear-gradient(to bottom, #000 40%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%201600%20360'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%20250%20C90%20250%20110%20120%20200%20130%20S330%20270%20420%20220%20S560%2060%20650%2090%20S780%20230%20880%20200%20S1020%2040%201120%2070%20S1250%20210%201340%20170%20S1500%2090%201600%20110'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'2'%2F%3E%3Cpath%20d%3D'M0%20300%20C120%20290%20160%20220%20260%20235%20S400%20310%20500%20280%20S650%20170%20760%20190%20S900%20290%201000%20265%20S1160%20150%201260%20170%20S1460%20250%201600%20215'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.5'%20stroke-dasharray%3D'5%207'%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat, linear-gradient(to bottom, #000 40%, transparent);
+  mask-composite: intersect;
+}
+
 .ov-bar {
   position: sticky;
   top: 0;
   z-index: 40;
   height: var(--ov-bar);
-  background: var(--ov-surface);
+  background: color-mix(in srgb, var(--ov-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ov-line);
   color: var(--ov-ink);
 }
 
 .ov-bar-inner {
   display: flex;
   align-items: center;
-  gap: clamp(12px, 2vw, 32px);
+  gap: clamp(12px, 2vw, 28px);
   height: 100%;
   padding: 0 var(--ov-pad);
 }
@@ -24,8 +81,8 @@
   align-items: center;
   gap: 10px;
   color: var(--ov-ink);
-  font-size: 1.0625rem;
-  font-weight: 750;
+  font-size: 1rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   text-decoration: none;
 }
@@ -38,16 +95,26 @@
 .ov-brand-mark {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--ov-radius);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   background: var(--ov-accent);
   color: var(--ov-accent-ink);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
 }
 
+.ov-brand-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--ov-line-strong);
+  border-radius: 999px;
+  color: var(--ov-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* the same bar on every page: brand and links on the left, search (docs only) and buttons on the right */
 .ov-bar-links {
   display: flex;
   align-items: center;
@@ -56,10 +123,11 @@
 
 .ov-bar-link {
   padding: 8px 12px;
+  line-height: 1.25;
   border-radius: var(--ov-radius);
   color: var(--ov-ink-soft);
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   transition: background-color 140ms ease, color 140ms ease;
 }
@@ -85,8 +153,8 @@
 .ov-icon-btn {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: var(--ov-radius);
@@ -102,8 +170,8 @@
 }
 
 .ov-icon-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -130,21 +198,25 @@
   .ov-bar-links {
     display: none;
   }
+
+  .ov-brand-tag {
+    display: none;
+  }
 }
 
 /* controls */
 .ov-btn {
   appearance: none;
-  border: 0;
+  border: 1px solid var(--ov-line-strong);
   border-radius: var(--ov-radius);
-  background: var(--ov-surface-alt);
+  background: var(--ov-surface);
   color: var(--ov-ink);
   font: inherit;
-  font-size: 0.875rem;
-  font-weight: 650;
-  padding: 8px 14px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 6px 12px;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 100ms ease;
 }
 
 .ov-btn:hover {
@@ -156,21 +228,28 @@
 }
 
 .ov-btn.is-active {
-  background: var(--ov-accent);
-  color: var(--ov-accent-ink);
+  border-color: var(--ov-accent);
+  background: var(--ov-accent-soft);
+  color: var(--ov-accent);
 }
 
+/* a row of choices sharing one outline */
 .ov-seg {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  overflow: hidden;
+  border: 1px solid var(--ov-line-strong);
   border-radius: var(--ov-radius);
-  background: var(--ov-surface-alt);
+  background: var(--ov-surface);
 }
 
 .ov-seg .ov-btn {
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  padding: 6px 12px;
+}
+
+.ov-seg .ov-btn + .ov-btn {
+  border-left: 1px solid var(--ov-line-strong);
 }
 
 .ov-seg .ov-btn:hover {
@@ -178,11 +257,22 @@
 }
 
 .ov-seg .ov-btn.is-active {
-  background: var(--ov-accent);
+  background: var(--ov-accent-soft);
+  color: var(--ov-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
   }
+}
+
+/* Starlight puts a 1rem top margin on any element that follows a sibling in the docs; keep the buttons of a row level */
+.ov-seg > *,
+.sl-markdown-content .ov-seg > * {
+  margin: 0;
+}
+
+.ov-btn {
+  user-select: none;
 }

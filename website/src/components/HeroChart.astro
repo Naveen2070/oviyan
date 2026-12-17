@@ -30,6 +30,8 @@
 
 <script>
   import { createChart, type ChartHandle, type Series } from "@oviyan/chart";
+  import { attachHover } from "@oviyan/chart/hover";
+  import { attachInteraction } from "@oviyan/chart/interact";
   import { generateHighRateWave } from "../data/samples";
 
   const container = document.getElementById("ov-hero-chart");
@@ -47,7 +49,7 @@
     const getPalette = () => {
       const dark = document.documentElement.getAttribute("data-theme") === "dark";
       return {
-        signal: dark ? "#5B93D6" : "#2C5282",
+        signal: dark ? "#7AA5FF" : "#2D5CC4",
         envelope: dark ? "#F08843" : "#D9621E",
       };
     };
@@ -73,10 +75,6 @@
       xAxis: { type: "time" },
       yAxis: [{ unit: "mV" }],
       legend: { position: "bottom", layout: "line" },
-      interactive: true,
-      drag: activeDrag,
-      slider: true,
-      tooltip: { mode: "grouped" },
       onViewportChange: (ev) => {
         if (windowEl) {
           windowEl.textContent = `Window: ${formatTime(ev.min)} → ${formatTime(ev.max)}`;
@@ -86,6 +84,12 @@
         if (statusEl) statusEl.textContent = `Error: ${msg}`;
       },
     });
+
+    // input and tooltip are separate entries, attached to the handle; tooltip: true makes a pan wait for a few pixels
+    let detachInput = attachInteraction(chart, { drag: activeDrag, slider: true, tooltip: true });
+    attachHover(chart, () => ({
+      tooltip: { mode: "grouped", formatY: (y, s) => `${y.toFixed(1)}${s.unit ? ` ${s.unit}` : ""}` },
+    }));
 
     chart.ready.then(() => {
       const elapsed = (performance.now() - startMs).toFixed(1);
@@ -98,7 +102,6 @@
       const t0 = performance.now();
       chart.update({
         series: getSeries(activePoints),
-        drag: activeDrag,
       });
       const dt = (performance.now() - t0).toFixed(1);
       if (statusEl) {
@@ -123,7 +126,8 @@
         if (next === activeDrag) return;
         activeDrag = next;
         dragButtons.forEach((b) => b.classList.toggle("is-active", b === btn));
-        chart.update({ drag: activeDrag });
+        detachInput();
+        detachInput = attachInteraction(chart, { drag: activeDrag, slider: true, tooltip: true });
       });
     });
 

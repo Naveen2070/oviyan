@@ -27,6 +27,7 @@ export function ReactChartDemo() {
   const chartRef = useRef<ChartViewportHandle>(null);
   const view = useViewport(chartRef);
   const [drag, setDrag] = useState<"pan" | "zoom">("pan");
+  const [mode, setMode] = useState<"grouped" | "solo">("grouped");
 
   const series = useMemo<Series[]>(
     () => [
@@ -75,7 +76,7 @@ export function ReactChartDemo() {
           interactive
           slider
           drag={drag}
-          tooltip={{ mode: "grouped" }}
+          tooltip={{ mode, formatY: (y, s) => `${y.toFixed(1)}${s.unit ? ` ${s.unit}` : ""}` }}
         />
       </div>
       <div className="ov-doc-controls">
@@ -99,6 +100,12 @@ export function ReactChartDemo() {
           onClick={() => chartRef.current?.setViewport({ min: end - DAY, max: end })}
         >
           Last 24h
+        </button>
+        <button type="button" className={mode === "grouped" ? "ov-btn is-active" : "ov-btn"} onClick={() => setMode("grouped")}>
+          Grouped tooltip
+        </button>
+        <button type="button" className={mode === "solo" ? "ov-btn is-active" : "ov-btn"} onClick={() => setMode("solo")}>
+          Solo tooltip
         </button>
         <button type="button" className="ov-btn" onClick={() => chartRef.current?.clearViewport()}>
           Reset

@@ -3,7 +3,7 @@ title: Hover tooltips
 description: Configure grouped or solo hover tooltips, custom formatters, and custom DOM renderers.
 ---
 
-Pass `tooltip` to enable the hover overlay (`@oviyan/chart/hover`), which renders crosshairs, active point markers, and a floating tooltip on mouse and touch interactions.
+Set `tooltip` to enable the hover overlay (`@oviyan/chart/hover`), which renders crosshairs, active point markers, and a floating tooltip on mouse and touch interactions. The React and Angular components take `tooltip` as a prop. With `createChart`, attach it yourself: `attachHover(chart, () => ({ tooltip: { mode: "grouped" } }))` returns the function that turns it off.
 
 ## Modes
 

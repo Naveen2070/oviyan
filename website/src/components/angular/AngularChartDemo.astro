@@ -6,7 +6,7 @@
     id="ov-angular-demo-frame"
     src="/demos/angular/index.html"
     title="Live Angular @oviyan/angular chart demo"
-    style="width: 100%; height: 440px; border: 0; display: block;"
+    style="width: 100%; height: 520px; border: 0; display: block;"
     loading="lazy"
   ></iframe>
 </div>
@@ -22,6 +22,12 @@
     const sync = () => {
       frame.contentWindow?.postMessage({ type: "oviyan-theme", theme: getTheme() }, window.location.origin);
     };
+
+    // the demo reports its content height, so the frame fits it with no scrollbar of its own
+    window.addEventListener("message", (e) => {
+      if (e.origin !== window.location.origin || e.source !== frame.contentWindow) return;
+      if (e.data?.type === "oviyan-height" && Number.isFinite(e.data.height)) frame.style.height = Math.ceil(e.data.height) + "px";
+    });
 
     frame.addEventListener("load", sync);
     const observer = new MutationObserver(sync);

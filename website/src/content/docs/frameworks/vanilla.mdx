@@ -11,23 +11,31 @@ import VanillaChartDemo from "../../../components/vanilla/VanillaChartDemo.astro
 
 ## Quick example
 
-```ts
-import { createChart, initOviyan } from "@oviyan/chart";
+The same chart in all three frameworks: a 7-day solar plant with three y axes (kW, W/m², °C), a time axis in India time, a legend that toggles series, a grouped hover tooltip, wheel zoom, drag pan and a range slider. `t` is epoch milliseconds; `power`, `irradiance` and `temp` are `Float32Array`s of the same length.
 
-await initOviyan(); // optional: enables mode: "sync"
+```ts
+import { createChart } from "@oviyan/chart";
+import { attachInteraction } from "@oviyan/chart/interact";
+import { attachHover } from "@oviyan/chart/hover";
 
 const chart = createChart(document.getElementById("chart")!, {
-  mode: "sync",
   series: [
-    { type: "bar", id: "gen", name: "Generation", y: [140, 152, 168] },
-    { type: "line", id: "avail", name: "Availability", y: [98.2, 99.1, 98.7], yAxis: 1 },
+    { type: "line", id: "power", name: "AC power", x: t, y: power },
+    { type: "line", id: "irradiance", name: "Irradiance", x: t, y: irradiance, yAxis: 1 },
+    { type: "line", id: "temp", name: "Module temp", x: t, y: temp, yAxis: 2 },
   ],
-  xAxis: { type: "category", categories: ["Jan", "Feb", "Mar"] },
-  yAxis: [{ unit: "MWh", min: 0 }, { unit: "%", side: "right", min: 90, max: 100 }],
+  xAxis: { type: "time", tz: "Asia/Kolkata", minRange: 30 * 60_000 },
+  yAxis: [{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C" }],
   colorAxisUnits: true,
-  interactive: true,
-  tooltip: { mode: "grouped" },
+  legend: { position: "bottom", layout: "line" },
 });
+
+// input and hover are separate entries; each returns a function that turns it off
+const detachInput = attachInteraction(chart, { drag: "pan", slider: true });
+const detachHover = attachHover(chart, () => ({ tooltip: { mode: "grouped" } }));
+
+chart.setViewport({ min: t[t.length - 1] - 86_400_000, max: t[t.length - 1] }); // last 24 h
+chart.clearViewport(); // reset
 ```
 
 ## Handle methods

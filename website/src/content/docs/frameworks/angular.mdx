@@ -19,9 +19,11 @@ This installs `@oviyan/angular` and `@oviyan/chart`, and configures `angular.jso
 
 ## Quick example
 
+The same chart in all three frameworks: a 7-day solar plant with three y axes (kW, W/m², °C), a time axis in India time, a legend that toggles series, a grouped hover tooltip, wheel zoom, drag pan and a range slider. `t` is epoch milliseconds; `power`, `irradiance` and `temp` are `Float32Array`s of the same length.
+
 ```ts
-import { Component, signal, viewChild } from "@angular/core";
-import { OviyanChartComponent, type Series, type ViewportEvent } from "@oviyan/angular";
+import { Component, viewChild } from "@angular/core";
+import { OviyanChartComponent, type Legend, type Series, type XAxis, type YAxis } from "@oviyan/angular";
 
 @Component({
   selector: "app-plant-chart",
@@ -29,21 +31,32 @@ import { OviyanChartComponent, type Series, type ViewportEvent } from "@oviyan/a
   template: `
     <oviyan-chart
       [series]="series"
-      [xAxis]="{ type: 'time', tz: 'Asia/Kolkata' }"
+      [xAxis]="xAxis"
+      [yAxis]="yAxis"
+      [colorAxisUnits]="true"
+      [legend]="legend"
       [interactive]="true"
       [slider]="true"
-      [drag]="drag()"
-      (viewportChange)="onViewport($event)"
+      drag="pan"
+      [tooltip]="{ mode: 'grouped' }"
     />
+    <button (click)="last24h()">Last 24h</button>
+    <button (click)="chart().clearViewport()">Reset</button>
   `,
 })
 export class PlantChartComponent {
   readonly chart = viewChild.required(OviyanChartComponent);
-  readonly drag = signal<"pan" | "zoom">("pan");
-  readonly series: Series[] = [{ type: "line", name: "AC power", x: [0, 1, 2], y: [10, 24, 18] }];
+  readonly series: Series[] = [
+    { type: "line", id: "power", name: "AC power", x: t, y: power },
+    { type: "line", id: "irradiance", name: "Irradiance", x: t, y: irradiance, yAxis: 1 },
+    { type: "line", id: "temp", name: "Module temp", x: t, y: temp, yAxis: 2 },
+  ];
+  readonly xAxis: XAxis = { type: "time", tz: "Asia/Kolkata", minRange: 30 * 60_000 };
+  readonly yAxis: YAxis[] = [{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C" }];
+  readonly legend: Legend = { position: "bottom", layout: "line" };
 
-  onViewport(event: ViewportEvent): void {
-    console.log(event.min, event.max, event.final);
+  last24h(): void {
+    this.chart().setViewport({ min: t[t.length - 1] - 86_400_000, max: t[t.length - 1] });
   }
 }
 ```

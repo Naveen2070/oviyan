@@ -35,15 +35,19 @@ Oviyan renders line, bar, and mixed charts from a shared Rust + WebAssembly layo
   <TabItem label="Vanilla TS">
     ```ts
     import { createChart } from "@oviyan/chart";
+    import { attachHover } from "@oviyan/chart/hover";
+    import { attachInteraction } from "@oviyan/chart/interact";
 
     const chart = createChart(document.getElementById("chart")!, {
       series: [
         { type: "line", name: "Input", y: [3, 7, 5, 9, 1] },
         { type: "line", name: "Output", y: [2, 6, 6, 7, 3] },
       ],
-      interactive: true,
-      tooltip: { mode: "grouped" },
     });
+
+    // zoom, pan and the tooltip are separate entries you attach to the handle
+    attachInteraction(chart, { tooltip: true });
+    attachHover(chart, () => ({ tooltip: { mode: "grouped" } }));
     ```
   </TabItem>
   <TabItem label="React">

@@ -1,0 +1,146 @@
+---
+// Four small live charts, one per group of features. They are plain @oviyan/chart code, the same on every framework.
+const cards = [
+  { id: "points", title: "A million points", note: "Wheel zoom, drag pan and the range slider on 1,000,000 points per series." },
+  { id: "mixed", title: "Bars, lines and two axes", note: "Click a legend entry to hide a series; double-click to solo it. Hover for values." },
+  { id: "time", title: "Time axis and zones", note: "Same data, drawn in the zone you pick. The axis ticks on calendar boundaries." },
+  { id: "linked", title: "Linked charts", note: "Two charts share one x window: zoom either one and the other follows." },
+];
+---
+
+<div class="ov-gallery">
+  {cards.map((c) => (
+    <div class="ov-doc-demo">
+      <div class="ov-doc-demo-head">
+        <h3 class="ov-doc-demo-title">{c.title}</h3>
+        {c.id === "time" && (
+          <span class="ov-seg" role="group" aria-label="Time zone">
+            <button type="button" class="ov-btn is-active" data-tz="Asia/Kolkata">Kolkata</button>
+            <button type="button" class="ov-btn" data-tz="UTC">UTC</button>
+            <button type="button" class="ov-btn" data-tz="America/New_York">New York</button>
+          </span>
+        )}
+      </div>
+      <div class="ov-doc-chart-stage">
+        {c.id === "linked" ? (
+          <div>
+            <div class="ov-chart-box" id="ov-feat-linked-a" style="height: 170px"></div>
+            <div class="ov-chart-box" id="ov-feat-linked-b" style="height: 170px; margin-top: 8px"></div>
+          </div>
+        ) : (
+          <div class="ov-chart-box" id={`ov-feat-${c.id}`} style="height: 300px"></div>
+        )}
+      </div>
+      <p class="ov-doc-note">{c.note}</p>
+    </div>
+  ))}
+</div>
+
+<script>
+  import { createChart } from "@oviyan/chart";
+  import { attachHover } from "@oviyan/chart/hover";
+  import { attachInteraction } from "@oviyan/chart/interact";
+  import { generateHighRateWave, generateMonthlyEnergy, generateSolarWeek, OVIYAN_COLORS } from "../data/samples";
+
+  const el = (id: string) => document.getElementById(id);
+  const fmt = (y: number, s: { unit?: string }) => `${y.toFixed(1)}${s.unit ? ` ${s.unit}` : ""}`;
+  const hover = (c: ReturnType<typeof createChart>) => attachHover(c, () => ({ tooltip: { mode: "grouped", formatY: fmt } }));
+
+  const points = el("ov-feat-points");
+  if (points) {
+    const w = generateHighRateWave(1_000_000);
+    const c = createChart(points, {
+      series: [
+        { type: "line", id: "s", name: "Signal", x: w.x, y: w.signal, color: OVIYAN_COLORS.power },
+        { type: "line", id: "e", name: "Envelope", x: w.x, y: w.envelope, color: OVIYAN_COLORS.irradiance },
+      ],
+      xAxis: { type: "time", tz: "UTC" },
+      yAxis: [{ unit: "mV" }],
+      legend: { position: "bottom", layout: "line" },
+    });
+    attachInteraction(c, { slider: true });
+    hover(c);
+  }
+
+  const mixed = el("ov-feat-mixed");
+  if (mixed) {
+    const r = generateMonthlyEnergy();
+    const c = createChart(mixed, {
+      series: [
+        { type: "bar", id: "gen", name: "Generation", y: r.generation, color: OVIYAN_COLORS.power },
+        { type: "bar", id: "target", name: "Target", y: r.target, color: OVIYAN_COLORS.target },
+        { type: "line", id: "avail", name: "Availability", y: r.availability, yAxis: 1, color: OVIYAN_COLORS.availability },
+      ],
+      xAxis: { type: "category", categories: r.months },
+      yAxis: [{ unit: "MWh", min: 0 }, { unit: "%", side: "right", min: 90, max: 100 }],
+      colorAxisUnits: true,
+      legend: { position: "bottom", layout: "line" },
+    });
+    hover(c);
+  }
+
+  const time = el("ov-feat-time");
+  if (time) {
+    const w = generateSolarWeek(3);
+    const c = createChart(time, {
+      series: [{ type: "line", id: "p", name: "AC power", x: w.t, y: w.power, color: OVIYAN_COLORS.power }],
+      xAxis: { type: "time", tz: "Asia/Kolkata" },
+      yAxis: [{ unit: "kW" }],
+    });
+    attachInteraction(c, {});
+    hover(c);
+    const btns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tz]"));
+    btns.forEach((b) =>
+      b.addEventListener("click", () => {
+        btns.forEach((o) => o.classList.toggle("is-active", o === b));
+        c.update({ xAxis: { type: "time", tz: b.dataset.tz } });
+      }),
+    );
+  }
+
+  const a = el("ov-feat-linked-a");
+  const b = el("ov-feat-linked-b");
+  if (a && b) {
+    const w = generateSolarWeek(3);
+    // the same labelWidth on both y axes lines the two plots up
+    const common = { group: "ov-feat", xAxis: { type: "time" as const, tz: "Asia/Kolkata" } };
+    const ca = createChart(a, {
+      ...common,
+      series: [{ type: "line", id: "p", name: "AC power", x: w.t, y: w.power, color: OVIYAN_COLORS.power }],
+      yAxis: [{ unit: "kW", labelWidth: 56 }],
+    });
+    const cb = createChart(b, {
+      ...common,
+      series: [{ type: "line", id: "t", name: "Module temp", x: w.t, y: w.moduleTemp, color: OVIYAN_COLORS.temperature }],
+      yAxis: [{ unit: "°C", labelWidth: 56 }],
+    });
+    attachInteraction(ca, {});
+    attachInteraction(cb, { slider: true });
+    hover(ca);
+    hover(cb);
+  }
+</script>
+
+<style is:global>
+  .ov-gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin: 1.5rem 0;
+  }
+  .ov-gallery .ov-doc-demo {
+    margin: 0;
+  }
+  .ov-gallery .ov-doc-note {
+    margin: 0;
+    padding: 0 0 4px;
+    color: var(--ov-ink-2, var(--sl-color-gray-2));
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+  @media (max-width: 62rem) {
+    .ov-gallery {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

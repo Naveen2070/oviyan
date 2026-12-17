@@ -3,7 +3,7 @@ title: Zoom, pan & linked charts
 description: Configure wheel zoom, drag pan/box-zoom, pinch gestures, keyboard shortcuts, slider strip, and linked chart groups.
 ---
 
-Enable user navigation with `interactive: true`. The `@oviyan/chart/interact` entry is lazy-loaded only when `interactive` is turned on.
+Enable user navigation with `interactive: true` on the React and Angular components. With `createChart`, call `attachInteraction(chart, { drag, slider })` from `@oviyan/chart/interact`, which returns the function that turns it off. The input code is a separate entry, loaded only when you ask for it.
 
 ## Gestures & controls
 
@@ -31,10 +31,12 @@ xAxis: {
 Charts sharing the same `group` string synchronize their x viewport and redraw in the same animation frame. To align stacked plots vertically across charts with different y-axis label digits, pass the same `yAxis[].labelWidth`:
 
 ```ts
-const shared = { group: "plant-explorer", interactive: true };
+const shared = { group: "plant-explorer" };
 
-createChart(elA, { ...shared, series: [seriesA], yAxis: [{ unit: "A", labelWidth: 56 }] });
-createChart(elB, { ...shared, series: [seriesB], yAxis: [{ unit: "V", labelWidth: 56 }] });
+const a = createChart(elA, { ...shared, series: [seriesA], yAxis: [{ unit: "A", labelWidth: 56 }] });
+const b = createChart(elB, { ...shared, series: [seriesB], yAxis: [{ unit: "V", labelWidth: 56 }] });
+attachInteraction(a);
+attachInteraction(b);
 ```
 
 See the [Web API](/reference/web-api) and [ADR 0017](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0017-viewport-and-groups.md) for full viewport and group rules.

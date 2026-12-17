@@ -3,61 +3,80 @@
 
 <div class="ov-doc-demo">
   <div class="ov-doc-demo-head">
-    <h3 class="ov-doc-demo-title">Live Vanilla Demo — Mixed Bars &amp; Availability Line</h3>
+    <h3 class="ov-doc-demo-title">Live Vanilla Demo — 7-Day Solar Plant (3 Y Axes)</h3>
     <span class="ov-doc-demo-badge">@oviyan/chart</span>
   </div>
   <div class="ov-doc-chart-stage">
     <div id="ov-vanilla-demo" class="ov-chart-box" aria-label="Vanilla Oviyan chart demo"></div>
   </div>
   <div class="ov-doc-controls">
-    <button type="button" class="ov-btn is-active" data-vanilla-mode="grouped">Grouped tooltip</button>
-    <button type="button" class="ov-btn" data-vanilla-mode="solo">Solo tooltip</button>
-    <button type="button" class="ov-btn" data-vanilla-reset>Reset zoom</button>
-    <span class="ov-readout" data-vanilla-readout>Ready</span>
+    <button type="button" class="ov-btn is-active" data-drag="pan">Pan</button>
+    <button type="button" class="ov-btn" data-drag="zoom">Zoom box</button>
+    <button type="button" class="ov-btn" data-last24>Last 24h</button>
+    <button type="button" class="ov-btn is-active" data-tip="grouped">Grouped tooltip</button>
+    <button type="button" class="ov-btn" data-tip="solo">Solo tooltip</button>
+    <button type="button" class="ov-btn" data-reset>Reset</button>
+    <span class="ov-readout" data-readout>Visible span: 168h</span>
   </div>
 </div>
 
 <script>
   import { createChart } from "@oviyan/chart";
-  import { generateMonthlyEnergy, OVIYAN_COLORS } from "../../data/samples";
+  import { attachHover } from "@oviyan/chart/hover";
+  import { attachInteraction } from "@oviyan/chart/interact";
+  import { generateSolarWeek, OVIYAN_COLORS } from "../../data/samples";
 
   const host = document.getElementById("ov-vanilla-demo");
-  const readout = document.querySelector<HTMLElement>("[data-vanilla-readout]");
-  const modeBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-vanilla-mode]"));
-  const resetBtn = document.querySelector<HTMLButtonElement>("[data-vanilla-reset]");
+  const readout = document.querySelector<HTMLElement>("[data-readout]");
+  const dragBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-drag]"));
+  const tipBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tip]"));
 
   if (host) {
-    const report = generateMonthlyEnergy();
+    const week = generateSolarWeek();
+    const end = week.t[week.t.length - 1];
+    const DAY = 86_400_000;
     const chart = createChart(host, {
       series: [
-        { type: "bar", id: "gen", name: "Generation", y: report.generation, color: OVIYAN_COLORS.power },
-        { type: "bar", id: "target", name: "Target", y: report.target, color: OVIYAN_COLORS.target },
-        { type: "line", id: "avail", name: "Availability", y: report.availability, yAxis: 1, color: OVIYAN_COLORS.availability },
+        { type: "line", id: "power", name: "AC power", x: week.t, y: week.power, color: OVIYAN_COLORS.power },
+        { type: "line", id: "irradiance", name: "Irradiance", x: week.t, y: week.irradiance, color: OVIYAN_COLORS.irradiance, yAxis: 1 },
+        { type: "line", id: "temp", name: "Module temp", x: week.t, y: week.moduleTemp, color: OVIYAN_COLORS.temperature, yAxis: 2 },
       ],
-      xAxis: { type: "category", categories: report.months },
-      yAxis: [{ unit: "MWh", min: 0 }, { unit: "%", side: "right", min: 90, max: 100 }],
+      xAxis: { type: "time", tz: "Asia/Kolkata", minRange: 30 * 60_000 },
+      yAxis: [{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C" }],
       colorAxisUnits: true,
       legend: { position: "bottom", layout: "line" },
-      interactive: true,
-      tooltip: { mode: "grouped" },
       onViewportChange: (ev) => {
-        if (readout) {
-          readout.textContent = `x: ${ev.min.toFixed(1)} .. ${ev.max.toFixed(1)}`;
-        }
+        if (readout) readout.textContent = `Visible span: ${Math.round((ev.max - ev.min) / 3_600_000)}h (seq #${ev.seq})`;
       },
     });
 
-    modeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.vanillaMode === "solo" ? "solo" : "grouped";
-        modeBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
-        chart.update({ tooltip: { mode } });
-      });
-    });
+    // input and hover are separate entries; changing a setting detaches and attaches again
+    const formatY = (y: number, s: { unit?: string }) => `${y.toFixed(1)}${s.unit ? ` ${s.unit}` : ""}`;
+    let drag: "pan" | "zoom" = "pan";
+    let mode: "grouped" | "solo" = "grouped";
+    let detachInput = attachInteraction(chart, { drag, slider: true });
+    let detachHover = attachHover(chart, () => ({ tooltip: { mode, formatY } }));
 
-    resetBtn?.addEventListener("click", () => {
-      chart.clearViewport();
-      if (readout) readout.textContent = "Full 12 months";
-    });
+    const pick = (btns: HTMLButtonElement[], on: HTMLButtonElement) =>
+      btns.forEach((b) => b.classList.toggle("is-active", b === on));
+
+    dragBtns.forEach((btn) =>
+      btn.addEventListener("click", () => {
+        drag = btn.dataset.drag === "zoom" ? "zoom" : "pan";
+        pick(dragBtns, btn);
+        detachInput();
+        detachInput = attachInteraction(chart, { drag, slider: true });
+      }),
+    );
+    tipBtns.forEach((btn) =>
+      btn.addEventListener("click", () => {
+        mode = btn.dataset.tip === "solo" ? "solo" : "grouped";
+        pick(tipBtns, btn);
+        detachHover();
+        detachHover = attachHover(chart, () => ({ tooltip: { mode, formatY } }));
+      }),
+    );
+    document.querySelector("[data-last24]")?.addEventListener("click", () => chart.setViewport({ min: end - DAY, max: end }));
+    document.querySelector("[data-reset]")?.addEventListener("click", () => chart.clearViewport());
   }
 </script>

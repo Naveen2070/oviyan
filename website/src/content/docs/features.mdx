@@ -1,0 +1,38 @@
+---
+title: All features
+description: Every Oviyan feature on one page, with live charts and the option that turns each one on.
+---
+
+import FeatureGallery from "../../components/FeatureGallery.astro";
+
+Everything below works the same in plain TypeScript, React and Angular. The four charts are live: scroll, drag, hover and click them.
+
+<FeatureGallery />
+
+## Feature list
+
+| Feature | What you get | How to turn it on |
+| --- | --- | --- |
+| Millions of points | A min/max pyramid keeps every peak and gap; a window costs one pair of values per pixel column. | Pass typed arrays (`Float64Array` x, `Float32Array` y). `maxPoints` raises the cap. |
+| Lines and bars | Up to 32 series, any mix, on shared axes. | `series: [{ type: "line" }, { type: "bar" }]` |
+| Several y axes | 1 to 4 axes, left or right, units coloured like their series. | `yAxis: [{ unit, side, min, max }]`, `colorAxisUnits` |
+| Time axis and zones | Ticks on calendar boundaries, IANA zones, daylight saving. | `xAxis: { type: "time", tz: "Asia/Kolkata" }` |
+| Category and value axes | Named categories for bars, numeric x for lines. | `xAxis: { type: "category", categories }` |
+| Zoom and pan | Wheel zoom at the cursor, drag pan or box zoom, pinch, keys, double-click reset. | `attachInteraction(chart)` or `interactive` |
+| Range slider | A strip under the chart that shows and moves the window. | `slider: true` |
+| Window limits | Narrowest and widest visible window. | `xAxis: { minRange, maxRange }` |
+| Hover tooltips | One box for all series, or one per series, with your own number format. | `attachHover(chart, ...)` or `tooltip` |
+| Legend | Drawn by the core, at the bottom or a side. | `legend: { position, layout }` |
+| Legend toggle | Click to hide a series, double-click to solo; controlled or uncontrolled. | `hiddenSeries`, `defaultHiddenSeries`, `onHiddenSeriesChange` |
+| Linked charts | Charts in one group share an x window. | `group: "id"`, same `labelWidth` to align plots |
+| Viewport control | Read, set and watch the visible window. | `getViewport`, `setViewport`, `clearViewport`, `onViewportChange` |
+| SVG export | The same display list becomes an SVG with no browser. | [SVG export](/reference/svg-export) |
+| React and Angular | A component for each, SSR safe, zoneless Angular. | [React](/frameworks/react), [Angular](/frameworks/angular) |
+| Small | About 98 KiB of WebAssembly and JavaScript, gzipped. | Input and hover load only when used. |
+
+## Where to read more
+
+- [Zoom, pan & linked charts](/guides/zoom-pan) for input, slider and groups.
+- [Hover tooltips](/guides/tooltips) for the two tooltip modes and formatting.
+- [Legend & multiple axes](/guides/legend-axes) for axes and series visibility.
+- [Web API](/reference/web-api) for every option and error code.

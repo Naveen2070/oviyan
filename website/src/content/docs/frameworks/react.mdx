@@ -11,28 +11,41 @@ import { ReactChartDemo } from "../../../components/react/ReactChartDemo.tsx";
 
 ## Quick example
 
-Keep `series`, `xAxis`, and `yAxis` stable (`useMemo` or constants) so data is only copied into WASM when it actually changes:
+The same chart in all three frameworks: a 7-day solar plant with three y axes (kW, W/m², °C), a time axis in India time, a legend that toggles series, a grouped hover tooltip, wheel zoom, drag pan and a range slider. `t` is epoch milliseconds; `power`, `irradiance` and `temp` are `Float32Array`s of the same length.
 
 ```tsx
-import { Chart, useViewport, type ChartViewportHandle, type Series } from "@oviyan/react";
+import { Chart, type ChartViewportHandle, type Series } from "@oviyan/react";
 import { useMemo, useRef } from "react";
 
-export function TelemetryChart({ x, y }: { x: Float64Array; y: Float32Array }) {
+export function PlantChart({ t, power, irradiance, temp }: Data) {
   const ref = useRef<ChartViewportHandle>(null);
-  const view = useViewport(ref);
-  const series = useMemo<Series[]>(() => [{ type: "line", id: "power", name: "AC power", x, y }], [x, y]);
+  // keep series stable so data is only copied into WASM when it changes
+  const series = useMemo<Series[]>(
+    () => [
+      { type: "line", id: "power", name: "AC power", x: t, y: power },
+      { type: "line", id: "irradiance", name: "Irradiance", x: t, y: irradiance, yAxis: 1 },
+      { type: "line", id: "temp", name: "Module temp", x: t, y: temp, yAxis: 2 },
+    ],
+    [t, power, irradiance, temp],
+  );
 
   return (
     <>
       <Chart
         ref={ref}
         series={series}
-        xAxis={{ type: "time", tz: "Asia/Kolkata" }}
+        xAxis={{ type: "time", tz: "Asia/Kolkata", minRange: 30 * 60_000 }}
+        yAxis={[{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C" }]}
+        colorAxisUnits
+        legend={{ position: "bottom", layout: "line" }}
         interactive
         slider
+        drag="pan"
+        tooltip={{ mode: "grouped" }}
         style={{ width: "100%", height: 340 }}
       />
-      <button onClick={() => ref.current?.clearViewport()}>Reset zoom</button>
+      <button onClick={() => ref.current?.setViewport({ min: t[t.length - 1] - 86_400_000, max: t[t.length - 1] })}>Last 24h</button>
+      <button onClick={() => ref.current?.clearViewport()}>Reset</button>
     </>
   );
 }

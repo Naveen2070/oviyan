@@ -17,7 +17,7 @@
             "outputPath": "dist",
             "preserveSymlinks": true,
             "styles": ["src/styles.css"],
-            "assets": [{ "glob": "oviyan_ffi_bg.wasm", "input": "node_modules/@oviyan/chart/dist/wasm", "output": "wasm" }]
+            "assets": [{ "glob": "oviyan_ffi_bg*.wasm", "input": "node_modules/@oviyan/chart/dist/wasm", "output": "wasm" }]
           }
         },
         "serve": {

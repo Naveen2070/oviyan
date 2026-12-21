@@ -8,7 +8,7 @@ Line and bar charts on a canvas, drawn from a Rust core compiled to WebAssembly.
 - Lines and bars, mixed, up to 32 series; up to 4 y axes; time axis with time zones.
 - Wheel, drag, pinch and key zoom and pan, a range slider and linked charts.
 - Scrolling, toggleable legend and a hover tooltip for mouse and touch.
-- About 89 KB of gzipped WASM and 17 KB of JavaScript. Interaction and tooltip code load only when you turn them on.
+- About 91 KB of gzipped WASM (a SIMD build or a scalar build, whichever the browser can run) and 17 KB of JavaScript. Interaction and tooltip code load only when you turn them on.
 
 ## Install
 

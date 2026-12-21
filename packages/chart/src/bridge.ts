@@ -25,12 +25,25 @@ export function whenLoaded(callback: () => void): () => void {
   return () => void waiting.delete(callback);
 }
 
+/** A module that only a SIMD-capable engine accepts: `i8x16.splat` then `i8x16.popcnt`. */
+const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+
+/** The scalar file, or with `wasmUrl` the file the caller named. The SIMD file is tried first where the browser runs it, and any failure to load it falls back to the scalar one. */
+async function load(wasmUrl?: string | URL) {
+  if (!wasmUrl && WebAssembly.validate(SIMD_PROBE)) {
+    try {
+      return await init({ module_or_path: new URL("./wasm/oviyan_ffi_bg.simd.wasm", import.meta.url) });
+    } catch {
+      // the file is missing or refused: the scalar one below is the same engine
+    }
+  }
+  return init({ module_or_path: wasmUrl ?? new URL("./wasm/oviyan_ffi_bg.wasm", import.meta.url) });
+}
+
 /** Loads the engine once; every caller shares the same promise. A failed load can be retried. */
 export function initOviyan(options?: { wasmUrl?: string | URL }): Promise<void> {
   if (memory) return Promise.resolve();
-  pending ??= init({
-    module_or_path: options?.wasmUrl ?? new URL("./wasm/oviyan_ffi_bg.wasm", import.meta.url),
-  })
+  pending ??= load(options?.wasmUrl)
     .then((out) => adopt(out.memory))
     .catch((error: unknown) => {
       pending = null;

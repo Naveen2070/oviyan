@@ -11,7 +11,7 @@ const { SchematicTestRunner, UnitTestTree } = require("@angular-devkit/schematic
 const COLLECTION = fileURLToPath(new URL("../schematics/collection.json", import.meta.url));
 const WASM = "/node_modules/@oviyan/chart/dist/wasm/oviyan_ffi_bg.wasm";
 const INPUT = "node_modules/@oviyan/chart/dist/wasm";
-const ENTRY = { glob: "oviyan_ffi_bg.wasm", input: INPUT, output: "wasm" };
+const ENTRY = { glob: "oviyan_ffi_bg*.wasm", input: INPUT, output: "wasm" };
 
 const app = (options = {}, configurations) => ({
   projectType: "application",

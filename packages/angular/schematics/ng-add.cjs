@@ -1,10 +1,11 @@
 // The Angular CLI does not copy the engine's .wasm file by itself, so a build succeeds and the
-// chart stays blank. This adds the file to the application's assets.
+// chart stays blank. This adds the files to the application's assets.
 const path = require("node:path");
 
 const INPUT = "node_modules/@oviyan/chart/dist/wasm";
 const FILE = "oviyan_ffi_bg.wasm";
-const ENTRY = { glob: FILE, input: INPUT, output: "wasm" };
+// both builds of the engine: the scalar file and the SIMD one the loader tries first
+const ENTRY = { glob: "oviyan_ffi_bg*.wasm", input: INPUT, output: "wasm" };
 
 /** The application to edit: the named one, or the only one. */
 function pick(projects, name) {

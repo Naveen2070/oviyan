@@ -45,6 +45,7 @@ oviyan/
 ├── showcase/                     three sample-data dashboards (plant monitor, energy report, 1M-point explorer) in vanilla JS, React and Angular, plus shared/ data and theme.css
 ├── examples/                     vite-react/, next/, webpack/, angular/: apps built from packed tarballs, not workspace members
 ├── scripts/
+│   ├── build-wasm.mjs            builds the scalar and the SIMD engine (pnpm build:wasm); the loader picks the SIMD file when the browser runs it
 │   ├── clean.mjs                 removes every node_modules folder and target/ (pnpm clean:all)
 │   ├── pack-and-smoke.mjs        packs the packages, builds each example with npm, checks the pixels
 │   ├── inline-wasm.mjs           writes the chart package's inline entry
@@ -64,6 +65,7 @@ oviyan/
     └── adr/  0001-display-list-v0.md   decisions for the display list
               0002 to 0019              decisions for the web layer (0018: hover overlay, 0019: legend toggle)
               0020                      SVG export
+              0021                      SIMD build beside the scalar one
 └── website/                      Astro + Starlight landing page & docs site at https://oviyan.naveenr.in (demos/angular/ builds the Angular demo; fonts in public/fonts; .github/workflows/site.yml builds it with the wasm engine and deploys the static output to Vercel, DNS on Cloudflare)
 ```
 
@@ -83,7 +85,7 @@ oviyan/
 ## Key decisions and measured facts
 
 - **Rust is for cross-platform consistency, not web speed.** A Rust/WASM port of the O(n) scan was slower than the TS scan on both PC and phone. The speedup comes from the algorithm.
-- **Min/max pyramid is the default downsampler** (~1 ms at 5M points vs 4-6 ms for the scan on weak hardware). It has 16 children per node: a 5M-point build takes about 21 ms in WASM (a binary tree took 72 ms and 40 MB) and a per-frame query about 1 ms. The linear scan costs about 35 ms at 5M in WASM, so it is not a cheaper first frame than building the pyramid. **M4 is opt-in** (`LineMode::M4`, `?m4` in the bench): its extra vertices dropped 22-33% of frames on a 20-sparkline dashboard; min/max dropped 0-3%.
+- **Min/max pyramid is the default downsampler** (~1 ms at 5M points vs 4-6 ms for the scan on weak hardware). It has 16 children per node: a 5M-point build takes about 21 ms in the scalar WASM build and about 11 ms in the SIMD build (a binary tree took 72 ms and 40 MB) and a per-frame query about 1 ms. The linear scan costs about 35 ms at 5M in WASM, so it is not a cheaper first frame than building the pyramid. **M4 is opt-in** (`LineMode::M4`, `?m4` in the bench): its extra vertices dropped 22-33% of frames on a 20-sparkline dashboard; min/max dropped 0-3%.
 - **GPU backend stays deferred:** draw cost is <= 0.5 ms everywhere measured.
 - **Display list v0:** one little-endian arena, 12-word header, six opcodes (ClipRect, Restore, FillRect, Line, Polyline, Text), logical CSS pixels, y down. Version mismatch or unknown opcode rejects the whole list. Goldens are rounded text dumps. Layout is separate from the builder. Bad data becomes gaps; only invalid config returns `ConfigError`.
 - **Mixed charts:** up to 32 series, any mix of lines and bars (`layout/chart.rs` routes; bar series share one x and stand side by side in a slot; error 21 `BarXMismatch`; error 16 is reserved). Pure line and single plain bar charts keep their old layouts.
@@ -114,7 +116,7 @@ pnpm showcase:vanilla | showcase:react | showcase:angular   # run a showcase das
 pnpm docs:dev | docs:build             # build web packages + run or build the Astro/Starlight docs site in website/
 pnpm lint:md                           # check markdown formatting (Prettier) and rules (markdownlint)
 pnpm format:md                         # format the markdown
-pnpm build:wasm                        # wasm-pack build into packages/chart/src/wasm, then build @oviyan/chart
+pnpm build:wasm                        # wasm-pack build (scalar and SIMD) into packages/chart/src/wasm, then build @oviyan/chart
 pnpm build                             # build every package (build:wasm first)
                                        # the components use the built chart: run build:wasm after editing its source
                                        # (the bench page reads the chart source directly)
@@ -122,7 +124,7 @@ pnpm typecheck                         # tsc in every package (build:wasm first)
 pnpm test                              # build:wasm, then every package test
 pnpm test:e2e                          # build:wasm, then Playwright at device pixel ratios 1 and 2
 pnpm test:contract                     # build the components, then the shared browser scenarios
-pnpm size                              # gzipped WASM and JS (main, interact, hover, internal) against scripts/size-thresholds.json
+pnpm size                              # gzipped WASM (scalar and SIMD) and JS (main, interact, hover, internal) against scripts/size-thresholds.json
 pnpm pack:all                          # build the packages, then build and check every app in examples/ (needs network)
 pnpm bench:desktop                     # headed Chromium, all engines, updates docs/BASELINE.md
 pnpm bench:android                     # USB or wireless adb phone, opens Chrome via adb + CDP

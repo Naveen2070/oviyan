@@ -27,6 +27,19 @@ pub struct Pyramid {
     len: usize,
 }
 
+/// Records the non-finite samples of `y[from..to]` in `gaps`, joining a run that ends just before.
+fn add_gaps(gaps: &mut Vec<[u32; 2]>, y: &[f32], from: usize, to: usize) {
+    for (i, v) in y.iter().enumerate().take(to).skip(from) {
+        if v.is_finite() {
+            continue;
+        }
+        match gaps.last_mut() {
+            Some(r) if r[1] as usize + 1 == i => r[1] = i as u32,
+            _ => gaps.push([i as u32; 2]),
+        }
+    }
+}
+
 /// The better of two candidate indices (`NONE` loses); ties go to the lower index, like `scan`.
 fn pick(y: &[f32], a: u32, b: u32, max: bool) -> u32 {
     let (Some(&ya), Some(&yb)) = (y.get(a as usize), y.get(b as usize)) else {
@@ -44,11 +57,13 @@ fn leaf(y: &[f32], i: usize) -> u32 {
 }
 
 /// Indices of the finite min and max of one block that starts at sample `base`; the lower index wins a tie.
-fn block_minmax(block: &[f32; FAN], base: u32) -> [u32; 2] {
+fn block_minmax_scalar(block: &[f32; FAN], base: u32) -> ([u32; 2], bool) {
     let (mut mn, mut mx) = (NONE, NONE);
     let (mut lo, mut hi) = (0.0f32, 0.0f32);
+    let mut finite = true;
     for (j, &v) in block.iter().enumerate() {
         if !v.is_finite() {
+            finite = false;
             continue;
         }
         let i = base + j as u32;
@@ -60,7 +75,50 @@ fn block_minmax(block: &[f32; FAN], base: u32) -> [u32; 2] {
             (mx, hi) = (i, v);
         }
     }
-    [mn, mx]
+    ([mn, mx], finite)
+}
+
+/// [`block_minmax_scalar`] with WASM SIMD: four loads, vector min and max, then the first lane equal to
+/// each. A block with a non-finite sample takes the scalar path, which skips those samples.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+fn block_minmax(block: &[f32; FAN], base: u32) -> ([u32; 2], bool) {
+    use core::arch::wasm32::*;
+    let p = block.as_ptr().cast::<v128>();
+    // SAFETY: the block is 16 f32, four whole v128; v128_load has no alignment requirement
+    let v = unsafe {
+        [
+            v128_load(p),
+            v128_load(p.add(1)),
+            v128_load(p.add(2)),
+            v128_load(p.add(3)),
+        ]
+    };
+    let top = f32x4_splat(f32::MAX);
+    let finite = |x: v128| f32x4_le(f32x4_abs(x), top);
+    let ok = v128_and(
+        v128_and(finite(v[0]), finite(v[1])),
+        v128_and(finite(v[2]), finite(v[3])),
+    );
+    if !i32x4_all_true(ok) {
+        return block_minmax_scalar(block, base);
+    }
+    let lo = f32x4_min(f32x4_min(v[0], v[1]), f32x4_min(v[2], v[3]));
+    let hi = f32x4_max(f32x4_max(v[0], v[1]), f32x4_max(v[2], v[3]));
+    let lo = f32x4_min(lo, i32x4_shuffle::<2, 3, 0, 1>(lo, lo));
+    let lo = f32x4_min(lo, i32x4_shuffle::<1, 0, 3, 2>(lo, lo));
+    let hi = f32x4_max(hi, i32x4_shuffle::<2, 3, 0, 1>(hi, hi));
+    let hi = f32x4_max(hi, i32x4_shuffle::<1, 0, 3, 2>(hi, hi));
+    // lane bits of the samples equal to the extreme, in sample order; its lowest set bit is the first
+    let first = |t: v128| {
+        let m = |x: v128| i32x4_bitmask(f32x4_eq(x, t)) as u32;
+        base + (m(v[0]) | m(v[1]) << 4 | m(v[2]) << 8 | m(v[3]) << 12).trailing_zeros()
+    };
+    ([first(lo), first(hi)], true)
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+fn block_minmax(block: &[f32; FAN], base: u32) -> ([u32; 2], bool) {
+    block_minmax_scalar(block, base)
 }
 
 impl Pyramid {
@@ -89,15 +147,9 @@ impl Pyramid {
         if y.len() > MAX_SERIES_LEN {
             return;
         }
-        for (i, v) in y.iter().enumerate().skip(self.len) {
-            if v.is_finite() {
-                continue;
-            }
-            match self.gaps.last_mut() {
-                Some(r) if r[1] as usize + 1 == i => r[1] = i as u32,
-                _ => self.gaps.push([i as u32; 2]),
-            }
-        }
+        // Gaps are found where level 1 already reads every sample: a block that is not all finite is
+        // searched, and so is the tail that fills no block. Samples before `seen` were done before.
+        let seen = self.len;
         // Level by level over slices: per-node lookups cost several times more than the compare under
         // opt-level "z", and a first build of 5M points is this loop.
         let (mut k, mut span) = (1, FAN); // span: points under one node of level k
@@ -113,7 +165,12 @@ impl Pyramid {
             if k == 1 {
                 let new = y.get(have * FAN..want * FAN).unwrap_or_default();
                 for (b, block) in new.as_chunks::<FAN>().0.iter().enumerate() {
-                    cur.push(block_minmax(block, ((have + b) * FAN) as u32));
+                    let base = (have + b) * FAN;
+                    let (node, finite) = block_minmax(block, base as u32);
+                    cur.push(node);
+                    if !finite {
+                        add_gaps(&mut self.gaps, y, base.max(seen), base + FAN);
+                    }
                 }
             } else {
                 let prev = done.last().map_or(&[][..], Vec::as_slice);
@@ -129,6 +186,7 @@ impl Pyramid {
             k += 1;
             span = span.saturating_mul(FAN);
         }
+        add_gaps(&mut self.gaps, y, (y.len() / FAN * FAN).max(seen), y.len());
         self.len = y.len();
     }
 
@@ -408,6 +466,52 @@ mod tests {
             Pyramid::new(&y[..2]).visible_minmax(&y, 0, 5),
             Some((1.0, 7.0))
         );
+    }
+
+    /// The SIMD block pass picks what the scalar one picks, ties and signed zeros included.
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[test]
+    fn simd_block_matches_scalar() {
+        let specials = [
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            f32::MAX,
+            f32::MIN,
+            f32::MIN_POSITIVE,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for round in 0..200_000u32 {
+            let mut block = [0.0f32; FAN];
+            // three kinds of block: random, few distinct values (ties), and with specials mixed in
+            for v in &mut block {
+                let r = next();
+                *v = match round % 3 {
+                    0 => (r % 2001) as f32 / 10.0 - 100.0,
+                    1 => (r % 3) as f32,
+                    _ => match r % 8 {
+                        0 => specials[(r >> 8) as usize % specials.len()],
+                        _ => (r >> 8) as f32 % 7.0,
+                    },
+                };
+            }
+            let base = (next() % 1000) as u32 * FAN as u32;
+            assert_eq!(
+                block_minmax(&block, base),
+                block_minmax_scalar(&block, base),
+                "{block:?}"
+            );
+        }
     }
 
     #[test]

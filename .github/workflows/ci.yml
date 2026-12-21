@@ -1,9 +1,8 @@
 name: ci
 
 on:
-  # runs only on main and dev (a push to either, or a pull request into either); other branches do not run CI
+  # every branch gets the quick checks; the full run is for main, dev and pull requests into them
   push:
-    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
@@ -20,7 +19,37 @@ concurrency:
 # tests/golden/synthetic.txt holds Tamil text escaped by str::escape_debug, whose output depends on
 # the toolchain's Unicode tables: when bumping this pin, rerun the goldens and re-check that file.
 jobs:
+  # fmt, clippy, markdown format and lint, and type checks: the only job a feature branch runs
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.0
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:md
+      # the type checks read the built engine and packages
+      - run: pnpm build:wasm
+      - run: pnpm build
+      - run: pnpm typecheck
+
   test:
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.ref_name == 'dev'
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -40,6 +69,7 @@ jobs:
       - run: cargo test --release -p oviyan-core
 
   web:
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.ref_name == 'dev'
     runs-on: ubuntu-latest
     # a stalled install or server must not run until GitHub's six hour limit
     timeout-minutes: 45
@@ -73,6 +103,7 @@ jobs:
 
   # Same golden files must pass under WASI: proves the display list is byte-identical on WASM.
   wasm:
+    if: github.event_name != 'push' || github.ref_name == 'main' || github.ref_name == 'dev'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

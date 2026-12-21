@@ -114,3 +114,8 @@ jobs:
       - run: cargo test -p oviyan-core --target wasm32-wasip1 --release
         env:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+      # the SIMD build of the engine: the same suite with simd128 on, so the vector code runs
+      - run: cargo test -p oviyan-core --target wasm32-wasip1 --release
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+          RUSTFLAGS: -C target-feature=+simd128

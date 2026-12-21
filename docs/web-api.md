@@ -424,6 +424,8 @@ The engine is a `.wasm` file that loads once and is shared by every chart. There
 | Your own URL | The file lives somewhere else.                                     | `await initOviyan({ wasmUrl })` before the first chart. |
 | Inline       | The file cannot be shipped as a file.                              | Call `initInline()` before the first chart.             |
 
+The package holds two builds of the engine: `oviyan_ffi_bg.wasm` and `oviyan_ffi_bg.simd.wasm`, which uses WebAssembly SIMD and builds the index of a large series in about half the time. The default way asks the browser whether it can run SIMD, loads the SIMD file when it can and the other one when it cannot, and also falls back to the other one if the SIMD file fails to load. Your own URL and the inline entry use exactly the file you name or the scalar build, so a host that serves the files itself should serve both (the Angular setup command does).
+
 ```ts
 import { initInline } from "@oviyan/chart/inline";
 
@@ -514,7 +516,7 @@ To set it up by hand instead, add this to the build target's `options` in `angul
 
 ```json
 "assets": [
-  { "glob": "oviyan_ffi_bg.wasm", "input": "node_modules/@oviyan/chart/dist/wasm", "output": "wasm" }
+  { "glob": "oviyan_ffi_bg*.wasm", "input": "node_modules/@oviyan/chart/dist/wasm", "output": "wasm" }
 ]
 ```
 

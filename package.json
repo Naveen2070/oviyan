@@ -20,7 +20,7 @@
     "test:contract": "pnpm build:wasm && pnpm --filter \"@oviyan/chart-contract^...\" build && pnpm --filter @oviyan/chart-contract test:contract",
     "bench:desktop": "node scripts/record-baseline.mjs",
     "bench:android": "node scripts/record-baseline.mjs --android",
-    "build:wasm": "wasm-pack build crates/oviyan-ffi --release --target web --out-dir ../../packages/chart/src/wasm && pnpm --filter @oviyan/chart build",
+    "build:wasm": "node scripts/build-wasm.mjs",
     "bench:engines": "node scripts/bench-engines.mjs",
     "size": "node scripts/check-size.mjs",
     "clean:all": "node scripts/clean.mjs",

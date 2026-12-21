@@ -10,6 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export function sizes() {
   const wasm = fs.readFileSync(path.join(root, "packages/chart/src/wasm/oviyan_ffi_bg.wasm"));
+  const simd = fs.readFileSync(path.join(root, "packages/chart/src/wasm/oviyan_ffi_bg.simd.wasm"));
   // everything a page loads as script: the package and the generated glue. The input layer is its
   // own entry, loaded on demand, so it is counted apart; code both share counts with the core.
   const build = (entryPoints) =>
@@ -25,6 +26,7 @@ export function sizes() {
   const files = bundle.outputFiles;
   return {
     wasmGzip: gzipSync(wasm).length,
+    wasmSimdGzip: gzipSync(simd).length,
     jsGzip: gz(files.filter((f) => !isInteract(f))),
     interactJsGzip: gz(files.filter(isInteract)),
     hoverJsGzip: gz(hover),

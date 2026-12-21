@@ -15,7 +15,7 @@ A chart engine for dashboards with millions of points. A Rust core does the layo
 - **Zoom and pan** by wheel, drag, pinch, keys or a range slider; **linked charts** share one x window.
 - **Scrolling legend** with click and keyboard toggling, and a **hover tooltip** for mouse and touch.
 - **SVG export** from the same display list, with no browser.
-- **Size is measured and gated:** about 89 KB of gzipped WASM and 17 KB of JavaScript (105 KB together), checked in CI. Smaller libraries exist; see the [comparison](docs/COMPARISON.md).
+- **Size is measured and gated:** about 91 KB of gzipped WASM and 17 KB of JavaScript (108 KB together; a browser loads one of the two WASM builds), checked in CI. Smaller libraries exist; see the [comparison](docs/COMPARISON.md).
 - **Frameworks:** plain TypeScript, React 18/19 and Angular 21/22.
 
 ## Install

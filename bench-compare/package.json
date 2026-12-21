@@ -1,0 +1,20 @@
+{
+  "name": "oviyan-bench-compare",
+  "private": true,
+  "description": "Oviyan against uPlot, Chart.js, ECharts and Highcharts. Not a workspace member: run `npm install` here.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "bench": "node run.mjs",
+    "quick": "node run.mjs --quick"
+  },
+  "dependencies": {
+    "chart.js": "4.6.3",
+    "echarts": "6.1.0",
+    "highcharts": "13.1.1",
+    "uplot": "1.6.32"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

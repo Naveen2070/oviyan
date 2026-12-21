@@ -18,6 +18,7 @@ use crate::scale::{Linear, snap_hairline};
 use crate::text::{TextMeasurer, safe_width};
 use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals, time_ticks};
 use crate::timefmt::{civil, english_label};
+use crate::xs::Xs;
 
 /// Reusable downsampling buffers.
 #[derive(Default)]
@@ -96,11 +97,7 @@ pub fn validate_lines(cfg: &ChartConfig, series: &[Series]) -> Result<(), Config
 /// `UnsortedX` unless every x is finite and x is non-decreasing. O(n): run it once per data
 /// change (or keep the property incrementally on append), not once per frame.
 pub fn validate_x(x: &[f64]) -> Result<(), ConfigError> {
-    if x.iter().all(|v| v.is_finite()) && x.is_sorted() {
-        Ok(())
-    } else {
-        Err(ConfigError::UnsortedX)
-    }
+    Xs::Slice(x).validate()
 }
 
 /// Layout returned with an empty list (zero viewport or no room for a plot).
@@ -130,12 +127,12 @@ fn empty_layout(b: &mut Builder) -> LineLayout {
 /// The one series of [`build_line`], coloured by `cfg.line_rgba`.
 fn single<'a>(
     cfg: &ChartConfig,
-    x: &'a [f64],
+    x: impl Into<Xs<'a>>,
     y: &'a [f32],
     pyr: Option<&'a Pyramid>,
 ) -> Series<'a> {
     Series {
-        x,
+        x: x.into(),
         y,
         pyr,
         rgba: Some(cfg.line_rgba),
@@ -158,11 +155,11 @@ struct Scaled<'a> {
 
 /// [`build_lines`] for one series, coloured by `cfg.line_rgba`. `pyr`, when given and built over
 /// `y`, makes the y extent and the downsampling O(log n) per pixel column.
-pub fn build_line(
+pub fn build_line<'a>(
     cfg: &ChartConfig,
-    x: &[f64],
-    y: &[f32],
-    pyr: Option<&Pyramid>,
+    x: impl Into<Xs<'a>>,
+    y: &'a [f32],
+    pyr: Option<&'a Pyramid>,
     measurer: &dyn TextMeasurer,
     scratch: &mut LineScratch,
     b: &mut Builder,
@@ -171,11 +168,11 @@ pub fn build_line(
 }
 
 /// [`build_line`] without the O(n) x scan; see [`build_lines_prevalidated`].
-pub fn build_line_prevalidated(
+pub fn build_line_prevalidated<'a>(
     cfg: &ChartConfig,
-    x: &[f64],
-    y: &[f32],
-    pyr: Option<&Pyramid>,
+    x: impl Into<Xs<'a>>,
+    y: &'a [f32],
+    pyr: Option<&'a Pyramid>,
     measurer: &dyn TextMeasurer,
     scratch: &mut LineScratch,
     b: &mut Builder,
@@ -197,7 +194,7 @@ pub fn build_lines(
     // reset first: an Err leaves an empty valid list, never the previous frame
     b.reset(cfg.width, cfg.height, cfg.dpr);
     validate_lines(cfg, series)?; // before validate_x, so config errors keep priority over UnsortedX
-    series.iter().try_for_each(|s| validate_x(s.x))?;
+    series.iter().try_for_each(|s| s.x.validate())?;
     build_lines_prevalidated(cfg, series, measurer, scratch, b)
 }
 
@@ -271,7 +268,7 @@ pub(crate) fn frame(
     // caller of build_lines_prevalidated broke that promise)
     let lines = || shown().filter(|s| s.kind == SeriesKind::Line);
     let ends = lines()
-        .filter_map(|s| s.x.first().copied().zip(s.x.last().copied()))
+        .filter_map(|s| s.x.first().zip(s.x.last()))
         .filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
         .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
     // the bars add their outer edges, half a slot past the outer bars (only the bars are padded)
@@ -322,8 +319,8 @@ pub(crate) fn frame(
                 lines()
                     .filter(|s| usize::from(s.axis) == i)
                     .filter_map(|s| {
-                        let lo = s.x.partition_point(|&v| v < x0);
-                        let hi = s.x.partition_point(|&v| v <= x1);
+                        let lo = s.x.count_below(x0, false);
+                        let hi = s.x.count_below(x1, true);
                         s.pyr.unwrap_or(&linear).visible_minmax(s.y, lo, hi)
                     })
                     .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
@@ -1219,7 +1216,7 @@ mod tests {
 
     fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         Series {
-            x,
+            x: Xs::Slice(x),
             y,
             pyr: None,
             rgba: None,

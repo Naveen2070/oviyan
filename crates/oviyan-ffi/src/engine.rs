@@ -5,7 +5,6 @@
 use crate::options::{self, Options};
 use crate::series::{Series, split_labels};
 use crate::view::View;
-use oviyan_core::ConfigError;
 use oviyan_core::dl::Builder;
 use oviyan_core::layout::chart::{Laid, build, validate};
 use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
@@ -15,10 +14,11 @@ use oviyan_core::layout::{ChartConfig, Rect, Series as LineSeries, SeriesKind, T
 use oviyan_core::limits::MAX_LABELS;
 use oviyan_core::text::TextMeasurer;
 use oviyan_core::timefmt::{OffsetSource, TickFormatter, Utc};
+use oviyan_core::{ConfigError, Xs};
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 9;
+pub(crate) const WASM_API_VERSION: u32 = 10;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x. Bit `i` of
@@ -36,7 +36,7 @@ fn line_series<'a>(
         .enumerate()
         .map(|(i, (s, m))| LineSeries {
             x: if categories && s.x().is_empty() {
-                index_x
+                Xs::Slice(index_x)
             } else {
                 s.x()
             },
@@ -136,6 +136,16 @@ impl Engine {
         let mut series = Series::default();
         series.set_x(x);
         series.set_y(y);
+        self.series.push(series);
+    }
+
+    /// A series whose x is `x0 + i * dx`: only y crosses into WASM and no x array is kept.
+    pub fn add_series_regular(&mut self, x0: f64, dx: f64, y: Vec<f32>) {
+        self.invalidate();
+        let n = y.len();
+        let mut series = Series::default();
+        series.set_y(y);
+        series.set_x_regular(x0, dx, n);
         self.series.push(series);
     }
 
@@ -302,6 +312,12 @@ impl Engine {
         }
         let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
         let meta = &self.options.series;
+        // bars read x as a slice
+        for (s, m) in self.series.iter_mut().zip(meta) {
+            if m.bar {
+                s.materialize_x();
+            }
+        }
         // refused before any pyramid is built: they are most of the memory
         let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
         validate(cfg, &lines, &labels)?;
@@ -394,8 +410,8 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_9() {
-        assert_eq!(WASM_API_VERSION, 9);
+    fn api_version_is_10() {
+        assert_eq!(WASM_API_VERSION, 10);
     }
 
     /// Three line series, each rising one unit, the legend on at the bottom.
@@ -966,5 +982,50 @@ mod tests {
         e.hit_test(mid.0, mid.1, 0);
         assert_eq!(build_it(&mut e), 0);
         assert!(e.hits_flat().is_empty() && e.overlay_list == (0, 0));
+    }
+
+    fn bytes(e: &mut Engine) -> Vec<u8> {
+        e.builder.finish().bytes.to_vec()
+    }
+
+    #[test]
+    fn a_regular_series_draws_what_stored_x_draws() {
+        let (x0, dx, n) = (1.7e12, 60_000.0, 5_000);
+        let y: Vec<f32> = (0..n).map(|i| ((i * 37) % 101) as f32).collect();
+        let x: Vec<f64> = (0..n).map(|i| x0 + i as f64 * dx).collect();
+        let mut stored = engine(&[false], &[]);
+        stored.add_slices(&x, &y);
+        let mut regular = engine(&[false], &[]);
+        regular.add_series_regular(x0, dx, y.clone());
+        assert_eq!((build_it(&mut stored), build_it(&mut regular)), (0, 0));
+        assert_eq!(bytes(&mut stored), bytes(&mut regular));
+        // the hover side reads the same x
+        let at = |e: &mut Engine| {
+            e.hit_test(200.0, 150.0, 0);
+            e.hits_flat()
+        };
+        let hits = at(&mut regular);
+        assert!(!hits.is_empty());
+        assert_eq!(hits, at(&mut stored));
+    }
+
+    #[test]
+    fn a_regular_bar_series_is_stored_for_the_build() {
+        let y = [3.0f32, 1.0, 2.0];
+        let mut stored = engine(&[true], &[]);
+        stored.add_slices(&[10.0, 11.0, 12.0], &y);
+        let mut regular = engine(&[true], &[]);
+        regular.add_series_regular(10.0, 1.0, y.to_vec());
+        assert_eq!((build_it(&mut stored), build_it(&mut regular)), (0, 0));
+        assert_eq!(bytes(&mut stored), bytes(&mut regular));
+    }
+
+    #[test]
+    fn a_bad_regular_step_fails_the_build() {
+        for dx in [0.0, -1.0, f64::NAN] {
+            let mut e = engine(&[false], &[]);
+            e.add_series_regular(0.0, dx, vec![1.0, 2.0, 3.0]);
+            assert_eq!(build_it(&mut e), ConfigError::UnsortedX.code(), "{dx}");
+        }
     }
 }

@@ -10,6 +10,7 @@ pub use pyramid::{Pyramid, query};
 pub use scan::scan;
 
 use crate::limits::{MAX_HEIGHT_PX, MAX_WIDTH_PX};
+use crate::xs::Xs;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Window {
@@ -47,7 +48,7 @@ pub enum LineMode {
 /// A valid window clamped to the caps, bound to the data, with the visible index range
 /// `start..=end` (one sample of context on the left, as the scan has always done).
 struct Frame<'a> {
-    x: &'a [f64],
+    x: Xs<'a>,
     y: &'a [f32],
     w: &'a Window,
     width: usize,
@@ -60,19 +61,19 @@ struct Frame<'a> {
 
 impl<'a> Frame<'a> {
     /// `None` when nothing can be drawn: empty data, invalid window or empty visible range.
-    fn new(x: &'a [f64], y: &'a [f32], w: &'a Window) -> Option<Self> {
+    fn new(x: Xs<'a>, y: &'a [f32], w: &'a Window) -> Option<Self> {
         let n = x.len().min(y.len());
         if n == 0 || !w.is_valid() {
             return None;
         }
-        let (x, y) = (&x[..n], &y[..n]);
+        let (x, y) = (x.truncate(n), y.get(..n)?);
         let width = w.width_px.min(MAX_WIDTH_PX);
         let height = w.height_px.min(MAX_HEIGHT_PX as f32);
         // f64: y_max - y_min can overflow f32 (e.g. -3e38..3e38)
         let range = f64::from(w.y_max) - f64::from(w.y_min);
         let range = if range == 0.0 { 1.0 } else { range };
-        let start = x.partition_point(|&v| v < w.x0).saturating_sub(1);
-        let end = x.partition_point(|&v| v < w.x1).min(n - 1);
+        let start = x.count_below(w.x0, false).saturating_sub(1);
+        let end = x.count_below(w.x1, false).min(n - 1);
         (end >= start).then_some(Frame {
             x,
             y,
@@ -88,7 +89,7 @@ impl<'a> Frame<'a> {
 
     /// (px, py, y) of sample i, or `None` when it is unusable: x, y, px or py non-finite.
     fn map(&self, i: usize) -> Option<(f32, f32, f32)> {
-        let (xi, yi) = (*self.x.get(i)?, *self.y.get(i)?);
+        let (xi, yi) = (self.x.get(i)?, *self.y.get(i)?);
         if !xi.is_finite() || !yi.is_finite() {
             return None;
         }

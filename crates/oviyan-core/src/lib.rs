@@ -10,8 +10,10 @@ pub mod scale;
 pub mod text;
 pub mod ticks;
 pub mod timefmt;
+pub mod xs;
 
 pub use error::ConfigError;
+pub use xs::Xs;
 
 /// Display-list format version. 0 = experimental draft, no compatibility promise until 1.0.
 pub const DISPLAY_LIST_VERSION: u32 = 0;

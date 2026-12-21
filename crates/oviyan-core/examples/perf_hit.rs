@@ -13,7 +13,7 @@ const POINTERS: usize = 1_000;
 
 fn series<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
     Series {
-        x,
+        x: oviyan_core::Xs::Slice(x),
         y,
         pyr: None,
         rgba: None,

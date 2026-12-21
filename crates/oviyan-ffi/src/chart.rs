@@ -68,6 +68,11 @@ impl WasmChart {
         self.engine.add_series(x, y);
     }
 
+    /// Like `add_series` for evenly spaced x (`x0 + i * dx`, `dx > 0`): no x array is sent or kept.
+    pub fn add_series_regular(&mut self, x0: f64, dx: f64, y: Vec<f32>) {
+        self.engine.add_series_regular(x0, dx, y);
+    }
+
     /// Categories as one string plus n+1 UTF-8 byte offsets. 0, or 13 for bad offsets.
     pub fn set_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
         self.engine.set_labels(joined, offsets)

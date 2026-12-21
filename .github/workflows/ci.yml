@@ -1,9 +1,9 @@
 name: ci
 
 on:
-  # one run per push on the three long-lived branches, one per pull request into them
+  # runs only on main and dev (a push to either, or a pull request into either); other branches do not run CI
   push:
-    branches: [main, dev, improvements]
+    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   workflow_dispatch:

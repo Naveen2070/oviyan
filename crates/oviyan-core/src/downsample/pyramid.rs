@@ -6,16 +6,21 @@ use crate::limits::MAX_SERIES_LEN;
 /// Node slot with no finite sample under it. Indices are < MAX_SERIES_LEN < NONE.
 const NONE: u32 = u32::MAX;
 
-/// Min/max pyramid over y: level k (k >= 1) holds, per full block of 2^k points, the indices of the
-/// block's finite min and max (`NONE` when the block has no finite sample). Non-finite runs are kept
-/// as a sorted list so a column's first and last finite samples are a binary search away. Built
-/// once per DATA change and extended on append; a query reads O(log n) nodes per pixel column.
-// ponytail: stores u32 indices (levels: 8 B/pt total) so emitted x is exact, plus the gap-run list
-// (8 B per run of non-finite y, so up to about 4 B/pt when finite and non-finite alternate); fan-out
-// is 2, an 8/16-ary tree would build faster if build time shows up in profiles.
+/// Children per node.
+const FAN: usize = 16;
+
+/// Min/max pyramid over y with `FAN` children per node: level k (k >= 1) holds, per full block of
+/// `FAN`^k points, the indices of the block's finite min and max (`NONE` when the block has no finite
+/// sample). Non-finite runs are kept as a sorted list so a column's first and last finite samples are
+/// a binary search away. Built once per DATA change and extended on append; a query reads at most
+/// 2 * (`FAN` - 1) nodes per level per pixel column.
+// ponytail: stores u32 indices (about 0.5 B/pt over all levels) so emitted x is exact, plus the gap-run
+// list (8 B per run of non-finite y, so up to about 4 B/pt when finite and non-finite alternate). A
+// binary tree (fan-out 2) cost 8 B/pt and about 3x the build time at 5M points; FAN = 16 builds in one
+// compare per sample at level 1.
 #[derive(Default)]
 pub struct Pyramid {
-    levels: Vec<Vec<[u32; 2]>>, // levels[k-1][block] = [min_idx, max_idx]
+    levels: Vec<Vec<[u32; 2]>>, // levels[k-1][block] = [min_idx, max_idx] over FAN^k points
     gaps: Vec<[u32; 2]>,        // maximal runs of non-finite y, inclusive [start, end], ascending
     len: usize,
 }
@@ -34,6 +39,26 @@ fn leaf(y: &[f32], i: usize) -> u32 {
         Some(v) if v.is_finite() => i as u32,
         _ => NONE,
     }
+}
+
+/// Indices of the finite min and max of one block that starts at sample `base`; the lower index wins a tie.
+fn block_minmax(block: &[f32; FAN], base: u32) -> [u32; 2] {
+    let (mut mn, mut mx) = (NONE, NONE);
+    let (mut lo, mut hi) = (0.0f32, 0.0f32);
+    for (j, &v) in block.iter().enumerate() {
+        if !v.is_finite() {
+            continue;
+        }
+        let i = base + j as u32;
+        if mn == NONE {
+            (mn, mx, lo, hi) = (i, i, v, v);
+        } else if v < lo {
+            (mn, lo) = (i, v);
+        } else if v > hi {
+            (mx, hi) = (i, v);
+        }
+    }
+    [mn, mx]
 }
 
 impl Pyramid {
@@ -71,20 +96,36 @@ impl Pyramid {
                 _ => self.gaps.push([i as u32; 2]),
             }
         }
-        let mut k = 1;
-        while y.len() >> k > 0 {
+        // Level by level over slices: per-node lookups cost several times more than the compare under
+        // opt-level "z", and a first build of 5M points is this loop.
+        let (mut k, mut span) = (1, FAN); // span: points under one node of level k
+        while y.len() >= span {
             if self.levels.len() < k {
                 self.levels.push(Vec::new());
             }
-            let have = self.levels.get(k - 1).map_or(0, Vec::len);
-            for b in have..(y.len() >> k) {
-                let (l, r) = (self.node(y, k - 1, 2 * b), self.node(y, k - 1, 2 * b + 1));
-                let node = [pick(y, l[0], r[0], false), pick(y, l[1], r[1], true)];
-                if let Some(level) = self.levels.get_mut(k - 1) {
-                    level.push(node);
+            let want = y.len() / span;
+            let (done, rest) = self.levels.split_at_mut(k - 1);
+            let Some(cur) = rest.first_mut() else { break };
+            let have = cur.len();
+            cur.reserve(want.saturating_sub(have)); // amortized, so repeated appends stay O(new points)
+            if k == 1 {
+                let new = y.get(have * FAN..want * FAN).unwrap_or_default();
+                for (b, block) in new.as_chunks::<FAN>().0.iter().enumerate() {
+                    cur.push(block_minmax(block, ((have + b) * FAN) as u32));
+                }
+            } else {
+                let prev = done.last().map_or(&[][..], Vec::as_slice);
+                let new = prev.get(have * FAN..want * FAN).unwrap_or_default();
+                for kids in new.as_chunks::<FAN>().0 {
+                    let (mut mn, mut mx) = (NONE, NONE);
+                    for c in kids {
+                        (mn, mx) = (pick(y, mn, c[0], false), pick(y, mx, c[1], true));
+                    }
+                    cur.push([mn, mx]);
                 }
             }
             k += 1;
+            span = span.saturating_mul(FAN);
         }
         self.len = y.len();
     }
@@ -102,23 +143,21 @@ impl Pyramid {
     }
 
     /// (min_idx, max_idx) over the finite samples in [lo, hi), `NONE` when there are none.
-    /// Walks the tree bottom-up: O(log n), touching at most two nodes per level.
+    /// Walks the tree bottom-up: at each level the nodes before the first and after the last whole
+    /// parent are taken one by one (under 2 * FAN), the whole parents are left to the level above.
     fn range(&self, y: &[f32], mut lo: usize, mut hi: usize) -> (u32, u32) {
         let (mut mn, mut mx) = (NONE, NONE);
+        let mut take = |[a, b]: [u32; 2]| (mn, mx) = (pick(y, mn, a, false), pick(y, mx, b, true));
         let mut k = 0;
         while lo < hi {
-            if lo & 1 == 1 {
-                let [a, b] = self.node(y, k, lo);
-                (mn, mx) = (pick(y, mn, a, false), pick(y, mx, b, true));
-                lo += 1;
+            let (up_lo, up_hi) = (lo.div_ceil(FAN), hi / FAN);
+            if up_lo >= up_hi {
+                (lo..hi).for_each(|i| take(self.node(y, k, i)));
+                break;
             }
-            if hi & 1 == 1 {
-                hi -= 1;
-                let [a, b] = self.node(y, k, hi);
-                (mn, mx) = (pick(y, mn, a, false), pick(y, mx, b, true));
-            }
-            lo >>= 1;
-            hi >>= 1;
+            (lo..up_lo * FAN).for_each(|i| take(self.node(y, k, i)));
+            (up_hi * FAN..hi).for_each(|i| take(self.node(y, k, i)));
+            (lo, hi) = (up_lo, up_hi);
             k += 1;
         }
         (mn, mx)
@@ -345,7 +384,10 @@ mod tests {
         let n = 100_000;
         let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
         // sweep positions, including ones near column/block edges
-        for pos in [0usize, 1, 62, 63, 64, 65, 77_777, 99_998, 99_999] {
+        for pos in [
+            0usize, 1, 15, 16, 17, 62, 63, 64, 65, 255, 256, 257, 4_095, 4_096, 77_777, 99_998,
+            99_999,
+        ] {
             let mut y = vec![0.0f32; n];
             y[pos] = 100.0;
             let p = Pyramid::new(&y);

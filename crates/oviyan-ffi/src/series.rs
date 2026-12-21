@@ -52,14 +52,14 @@ pub(crate) struct Series {
 }
 
 impl Series {
-    pub fn set_x(&mut self, x: &[f64]) {
-        self.x_bad = !x_valid_after_append(true, None, x);
-        self.x = x.to_vec();
+    pub fn set_x(&mut self, x: Vec<f64>) {
+        self.x_bad = !x_valid_after_append(true, None, &x);
+        self.x = x;
     }
 
     /// Replaces y and drops the pyramid, which indexes the old values.
-    pub fn set_y(&mut self, y: &[f32]) {
-        self.y = y.to_vec();
+    pub fn set_y(&mut self, y: Vec<f32>) {
+        self.y = y;
         self.pyr = None;
     }
 
@@ -125,11 +125,11 @@ mod tests {
     #[test]
     fn replacing_y_drops_the_pyramid() {
         let mut s = Series::default();
-        s.set_x(&[0.0, 1.0]);
-        s.set_y(&[1.0, 2.0]);
+        s.set_x(vec![0.0, 1.0]);
+        s.set_y(vec![1.0, 2.0]);
         s.ensure_pyramid();
         assert_eq!(s.pyramid().map(|p| p.len()), Some(2));
-        s.set_y(&[3.0]);
+        s.set_y(vec![3.0]);
         assert!(s.pyramid().is_none());
     }
 
@@ -137,9 +137,9 @@ mod tests {
     fn validity_follows_replaced_x() {
         let mut s = Series::default();
         assert!(s.x_valid());
-        s.set_x(&[1.0, 0.0]);
+        s.set_x(vec![1.0, 0.0]);
         assert!(!s.x_valid());
-        s.set_x(&[0.0, 1.0]);
+        s.set_x(vec![0.0, 1.0]);
         assert!(s.x_valid());
     }
 
@@ -193,8 +193,8 @@ mod tests {
 
         let n = 2_000;
         let mut s = Series::default();
-        s.set_x(&(0..n).map(f64::from).collect::<Vec<_>>());
-        s.set_y(&(0..n).map(|i| ((i * 37) % 101) as f32).collect::<Vec<_>>());
+        s.set_x((0..n).map(f64::from).collect::<Vec<_>>());
+        s.set_y((0..n).map(|i| ((i * 37) % 101) as f32).collect::<Vec<_>>());
         s.ensure_pyramid();
         let (x, y) = (s.x().to_vec(), s.y().to_vec());
         let pyramid = s.pyramid().map(|p| p as *const _);

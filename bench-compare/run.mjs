@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 const quick = args.includes("--quick");
 const headless = args.includes("--headless");
 const only = args.find((a) => a.startsWith("--libs="))?.slice(7).split(",");
-const SIZES = quick ? [10_000, 100_000] : [10_000, 100_000, 1_000_000, 5_000_000];
+const SIZES = process.env.SIZES ? process.env.SIZES.split(",").map(Number) : quick ? [10_000, 100_000] : [10_000, 100_000, 1_000_000, 5_000_000];
 const REPS = quick ? 1 : Number(process.env.REPS ?? 5);
 const TIMEOUT = Number(process.env.CASE_TIMEOUT_MS ?? 120_000);
 const LIBS = [["uplot", "uPlot"], ["chartjs", "Chart.js"], ["echarts", "ECharts"], ["highcharts", "Highcharts + Boost"], ["oviyan", "Oviyan"]].filter(([k]) => !only || only.includes(k));

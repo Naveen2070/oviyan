@@ -64,7 +64,7 @@ impl WasmChart {
 
     /// Adds one series' data; call once per series record of the options, in the same order. On a
     /// chart with categories send an empty `x`: the chart supplies the index.
-    pub fn add_series(&mut self, x: &[f64], y: &[f32]) {
+    pub fn add_series(&mut self, x: Vec<f64>, y: Vec<f32>) {
         self.engine.add_series(x, y);
     }
 

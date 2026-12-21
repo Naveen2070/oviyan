@@ -130,12 +130,18 @@ impl Engine {
         }
     }
 
-    pub fn add_series(&mut self, x: &[f64], y: &[f32]) {
+    /// Takes the data by value: from the wasm entry point it is the one copy JS made into WASM memory.
+    pub fn add_series(&mut self, x: Vec<f64>, y: Vec<f32>) {
         self.invalidate();
         let mut series = Series::default();
         series.set_x(x);
         series.set_y(y);
         self.series.push(series);
+    }
+
+    #[cfg(test)]
+    fn add_slices(&mut self, x: &[f64], y: &[f32]) {
+        self.add_series(x.to_vec(), y.to_vec());
     }
 
     pub fn set_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
@@ -397,7 +403,7 @@ mod tests {
         let mut e = engine(&[false, false, false], &record(6, &[0, 0, 0, 0, 0, 0]));
         for k in 0..3 {
             let y = [1.0 + k as f32, 2.0 + k as f32, 3.0 + k as f32];
-            e.add_series(&[0.0, 1.0, 2.0], &y);
+            e.add_slices(&[0.0, 1.0, 2.0], &y);
         }
         e
     }
@@ -420,7 +426,7 @@ mod tests {
         let (many, kinds) = (40, vec![false; 40]);
         let mut e = engine(&kinds, &[]);
         for _ in 0..many {
-            e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
+            e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
         }
         e.hidden = 1 << 31;
         let v = shown(&e);
@@ -501,7 +507,7 @@ mod tests {
         }
         // no legend: nothing, not even the six numbers
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
+        e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         assert!(e.legend_box().is_empty());
     }
@@ -511,8 +517,8 @@ mod tests {
         let mut e = engine(&[false, false], &record(6, &[0, 0, 0, 0, 0, 0]));
         let x: Vec<f64> = (0..5000).map(f64::from).collect();
         let y = vec![1.0f32; 5000];
-        e.add_series(&x, &y);
-        e.add_series(&x, &y);
+        e.add_slices(&x, &y);
+        e.add_slices(&x, &y);
         assert_eq!(build_it(&mut e), 0);
         let before: Vec<*const f32> = e.series.iter().map(|s| s.y().as_ptr()).collect();
         let pyramids: Vec<bool> = e.series.iter().map(|s| s.pyramid().is_some()).collect();
@@ -533,8 +539,8 @@ mod tests {
     #[test]
     fn mixed_chart_builds_through_wasm_chart() {
         let mut e = engine(&[true, false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
         assert_eq!(build_it(&mut e), 0);
         let o = ops(&mut e);
         let clip = o
@@ -557,15 +563,15 @@ mod tests {
         let y = vec![1.0f32; 5000];
         // a config error: the bar series differ in length
         let mut e = engine(&[true, true, false], &[]);
-        e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
-        e.add_series(&long, &y);
+        e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
+        e.add_slices(&long, &y);
         assert_eq!(build_it(&mut e), ConfigError::LengthMismatch.code());
         assert!(e.series[2].pyramid().is_none());
         // a broken bar x: no pyramid either
         let mut e = engine(&[true, false], &[]);
-        e.add_series(&[1.0, 0.0], &[1.0, 2.0]);
-        e.add_series(&long, &y);
+        e.add_slices(&[1.0, 0.0], &[1.0, 2.0]);
+        e.add_slices(&long, &y);
         assert_eq!(build_it(&mut e), ConfigError::UnsortedX.code());
         assert!(e.series[1].pyramid().is_none());
     }
@@ -582,8 +588,8 @@ mod tests {
     fn category_chart_builds_the_index_x_once() {
         let mut e = engine(&[true, false], &[]);
         labels(&mut e, &["a", "b", "c"]);
-        e.add_series(&[], &[1.0, 2.0, 3.0]);
-        e.add_series(&[], &[3.0, 1.0, 2.0]);
+        e.add_slices(&[], &[1.0, 2.0, 3.0]);
+        e.add_slices(&[], &[3.0, 1.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         assert_eq!(e.index_x, [0.0, 1.0, 2.0]);
         let at = e.index_x.as_ptr();
@@ -596,15 +602,15 @@ mod tests {
         // a line of the wrong length
         let mut e = engine(&[false], &[]);
         labels(&mut e, &["a", "b", "c"]);
-        e.add_series(&[], &[1.0, 2.0]);
+        e.add_slices(&[], &[1.0, 2.0]);
         assert_eq!(build_it(&mut e), ConfigError::LengthMismatch.code());
     }
 
     #[test]
     fn legend_meta_carries_the_kind() {
         let mut e = engine(&[true, false], &[]);
-        e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
-        e.add_series(&[0.0, 1.0], &[2.0, 1.0]);
+        e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
+        e.add_slices(&[0.0, 1.0], &[2.0, 1.0]);
         assert_eq!(build_it(&mut e), 0);
         let m = e.legend_meta();
         assert_eq!(m.len(), 8);
@@ -748,7 +754,7 @@ mod tests {
                     .iter()
                     .map(|&v| v as f32)
                     .collect();
-                e.add_series(&x, &y);
+                e.add_slices(&x, &y);
             }
             assert_eq!(build_it(&mut e), 0, "{name}");
             let want = v.get("extent").unwrap().nums();
@@ -761,7 +767,7 @@ mod tests {
     #[test]
     fn hit_test_after_a_line_build_finds_the_nearest_point() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         // the pointer at the middle of the plot, on x = 1
@@ -780,7 +786,7 @@ mod tests {
     #[test]
     fn nearest_is_minus_one_when_nothing_is_near() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         // grouped: the point is in reach sideways, but 40 px or more away vertically
@@ -798,7 +804,7 @@ mod tests {
     #[test]
     fn hit_test_before_any_build_returns_nothing() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0], &[1.0, 2.0]);
+        e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
         assert_eq!(e.hit_test(100.0, 100.0, 0), (0, 0));
         assert!(e.hits_flat().is_empty());
         assert_eq!(e.nearest(), -1);
@@ -807,9 +813,9 @@ mod tests {
     #[test]
     fn hit_test_after_a_failed_build_returns_nothing() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
-        e.add_series(&[0.0], &[1.0]); // one more series than the options: the build fails
+        e.add_slices(&[0.0], &[1.0]); // one more series than the options: the build fails
         assert_ne!(build_it(&mut e), 0);
         assert_eq!(e.hit_test(200.0, 150.0, 0), (0, 0));
         assert!(e.hits_flat().is_empty());
@@ -818,7 +824,7 @@ mod tests {
     #[test]
     fn a_set_call_invalidates_the_last_build() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         let (px, py) = (
@@ -829,7 +835,7 @@ mod tests {
         // every mutator that changes the data or layout leaves the build out of date
         for step in 0..3 {
             match step {
-                0 => e.add_series(&[0.0], &[1.0]),
+                0 => e.add_slices(&[0.0], &[1.0]),
                 1 => labels(&mut e, &["a"]),
                 _ => assert_eq!(e.set_options(&series_record(false)), 0),
             }
@@ -837,7 +843,7 @@ mod tests {
             assert!(e.hits_flat().is_empty());
             // rebuild for the next step (the extra series from step 0 stays, so rebuild a fresh engine)
             e = engine(&[false], &[]);
-            e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+            e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
             assert_eq!(build_it(&mut e), 0);
             assert!(e.hit_test(px, py, 0).1 > 0);
         }
@@ -846,8 +852,8 @@ mod tests {
     #[test]
     fn mixed_chart_hit_matches_core() {
         let mut e = engine(&[true, false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         // the middle of the plot is in the slot of x = 1
@@ -877,7 +883,7 @@ mod tests {
     fn category_chart_hits_the_index() {
         let mut e = engine(&[true], &[]);
         labels(&mut e, &["a", "b", "c"]);
-        e.add_series(&[], &[1.0, 2.0, 3.0]);
+        e.add_slices(&[], &[1.0, 2.0, 3.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         let (px, py) = (
@@ -892,7 +898,7 @@ mod tests {
     #[test]
     fn a_lone_bar_series_has_a_legend_item_for_the_hover_layer() {
         let mut e = engine(&[true], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[3.0, 5.0, 4.0]);
         assert_eq!(build_it(&mut e), 0);
         // one item per series, with no legend box; hit_test reports series 0
         assert_eq!(e.built.items.len(), 1);
@@ -909,7 +915,7 @@ mod tests {
     #[test]
     fn the_base_list_is_not_touched() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         let before = e.list;
         let bytes = ops(&mut e);
@@ -926,7 +932,7 @@ mod tests {
     #[test]
     fn the_overlay_list_decodes_and_the_epoch_word_is_zero() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         let (ptr, len) = e.hit_test(
@@ -945,7 +951,7 @@ mod tests {
     #[test]
     fn hits_are_replaced_by_the_next_hit_test_and_build() {
         let mut e = engine(&[false], &[]);
-        e.add_series(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 5.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         let v = e.built.view.clone();
         let mid = (

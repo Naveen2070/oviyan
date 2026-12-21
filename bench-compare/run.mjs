@@ -1,8 +1,8 @@
 // Runs every library at every size, in a fresh page per run, and writes results.json and ../docs/COMPARISON.md.
 import { chromium } from "playwright";
 import { createServer } from "node:http";
-import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { readFileSync, existsSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { extname, resolve, sep } from "node:path";
 import os from "node:os";
 
 const args = process.argv.slice(2);
@@ -15,14 +15,21 @@ const TIMEOUT = Number(process.env.CASE_TIMEOUT_MS ?? 120_000);
 const LIBS = [["uplot", "uPlot"], ["chartjs", "Chart.js"], ["echarts", "ECharts"], ["highcharts", "Highcharts + Boost"], ["oviyan", "Oviyan"]].filter(([k]) => !only || only.includes(k));
 
 const mime = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".json": "application/json" };
+// two folders are served; a request can never resolve outside them
+const ROOTS = { oviyan: resolve("../packages/chart/dist"), dist: resolve("dist") };
 const server = createServer((req, res) => {
-  const url = decodeURIComponent(req.url.split("?")[0]);
-  const file = url.startsWith("/oviyan/") ? join("../packages/chart/dist", normalize(url.slice(8))) : join("dist", normalize(url));
-  if (!existsSync(file)) { res.writeHead(404).end(); return; }
+  let url;
+  try { url = decodeURIComponent(req.url.split("?")[0]); } catch { res.writeHead(400).end(); return; }
+  if (url.includes("\0")) { res.writeHead(400).end(); return; }
+  const isOviyan = url.startsWith("/oviyan/");
+  const base = isOviyan ? ROOTS.oviyan : ROOTS.dist;
+  const file = resolve(base, "." + (isOviyan ? url.slice(7) : url));
+  if (file !== base && !file.startsWith(base + sep)) { res.writeHead(403).end(); return; }
+  if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
   res.writeHead(200, { "content-type": mime[extname(file)] ?? "application/octet-stream", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" });
   res.end(readFileSync(file));
 });
-await new Promise((r) => server.listen(5811, r));
+await new Promise((r) => server.listen(5811, "127.0.0.1", r)); // loopback only
 
 const browser = await chromium.launch({ headless, args: ["--enable-precise-memory-info", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] });
 const version = browser.version();

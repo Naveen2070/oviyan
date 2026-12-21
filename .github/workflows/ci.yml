@@ -1,8 +1,20 @@
 name: ci
 
 on:
+  # one run per push on the three long-lived branches, one per pull request into them
   push:
+    branches: [main, dev, improvements]
   pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or pull request stops the older run; a run on main always finishes
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Toolchain pinned to the exact version the goldens were generated with (rustc 1.100.0).
 # tests/golden/synthetic.txt holds Tamil text escaped by str::escape_debug, whose output depends on

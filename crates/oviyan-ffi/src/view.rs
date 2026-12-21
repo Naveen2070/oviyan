@@ -96,7 +96,7 @@ mod tests {
         let series: Vec<Series> = axes
             .iter()
             .map(|&axis| Series {
-                x: &x,
+                x: oviyan_core::Xs::Slice(&x),
                 y: &y,
                 pyr: None,
                 rgba: None,
@@ -192,7 +192,7 @@ mod tests {
         };
         let (x, y) = ([0.0, 1.0, 2.0, 3.0], [1.0f32, 5.0, 2.0, 8.0]);
         let mk = |kind, axis| Series {
-            x: &x,
+            x: oviyan_core::Xs::Slice(&x),
             y: &y,
             pyr: None,
             rgba: None,

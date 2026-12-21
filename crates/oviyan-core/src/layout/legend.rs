@@ -1,7 +1,7 @@
 //! The legend: one item per series, drawn into a display list of its own that the host shows in a
 //! scroll box beside or below the chart.
 
-use super::line::{LineLayout, LineScratch, build_lines_prevalidated, validate_lines, validate_x};
+use super::line::{LineLayout, LineScratch, build_lines_prevalidated, validate_lines};
 use super::{ChartConfig, Legend, LegendLayout, LegendPosition, PALETTE, Rect, Series, SeriesKind};
 use crate::dl::Builder;
 use crate::dl::ops::{HAlign, VAlign};
@@ -203,7 +203,7 @@ pub fn build_chart(
     b.reset(cfg.width, cfg.height, cfg.dpr);
     legend.reset(0.0, 0.0, cfg.dpr);
     validate_lines(cfg, series)?; // before validate_x, so config errors keep priority
-    series.iter().try_for_each(|s| validate_x(s.x))?;
+    series.iter().try_for_each(|s| s.x.validate())?;
     build_chart_prevalidated(cfg, series, measurer, scratch, b, legend)
 }
 
@@ -434,7 +434,7 @@ mod tests {
 
     fn series(name: &str, axis: u8) -> Series<'_> {
         Series {
-            x: &[],
+            x: crate::Xs::Slice(&[]),
             y: &[],
             pyr: None,
             rgba: None,
@@ -621,7 +621,7 @@ mod tests {
     fn no_legend_matches_build_lines() {
         let (x, y) = ([0.0, 1.0], [1.0, 2.0]);
         let one = [Series {
-            x: &x,
+            x: crate::Xs::Slice(&x),
             y: &y,
             ..series("a", 0)
         }];
@@ -971,7 +971,7 @@ mod tests {
         let m = FixedWidth::default();
         let cfg = view(640.0, 360.0, Legend::default());
         let unsorted = [Series {
-            x: &[1.0, 0.0],
+            x: crate::Xs::Slice(&[1.0, 0.0]),
             y: &[0.0, 0.0],
             ..series("a", 0)
         }];

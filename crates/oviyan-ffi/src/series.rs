@@ -1,6 +1,7 @@
 //! x/y series state shared by the JS-facing types. Native, so it is tested without a browser.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
+use oviyan_core::Xs;
 use oviyan_core::downsample::Pyramid;
 use oviyan_core::layout::line::validate_x;
 
@@ -41,10 +42,22 @@ pub(crate) fn split_labels<'a>(joined: &'a str, offsets: &[u32]) -> Option<Vec<&
         .collect()
 }
 
+/// Where a series keeps its x: stored, or implied by `x0 + i * dx` (3 numbers instead of 8 bytes a point).
+enum XData {
+    Stored(Vec<f64>),
+    Regular { x0: f64, dx: f64, n: usize },
+}
+
+impl Default for XData {
+    fn default() -> Self {
+        XData::Stored(Vec::new())
+    }
+}
+
 /// x, y, the optional min/max pyramid over y, and whether x is finite and non-decreasing.
 #[derive(Default)]
 pub(crate) struct Series {
-    x: Vec<f64>,
+    x: XData,
     y: Vec<f32>,
     /// Inverted so that `Default` (an empty series) is valid.
     x_bad: bool,
@@ -54,7 +67,21 @@ pub(crate) struct Series {
 impl Series {
     pub fn set_x(&mut self, x: Vec<f64>) {
         self.x_bad = !x_valid_after_append(true, None, &x);
-        self.x = x;
+        self.x = XData::Stored(x);
+    }
+
+    /// x is `x0 + i * dx` for the `n` points of y; nothing is stored. Call after `set_y`.
+    pub fn set_x_regular(&mut self, x0: f64, dx: f64, n: usize) {
+        let run = Xs::Regular { x0, dx, n };
+        self.x_bad = run.validate().is_err();
+        self.x = XData::Regular { x0, dx, n };
+    }
+
+    /// Stores a regular run's values, for the readers that need a slice (bars, append).
+    pub fn materialize_x(&mut self) {
+        if let XData::Regular { x0, dx, n } = self.x {
+            self.x = XData::Stored((0..n).map(|i| x0 + i as f64 * dx).collect());
+        }
     }
 
     /// Replaces y and drops the pyramid, which indexes the old values.
@@ -67,16 +94,27 @@ impl Series {
     pub fn append(&mut self, x: &[f64], y: &[f32]) {
         let n = aligned_len(x, y);
         let (x, y) = (x.get(..n).unwrap_or(x), y.get(..n).unwrap_or(y));
-        self.x_bad = !x_valid_after_append(!self.x_bad, self.x.last().copied(), x);
-        self.x.extend_from_slice(x);
+        self.materialize_x();
+        let XData::Stored(stored) = &mut self.x else {
+            return;
+        };
+        self.x_bad = !x_valid_after_append(!self.x_bad, stored.last().copied(), x);
+        stored.extend_from_slice(x);
         self.y.extend_from_slice(y);
         if let Some(p) = &mut self.pyr {
             p.extend(&self.y);
         }
     }
 
-    pub fn x(&self) -> &[f64] {
-        &self.x
+    pub fn x(&self) -> Xs<'_> {
+        match &self.x {
+            XData::Stored(v) => Xs::Slice(v),
+            XData::Regular { x0, dx, n } => Xs::Regular {
+                x0: *x0,
+                dx: *dx,
+                n: *n,
+            },
+        }
     }
 
     pub fn y(&self) -> &[f32] {
@@ -196,7 +234,7 @@ mod tests {
         s.set_x((0..n).map(f64::from).collect::<Vec<_>>());
         s.set_y((0..n).map(|i| ((i * 37) % 101) as f32).collect::<Vec<_>>());
         s.ensure_pyramid();
-        let (x, y) = (s.x().to_vec(), s.y().to_vec());
+        let (x, y) = (s.x().as_slice().unwrap().to_vec(), s.y().to_vec());
         let pyramid = s.pyramid().map(|p| p as *const _);
 
         let (mut scratch, mut b) = (LineScratch::default(), Builder::new());
@@ -222,7 +260,7 @@ mod tests {
         assert_ne!(whole, window);
         assert_eq!(lay(None), whole); // the window left nothing behind
 
-        assert_eq!((s.x(), s.y()), (&x[..], &y[..]));
+        assert_eq!((s.x().as_slice(), s.y()), (Some(&x[..]), &y[..]));
         assert_eq!(s.pyramid().map(|p| p as *const _), pyramid);
     }
 }

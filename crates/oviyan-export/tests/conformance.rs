@@ -314,7 +314,7 @@ fn a_chart_and_its_legend_land_at_their_places() {
     let series: Vec<Series> = names
         .iter()
         .map(|n| Series {
-            x: &x,
+            x: oviyan_core::Xs::Slice(&x),
             y: &y,
             pyr: None::<&Pyramid>,
             rgba: None,

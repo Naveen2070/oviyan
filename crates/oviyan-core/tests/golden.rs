@@ -178,7 +178,7 @@ fn line_m4() {
 /// A series without its own colour, so it takes the palette colour of its index.
 fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
     Series {
-        x,
+        x: oviyan_core::Xs::Slice(x),
         y,
         pyr: None,
         rgba: None,
@@ -483,7 +483,7 @@ fn mixed_chart(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Vec<u8>
 
 fn part<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
     Series {
-        x,
+        x: oviyan_core::Xs::Slice(x),
         y,
         pyr: None,
         rgba: None,

@@ -3,7 +3,7 @@ import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem } from "./options.ts";
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 9;
+export const WASM_API_VERSION = 10;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -108,6 +108,14 @@ export interface HitResult {
 
 const NO_LABELS = new Uint32Array(1);
 
+/** The step when every x is exactly `x[0] + i * step` (bit for bit, as the engine computes it), else 0. Such a series is sent without x. */
+function step(x: Float64Array): number {
+  const dx = x[1]! - x[0]!;
+  if (!(dx > 0 && dx < Infinity)) return 0;
+  for (let i = 1; i < x.length; i++) if (x[i] !== x[0]! + i * dx) return 0;
+  return dx;
+}
+
 /** One chart inside the engine. */
 export class Bridge {
   #chart: WasmChart;
@@ -129,7 +137,11 @@ export class Bridge {
     const code = this.#chart.set_options(blob);
     if (code) return code;
     this.#chart.clear_series();
-    for (const { x, y } of series) this.#chart.add_series(x, y);
+    for (const { x, y } of series) {
+      const dx = x.length > 1 && x.length === y.length ? step(x) : 0;
+      if (dx) this.#chart.add_series_regular(x[0]!, dx, y);
+      else this.#chart.add_series(x, y);
+    }
     // always sent: an empty list clears the labels of the last data, or a line would meet a stale category count
     return this.#chart.set_labels(labels?.joined ?? "", labels?.offsets ?? NO_LABELS);
   }

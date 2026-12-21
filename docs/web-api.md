@@ -149,6 +149,7 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 Bars sit on the numeric x scale. The slot is the closest gap between distinct x of the bars (1 on a category axis, and for a single bar). The bars of one slot, one for each bar series, stand side by side with no gap between them: the slot is 80% filled, the padding lying inside the slot, and each bar is the slot width times 0.8 divided by the number of bar series. A bar series keeps its place in the group even when it is hidden (the core does this; the web layer has no way to hide a series yet). The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
 
 - The points of all series together may not exceed `maxPoints`, 10,000,000 unless set. Above it the chart reports error 10 and keeps its last picture. Raising `maxPoints` (at most 20,000,000, about 480 MB of memory) allows more. Earlier versions accepted larger single series without this setting.
+- A series whose x is exactly `x[0] + i * step` for one positive step (checked bit for bit, so an index `0, 1, 2, …` or a timestamp every minute qualifies) is sent to the engine as `x[0]`, the step and `y`: its x array is neither copied nor kept. That saves 8 bytes a point and part of the first frame. Nothing is set for it, and any other x takes the ordinary path. A bar series always keeps its x.
 - `width` and `height` win over the container size; a missing one comes from the container. A zero size draws nothing and is not an error.
 - An `update` that fails these checks is rejected as a whole; the previous options stay.
 - With no `onError`, errors go to `console.warn`.
@@ -348,7 +349,7 @@ Hover is a pointer feature. The box and the overlay canvas are `aria-hidden`, so
 
 ### Other changes in this step
 
-- The wasm API is 9: the engine answers `hit_test`, and `hover_ptr`, `hover_len`, `hits` and `nearest` read the result; `set_hidden` hides series by a bit mask and `legend_box` also returns one cell per legend item. Any change to data or layout drops the stored result.
+- Wasm API 9 added the hover calls: the engine answers `hit_test`, and `hover_ptr`, `hover_len`, `hits` and `nearest` read the result; `set_hidden` hides series by a bit mask and `legend_box` also returns one cell per legend item. Any change to data or layout drops the stored result.
 - `getLegendItems()` now returns one item for a chart of a lone bar series (it was empty before).
 - New package export: `@oviyan/chart/hover`.
 
@@ -598,7 +599,7 @@ Rules:
 
 Series data does not cross in the blob: the engine is given one `x` and `y` pair per series record, in the same order, and a count that differs returns `OptionsBadValue`.
 
-The engine's WASM API version is 9 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
+The engine's WASM API version is 10 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
 
 What does not cross in the blob:
 

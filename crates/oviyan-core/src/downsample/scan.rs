@@ -2,6 +2,7 @@
 //! slice, the window to the caps, and an invalid window yields zero points.
 
 use super::{Frame, LineMode, Sink, Window};
+use crate::xs::Xs;
 
 /// Maps the visible x-range to pixels and writes (px, py) pairs into `out` (cleared first).
 ///
@@ -17,8 +18,20 @@ use super::{Frame, LineMode, Sink, Window};
 /// when at least one such empty column lay between two emitted points. Gaps narrower than a column
 /// are therefore not rendered, and output is at most `2 * width_px` (MinMax) / `4 * width_px`
 /// (M4) points for any input.
-pub fn scan(
-    x: &[f64],
+pub fn scan<'a>(
+    x: impl Into<Xs<'a>>,
+    y: &[f32],
+    w: &Window,
+    mode: LineMode,
+    out: &mut Vec<f32>,
+    breaks: &mut Vec<u32>,
+) -> usize {
+    scan_xs(x.into(), y, w, mode, out, breaks)
+}
+
+// one body for every x form: only the conversion above is generic
+pub(super) fn scan_xs(
+    x: Xs<'_>,
     y: &[f32],
     w: &Window,
     mode: LineMode,

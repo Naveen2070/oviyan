@@ -79,7 +79,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
             .iter()
             .zip(&ys)
             .map(|(&name, y)| Series {
-                x: &x,
+                x: oviyan_core::Xs::Slice(&x),
                 y,
                 pyr: None,
                 rgba: None,
@@ -215,7 +215,7 @@ fn place<'a>(
 
 fn bar(v: &'static [f32]) -> Series<'static> {
     Series {
-        x: &INDEX,
+        x: oviyan_core::Xs::Slice(&INDEX),
         y: v,
         pyr: None,
         rgba: None,

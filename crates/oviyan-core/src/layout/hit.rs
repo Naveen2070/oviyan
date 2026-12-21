@@ -5,6 +5,7 @@ use super::{Rect, Series, SeriesKind};
 use crate::dl::Builder;
 use crate::limits::MAX_HITS;
 use crate::scale::Linear;
+use crate::xs::Xs;
 
 /// Reach of a grouped query around the anchor column, in CSS px.
 pub const GROUP_REACH_PX: f32 = 24.0;
@@ -110,9 +111,9 @@ struct Ctx<'a> {
 }
 
 /// Index of the sample nearest `t` in sorted `x`; ties and duplicate x take the lower index.
-fn nearest_index(x: &[f64], t: f64) -> Option<usize> {
-    let hi = x.partition_point(|&v| v < t);
-    let dist = |i: usize| x.get(i).map(|&v| (i, (v - t).abs()));
+fn nearest_index(x: Xs, t: f64) -> Option<usize> {
+    let hi = x.count_below(t, false);
+    let dist = |i: usize| x.get(i).map(|v| (i, (v - t).abs()));
     let j = match (hi.checked_sub(1).and_then(dist), dist(hi)) {
         (Some(l), Some(r)) => {
             if l.1 <= r.1 {
@@ -124,8 +125,8 @@ fn nearest_index(x: &[f64], t: f64) -> Option<usize> {
         (Some(e), None) | (None, Some(e)) => e.0,
         (None, None) => return None,
     };
-    let xj = *x.get(j)?;
-    Some(x.partition_point(|&v| v < xj))
+    let xj = x.get(j)?;
+    Some(x.count_below(xj, false))
 }
 
 impl Ctx<'_> {
@@ -152,7 +153,7 @@ impl Ctx<'_> {
             Some((i as f64, i))
         } else {
             let i = nearest_index(first.x, self.pd)?;
-            Some((*first.x.get(i)?, i))
+            Some((first.x.get(i)?, i))
         }
     }
 
@@ -170,7 +171,7 @@ impl Ctx<'_> {
         }
         let mut best: Option<(f64, f64)> = None;
         for s in lines() {
-            let Some(&x) = nearest_index(s.x, self.pd).and_then(|i| s.x.get(i)) else {
+            let Some(x) = nearest_index(s.x, self.pd).and_then(|i| s.x.get(i)) else {
                 continue;
             };
             let d = (x - self.pd).abs();
@@ -184,7 +185,7 @@ impl Ctx<'_> {
     /// A line's sample nearest data x `t`; a non-finite sample is a gap.
     fn line_cand(&self, si: usize, s: &Series, t: f64) -> Option<Cand> {
         let i = nearest_index(s.x, t)?;
-        let (x, y) = (*s.x.get(i)?, *s.y.get(i)?);
+        let (x, y) = (s.x.get(i)?, *s.y.get(i)?);
         if !y.is_finite() {
             return None;
         }
@@ -374,7 +375,7 @@ mod tests {
 
     fn ser<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         Series {
-            x,
+            x: Xs::Slice(x),
             y,
             pyr: None,
             rgba: None,

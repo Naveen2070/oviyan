@@ -26,7 +26,7 @@ oviyan/
 │   │   │   └── layout/{mod,axes,labels,line,bar,legend,chart,hit}.rs   chart layout into the builder; legend.rs also gives each item's rectangle and dims hidden ones; chart.rs routes lines, bars and mixed charts; hit.rs finds the hover hits and builds the overlay list
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs, perf_hit.rs      5M-point layout and hover hit-test perf guards (release)
-│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 9 (adds hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
+│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 10 (adds add_series_regular: evenly spaced x is sent as x0, step and y; 9 added hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
 │   └── oviyan-export/            SVG exporter: svg(parts, options); src/{lib,svg,options,error,escape}.rs, examples/svg.rs, tests/conformance.rs and golden/*.svg (PNG/PDF later)
 ├── bench-compare/                standalone (not a workspace member): Oviyan vs uPlot, Chart.js, ECharts, Highcharts; npm install, npm run build, npm run bench, node render.mjs writes docs/COMPARISON.md
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page

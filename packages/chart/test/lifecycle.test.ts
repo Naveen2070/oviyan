@@ -1483,9 +1483,9 @@ describe("mixed charts", () => {
 describe("hover access", () => {
   const first = { type: "line" as const, x: [0, 1, 2], y: [1, 3, 2] };
 
-  it("speaks wasm API 9", async () => {
+  it("speaks wasm API 10", async () => {
     const { bridge } = await setup();
-    expect(bridge.WASM_API_VERSION).toBe(9);
+    expect(bridge.WASM_API_VERSION).toBe(10);
   });
 
   it("hitTest has no hit before a build", async () => {
@@ -1611,6 +1611,40 @@ describe("hidden mask through the bridge", () => {
     b.setHidden(0b10);
     b.build(400, 300, 1);
     expect([add.mock.calls.length, clear.mock.calls.length]).toEqual([0, 0]);
+  });
+});
+
+describe("evenly spaced x through the bridge", () => {
+  /** Sends one series with this x and y, and tells which engine call took it. */
+  async function route(x: number[], yLen = x.length) {
+    const s = await setup();
+    const { encodeOptions } = await import("../src/options.ts");
+    const { WasmChart } = await import("../src/wasm/oviyan_ffi.js");
+    const stored = vi.spyOn(WasmChart.prototype, "add_series");
+    const regular = vi.spyOn(WasmChart.prototype, "add_series_regular");
+    const b = new s.bridge.Bridge(() => 6);
+    const series = [{ type: "line" as const, y: new Array(yLen).fill(1) }];
+    const sent = [{ x: Float64Array.from(x), y: new Float32Array(yLen).fill(1) }];
+    expect(b.setData({ series: sent, blob: encodeOptions(series, undefined, [], false, {}) })).toBe(0);
+    const out = { regular: regular.mock.calls.map((c) => c.slice(0, 2)), stored: stored.mock.calls.length };
+    b.free();
+    vi.restoreAllMocks();
+    return out;
+  }
+
+  it("sends only x0, the step and y for an exact run", async () => {
+    expect(await route([10, 12, 14, 16])).toEqual({ regular: [[10, 2]], stored: 0 });
+    expect(await route([0.1, 0.2, 0.30000000000000004])).toEqual({ regular: [[0.1, 0.1]], stored: 0 });
+  });
+
+  it("keeps the array for anything else", async () => {
+    for (const x of [[0, 1, 2, 4], [0, 0, 0], [3, 2, 1], [7], [], [0, 1, NaN], [0, Infinity]]) {
+      expect(await route(x), String(x)).toEqual({ regular: [], stored: 1 });
+    }
+    // 0.1 + 2 * 0.1 is not 0.3, so a run the engine could not reproduce stays stored
+    expect(await route([0.1, 0.2, 0.3])).toEqual({ regular: [], stored: 1 });
+    // x shorter than y: the engine pairs them up to the shorter
+    expect(await route([0, 1, 2], 5)).toEqual({ regular: [], stored: 1 });
   });
 });
 

@@ -14,6 +14,7 @@ use crate::limits::{
     DEFAULT_TOTAL_POINTS, MAX_DPR, MAX_HEIGHT_PX, MAX_TICKS, MAX_TOTAL_POINTS, MAX_WIDTH_PX,
 };
 use crate::timefmt::{OffsetSource, TickFormatter, Utc};
+use crate::xs::Xs;
 use std::rc::Rc;
 
 /// A rectangle in logical CSS pixels, y down.
@@ -99,8 +100,8 @@ pub struct Legend {
 /// One series of a chart, borrowed from the caller.
 #[derive(Clone, Copy)]
 pub struct Series<'a> {
-    /// Finite and non-decreasing.
-    pub x: &'a [f64],
+    /// Finite and non-decreasing. A bar series needs a stored slice.
+    pub x: Xs<'a>,
     pub y: &'a [f32],
     /// Built over `y`, if the caller keeps one.
     pub pyr: Option<&'a Pyramid>,

@@ -6,7 +6,7 @@ use super::legend::{
     ChartLayout, LegendBox, LegendItem, build_chart, build_chart_prevalidated, compose,
 };
 use super::line::{
-    AxisLayout, BarSet, Frame, Framed, LineScratch, draw_lines, frame, validate_lines, validate_x,
+    AxisLayout, BarSet, Frame, Framed, LineScratch, draw_lines, frame, validate_lines,
 };
 use super::{ChartConfig, PALETTE, Rect, Series, SeriesKind, validate_view, widen};
 use crate::dl::Builder;
@@ -156,7 +156,7 @@ pub fn build(
             };
             let bars = Bars {
                 labels,
-                x: s.x,
+                x: s.x.as_slice().ok_or(ConfigError::BarXMismatch)?,
                 values: s.y,
             };
             build_bar(&cfg, &bars, measurer, b).map(Laid::Bar)
@@ -175,19 +175,19 @@ pub fn build(
             // bar's x
             let (x, n) = match (labels.is_empty(), first) {
                 (false, _) => (&[][..], labels.len()),
-                (true, Some(s)) => (s.x, s.y.len()),
+                (true, Some(s)) => (s.x.as_slice().ok_or(ConfigError::BarXMismatch)?, s.y.len()),
                 (true, None) => (&[][..], 0),
             };
             if !prevalidated {
                 // x of a category bar is never read; the lines carry the index
                 for s in series {
                     if labels.is_empty() || s.kind == SeriesKind::Line {
-                        validate_x(s.x)?;
+                        s.x.validate()?;
                     }
                 }
             }
             // cheap (one slice compare per extra bar series), so it holds even when prevalidated
-            if labels.is_empty() && bars().any(|s| s.x != x) {
+            if labels.is_empty() && bars().any(|s| s.x.as_slice() != Some(x)) {
                 return Err(ConfigError::BarXMismatch);
             }
             let (at, slot) = spread(labels, x, n, |i| i)?;
@@ -304,7 +304,7 @@ mod tests {
 
     fn s<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         Series {
-            x,
+            x: crate::Xs::Slice(x),
             y,
             pyr: None,
             rgba: None,

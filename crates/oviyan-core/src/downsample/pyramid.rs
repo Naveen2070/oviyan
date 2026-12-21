@@ -1,7 +1,9 @@
 //! NaN-safe min/max pyramid and `query`, a pyramid-backed `scan` with identical output.
 
-use super::{Frame, LineMode, Sink, Window, scan};
+use super::scan::scan_xs;
+use super::{Frame, LineMode, Sink, Window};
 use crate::limits::MAX_SERIES_LEN;
+use crate::xs::Xs;
 
 /// Node slot with no finite sample under it. Indices are < MAX_SERIES_LEN < NONE.
 const NONE: u32 = u32::MAX;
@@ -205,9 +207,21 @@ impl Pyramid {
 /// Falls back to `scan` when `pyr.len() != y.len()` (stale pyramid) and when no reduction is needed.
 /// Candidates that do not map to finite pixels (non-finite x, overflowing coordinates) are dropped,
 /// so the output stays finite and within `scan`'s bound.
-pub fn query(
+pub fn query<'a>(
     pyr: &Pyramid,
-    x: &[f64],
+    x: impl Into<Xs<'a>>,
+    y: &[f32],
+    w: &Window,
+    mode: LineMode,
+    out: &mut Vec<f32>,
+    breaks: &mut Vec<u32>,
+) -> usize {
+    query_xs(pyr, x.into(), y, w, mode, out, breaks)
+}
+
+fn query_xs(
+    pyr: &Pyramid,
+    x: Xs<'_>,
     y: &[f32],
     w: &Window,
     mode: LineMode,
@@ -216,7 +230,7 @@ pub fn query(
 ) -> usize {
     let f = match Frame::new(x, y, w) {
         Some(f) if pyr.len() == y.len() && f.reduced() => f,
-        _ => return scan(x, y, w, mode, out, breaks),
+        _ => return scan_xs(x, y, w, mode, out, breaks),
     };
     let mut sink = Sink::new(out, breaks);
     for col in 0..f.width {
@@ -312,6 +326,18 @@ mod tests {
         }
     }
 
+    /// The maximal runs of non-finite samples, the slow way.
+    fn runs(y: &[f32]) -> Vec<[u32; 2]> {
+        let mut r: Vec<[u32; 2]> = vec![];
+        for (i, _) in y.iter().enumerate().filter(|(_, v)| !v.is_finite()) {
+            match r.last_mut() {
+                Some(l) if l[1] as usize + 1 == i => l[1] = i as u32,
+                _ => r.push([i as u32; 2]),
+            }
+        }
+        r
+    }
+
     #[test]
     fn extend_equals_rebuild_with_nans() {
         let (_, mut y) = series(70_001, 9);
@@ -321,8 +347,13 @@ mod tests {
             }
         }
         let mut p = Pyramid::new(&[]);
-        for cut in [1, 2, 3, 100, 4_097, 33_333, 70_001] {
+        // cuts inside a block, on a block edge, inside a run and just after one
+        for cut in [
+            1, 2, 3, 15, 16, 17, 100, 499, 500, 501, 899, 900, 901, 4_093, 4_097, 33_333, 69_999,
+            70_000, 70_001,
+        ] {
             p.extend(&y[..cut]);
+            assert_eq!(p.gaps, runs(&y[..cut]), "gaps at {cut}");
             let r = Pyramid::new(&y[..cut]);
             assert_eq!(
                 (&p.levels, &p.gaps, p.len()),

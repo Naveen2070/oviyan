@@ -83,7 +83,7 @@ oviyan/
 ## Key decisions and measured facts
 
 - **Rust is for cross-platform consistency, not web speed.** A Rust/WASM port of the O(n) scan was slower than the TS scan on both PC and phone. The speedup comes from the algorithm.
-- **Min/max pyramid is the default downsampler** (~1 ms at 5M points vs 4-6 ms for the scan on weak hardware). **M4 is opt-in** (`LineMode::M4`, `?m4` in the bench): its extra vertices dropped 22-33% of frames on a 20-sparkline dashboard; min/max dropped 0-3%.
+- **Min/max pyramid is the default downsampler** (~1 ms at 5M points vs 4-6 ms for the scan on weak hardware). It has 16 children per node: a 5M-point build takes about 21 ms in WASM (a binary tree took 72 ms and 40 MB) and a per-frame query about 1 ms. The linear scan costs about 35 ms at 5M in WASM, so it is not a cheaper first frame than building the pyramid. **M4 is opt-in** (`LineMode::M4`, `?m4` in the bench): its extra vertices dropped 22-33% of frames on a 20-sparkline dashboard; min/max dropped 0-3%.
 - **GPU backend stays deferred:** draw cost is <= 0.5 ms everywhere measured.
 - **Display list v0:** one little-endian arena, 12-word header, six opcodes (ClipRect, Restore, FillRect, Line, Polyline, Text), logical CSS pixels, y down. Version mismatch or unknown opcode rejects the whole list. Goldens are rounded text dumps. Layout is separate from the builder. Bad data becomes gaps; only invalid config returns `ConfigError`.
 - **Mixed charts:** up to 32 series, any mix of lines and bars (`layout/chart.rs` routes; bar series share one x and stand side by side in a slot; error 21 `BarXMismatch`; error 16 is reserved). Pure line and single plain bar charts keep their old layouts.

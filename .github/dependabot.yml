@@ -1,14 +1,21 @@
+# Weekly version updates, as pull requests into main.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      small: { update-types: [minor, patch] }
   - package-ecosystem: cargo
     directory: /
     schedule: { interval: weekly }
+    groups:
+      small: { update-types: [minor, patch] }
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
     groups:
       # the Angular packages must move together
       angular: { patterns: ["@angular/*", "@angular-devkit/*", "ng-packagr"] }
+      # listed after angular: the first group that matches wins
+      small: { update-types: [minor, patch] }

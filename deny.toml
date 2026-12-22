@@ -1,0 +1,18 @@
+# Rules for `cargo deny check` (.github/workflows/quality.yml).
+[graph]
+all-features = true
+
+[advisories]
+# a yanked version deep in the tree is reported but does not stop a pull request
+yanked = "warn"
+
+[licenses]
+# each crate needs one of these; a new licence is a decision, so it fails until listed
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

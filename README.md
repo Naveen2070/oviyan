@@ -1,5 +1,12 @@
 # Oviyan (ஓவியன்)
 
+<!-- markdownlint-disable MD033 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo-light.svg" alt="Oviyan logo" width="220">
+</picture>
+<!-- markdownlint-enable MD033 -->
+
 [![CI](https://github.com/Naveen2070/oviyan/actions/workflows/ci.yml/badge.svg)](https://github.com/Naveen2070/oviyan/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 

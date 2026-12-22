@@ -56,7 +56,7 @@ export interface ViewportEvent {
   max: number;
   /** Rises by one in each frame whose window changed; never resets. */
   seq: number;
-  /** Always true until gestures exist. */
+  /** False while a gesture is under way, true when it ends. */
   final: boolean;
 }
 

@@ -72,6 +72,14 @@ impl ConfigError {
     }
 }
 
+impl core::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "invalid chart config (code {}): {:?}", self.code(), self)
+    }
+}
+
+impl core::error::Error for ConfigError {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +88,11 @@ mod tests {
     fn config_error_codes_are_stable() {
         const LAST_CODE: u32 = 21;
         assert_eq!(ConfigError::InvalidDpr.code(), 1);
+        let boxed: Box<dyn core::error::Error> = Box::new(ConfigError::InvalidDpr);
+        assert_eq!(
+            boxed.to_string(),
+            "invalid chart config (code 1): InvalidDpr"
+        );
         assert_eq!(ConfigError::InvalidFontSize.code(), 11);
         assert_eq!(ConfigError::OptionsTruncated.code(), 12);
         assert_eq!(ConfigError::OptionsBadValue.code(), 13);

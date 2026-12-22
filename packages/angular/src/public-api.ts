@@ -1,9 +1,13 @@
 export type {
   ChartOptions,
+  CreationMode,
   HoverEvent,
+  HoverContext,
   HoverHit,
+  HoverSeries,
   Legend,
   LegendItem,
+  RegularX,
   Series,
   TimeTier,
   TooltipOptions,

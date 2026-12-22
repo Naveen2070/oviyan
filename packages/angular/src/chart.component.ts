@@ -12,7 +12,7 @@ import {
   output,
   PLATFORM_ID,
 } from "@angular/core";
-import type { HoverEvent, Legend, Series, TooltipOptions, ViewportEvent, ViewportRange, XAxis, YAxis } from "@oviyan/chart";
+import type { HoverEvent, Legend, LegendItem, Series, TooltipOptions, ViewportEvent, ViewportRange, XAxis, YAxis } from "@oviyan/chart";
 import { mountChart, type ComponentOptions, type Mounted } from "@oviyan/chart/internal";
 import { Subject, type Observable } from "rxjs";
 
@@ -43,11 +43,11 @@ export interface ChartError {
 export class OviyanChartComponent implements OnDestroy {
   readonly series = input.required<Series[]>();
   readonly xAxis = input<XAxis>();
-  /** Line charts only: 1 to 4 y axes, one left axis when unset. */
+  /** 1 to 4 y axes, one left axis when unset. */
   readonly yAxis = input<YAxis[]>();
   /** Writes each y axis unit in its axis's first series colour. */
   readonly colorAxisUnits = input<boolean>();
-  /** Line charts only: shown for two or more series unless `false`. */
+  /** Shown for two or more series unless `false`. */
   readonly legend = input<boolean | Legend>();
   /** The series keys (`id`, or "#" and the index) the chart hides. While set, only the host changes it: a toggle shows only what this says. */
   readonly hiddenSeries = input<string[]>();
@@ -117,6 +117,11 @@ export class OviyanChartComponent implements OnDestroy {
   /** The window the chart draws, with the `seq` of the last change. */
   getViewport(): { min: number; max: number; seq: number } {
     return this.chart?.getViewport() ?? { min: 0, max: 1, seq: 0 };
+  }
+
+  /** The legend items of the last drawn chart; empty before the first draw. */
+  getLegendItems(): LegendItem[] {
+    return this.chart?.getLegendItems() ?? [];
   }
 
   setViewport(viewport: ViewportRange): void {

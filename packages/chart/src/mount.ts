@@ -1,7 +1,7 @@
 // The behaviour every framework wrapper shares (ADR 0015): mount, pass new options, destroy.
 import { createChart, setDefaultHeight } from "./chart.ts";
 import { ERRORS } from "./errors.ts";
-import type { ChartOptions, Legend, TooltipOptions, ViewportEvent, ViewportRange } from "./options.ts";
+import type { ChartOptions, Legend, LegendItem, TooltipOptions, ViewportEvent, ViewportRange } from "./options.ts";
 
 /** What a component takes: every option except the creation mode, which is always 'deferred'. */
 export type ComponentOptions = Omit<ChartOptions, "mode">;
@@ -13,6 +13,8 @@ export interface Mounted {
   getViewport(): { min: number; max: number; seq: number };
   setViewport(viewport: ViewportRange): void;
   clearViewport(): void;
+  /** The legend items of the last drawn chart; empty before the first draw. */
+  getLegendItems(): LegendItem[];
   /** Returns the unsubscribe function; after `destroy` it does nothing. */
   subscribe(fn: (event: ViewportEvent) => void): () => void;
   destroy(): void;
@@ -148,6 +150,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
       syncInput();
     },
     getViewport: () => chart.getViewport(),
+    getLegendItems: () => chart.getLegendItems(),
     setViewport: (viewport) => chart.setViewport(viewport),
     clearViewport: () => chart.clearViewport(),
     subscribe: (fn) => chart.subscribe(fn),

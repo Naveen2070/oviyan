@@ -12,7 +12,7 @@ for (const l of libs) {
     entryPoints: [`src/adapters/${l}.js`], outfile: `dist/${l}.js`, bundle: true, minify: true, format: "esm",
     external: ["/oviyan/*"], logLevel: "error",
   });
-  writeFileSync(`dist/${l}.html`, `<!doctype html><meta charset=utf-8><body style="margin:0"><div id=chart></div><link rel=stylesheet href="/uplot.css"><script type=module src="/${l}.js"></script>`);
+  writeFileSync(`dist/${l}.html`, `<!doctype html><meta charset=utf-8><meta name=viewport content="width=1100"><body style="margin:0"><div id=chart></div><link rel=stylesheet href="/uplot.css"><script type=module src="/${l}.js"></script>`);
 }
 
 copyFileSync("node_modules/uplot/dist/uPlot.min.css", "dist/uplot.css");

@@ -438,7 +438,11 @@ await initInline();
 
 - Call `initInline` before the first chart. A chart created earlier starts the default load, and `initInline` then waits for that load. If it fails, call `initInline` again; the waiting charts draw.
 - The inline entry is about 96 KB gzipped (`dist/inline.js`), against 73 KB for the `.wasm` file, and only pages that import it pay for it.
-- Under a content security policy it needs `connect-src data:`.
+- Under a content security policy it needs `connect-src data:` as well as the rule below.
+
+### Content security policy
+
+A page with a content security policy must allow WebAssembly: `script-src 'self' 'wasm-unsafe-eval'`. Without it the engine does not load and the chart reports error 1001. No `style-src` exception is needed.
 
 ### Faster first load
 

@@ -73,8 +73,8 @@ const ops = [
     <main>
       <section class="ov-hero">
         <div class="ov-hero-copy">
-          <span class="ov-pill" data-reveal>v0.1 · Experimental · MIT or Apache-2.0</span>
-          <h1 data-reveal><span class="ov-accent">Millions of points.</span> Built for 60 fps.</h1>
+          <span class="ov-pill" data-reveal>v0.1 · Experimental · Not yet on npm · MIT or Apache-2.0</span>
+          <h1 data-reveal><span class="ov-accent">Millions of points.</span> Smooth zoom and pan.</h1>
           <p class="ov-hero-lead" data-reveal>
             Oviyan lays a chart out in Rust and writes it as a flat display list. Canvas 2D replays that list in the
             browser, and the same list becomes an SVG with no browser at all.
@@ -124,8 +124,8 @@ const ops = [
               up to four y axes, and writes the result as a validated list of six operations.
             </p>
             <p>
-              A player only replays the list. <code>@oviyan/chart</code> draws it on Canvas 2D in under half a
-              millisecond; <code>oviyan-export</code> writes the same list as SVG.
+              A player only replays the list. <code>@oviyan/chart</code> draws it on Canvas 2D in under a
+              millisecond at the median; <code>oviyan-export</code> writes the same list as SVG.
             </p>
             <a class="ov-link" href={`${base}/reference/display-list/`}>Read the display list format</a>
           </div>
@@ -140,6 +140,30 @@ const ops = [
               ))
             }
           </ol>
+        </div>
+      </section>
+
+      <section class="ov-field" id="fit">
+        <p class="ov-eyebrow">Is it for you?</p>
+        <h2 class="ov-field-title" data-reveal>Charts people can explore, not just look at.</h2>
+        <div class="ov-split-text">
+          <p>
+            Use Oviyan for line and bar charts over large time series that people zoom and pan. At 5 million points it
+            kept up with the screen on our laptop and phone. Peaks and gaps survive downsampling, and several y axes,
+            time zones, linked charts, legend toggling and tooltips are built in.
+          </p>
+          <p>
+            Pick something else if today you need the smallest library (uPlot is about a quarter of the size and draws its
+            first frame sooner on most sizes), chart types beyond line and bar, more than 10,000 bars, a tooltip for keyboard and
+            screen reader users, or a mature library. This is an experimental 0.x.
+          </p>
+          <p>
+            It is a start, not the finish. Planned next: area and scatter charts, PNG and PDF export, native iOS and
+            Android players, React Native and Expo, then animation, accessibility and a stable API. We measure again
+            as the engine improves.
+          </p>
+          <a class="ov-link" href="https://github.com/Naveen2070/oviyan/blob/main/ROADMAP.md">Roadmap</a>
+          <a class="ov-link" href={`${base}/benchmarks/`}>See the comparison</a>
         </div>
       </section>
 

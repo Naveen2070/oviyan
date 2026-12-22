@@ -7,7 +7,7 @@ import { Badge, Tabs, TabItem } from "@astrojs/starlight/components";
 import { formatKiB, formatPointCount, getChartBaselines } from "../../data/benchmarks";
 
 export const baselines = getChartBaselines();
-export const sizes = baselines[0]?.sizes;
+export const sizes = baselines.find((b) => b.id.includes("i7-1255u-16gb"))?.sizes;
 
 import laptopRun from "../../../../bench-compare/results.json";
 import phoneRun from "../../../../bench-compare/results-android.json";
@@ -29,6 +29,8 @@ All numbers below are loaded directly from `docs/baseline-data.json` at build ti
 )}
 
 ## By device
+
+The laptop and phone tabs are the latest runs. The i3 tab is an older run on a second laptop.
 
 <Tabs>
   {baselines.map((machine) => (

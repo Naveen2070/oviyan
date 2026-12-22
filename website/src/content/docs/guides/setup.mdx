@@ -1,0 +1,90 @@
+---
+title: Setup and loading the engine
+description: Browser needs, content security policy, hosting the .wasm file, the inline entry, bundlers and server-side rendering.
+---
+
+Oviyan's layout engine is a `.wasm` file. It loads once and every chart on the page shares it.
+
+:::note
+The packages are not on npm yet.
+:::
+
+## Browser needs
+
+| Need                  | If it is missing                                           |
+| --------------------- | ---------------------------------------------------------- |
+| WebAssembly           | The engine does not load (error 1001).                     |
+| ES modules, ES2022    | The package does not run. It is not transpiled lower.      |
+| Canvas 2D             | Nothing is drawn (error 1001).                             |
+| `ResizeObserver`      | The chart draws, but does not follow its container's size. |
+| `Intl` time zones     | Needed only for `xAxis.tz`.                                |
+| WebAssembly SIMD      | Optional. The scalar engine is used.                       |
+
+## Ways to load the engine
+
+| Way          | When                                                       | What to do                                             |
+| ------------ | ---------------------------------------------------------- | ------------------------------------------------------ |
+| Default      | Your bundler or server ships the file next to the package. | Nothing. The first chart loads it.                     |
+| Your own URL | The file lives somewhere else.                             | `await initOviyan({ wasmUrl })` before the first chart. |
+| Inline       | You cannot ship it as a file.                              | `await initInline()` before the first chart.           |
+
+The package has two builds in `dist/wasm/`: `oviyan_ffi_bg.wasm` and `oviyan_ffi_bg.simd.wasm`.
+
+- **Default:** the SIMD file is tried first where the browser can run it. If it cannot be loaded, the scalar file is used.
+- **`wasmUrl`:** only the file you name is loaded. There is no SIMD choice and no fallback.
+- **Inline:** the scalar build.
+
+### Your own URL
+
+```ts
+import { createChart, initOviyan } from "@oviyan/chart";
+
+await initOviyan({ wasmUrl: "/static/oviyan_ffi_bg.wasm" });
+createChart(document.getElementById("chart")!, { series: [{ type: "line", y: [3, 7, 5] }] });
+```
+
+Serve the file as `application/wasm`. Use the file from the same version of the package: an engine with another API version is refused.
+
+Only the first load counts. If a chart or an earlier call has already started loading, `wasmUrl` is ignored. A failed load can be tried again.
+
+`initOviyan()` with no argument starts the download early.
+
+### Inline
+
+```ts
+import { initInline } from "@oviyan/chart/inline";
+
+await initInline();
+```
+
+The engine travels inside the script as a `data:` URL, so the script is larger. Only pages that import this entry pay for it.
+
+## Content security policy
+
+A page with a content security policy must allow WebAssembly:
+
+```text
+script-src 'self' 'wasm-unsafe-eval'
+```
+
+Without it the engine does not load and the chart reports error 1001. The inline entry also needs `connect-src data:`. No `style-src` exception is needed.
+
+## Bundlers
+
+The default way finds the file with `new URL("./wasm/...", import.meta.url)`. The repository's `examples/` folder builds apps with Vite, Next.js (static export), webpack 5 (default and inline) and Angular.
+
+- **Vite:** if the dev server cannot find the `.wasm` file, keep the package out of pre-bundling, as this site does: `optimizeDeps: { exclude: ["@oviyan/chart", "@oviyan/react"] }`.
+- **Angular CLI:** it does not copy the file by itself. See [Angular setup](/frameworks/angular/#set-up-the-engine-file).
+- **No build tool:** copy the whole `dist` folder of `@oviyan/chart` to your server and import `/dist/index.js` from a `<script type="module">`.
+
+## Server-side rendering
+
+Charts are drawn in the browser only. Importing the packages does not touch `window` or `document`.
+
+| Package         | On the server                                |
+| --------------- | -------------------------------------------- |
+| `@oviyan/react` | Renders an empty `div` with the chart's size. |
+| `@oviyan/angular` | Renders an empty element with the chart's size. |
+| `@oviyan/chart` | Do not call `createChart`. It needs the DOM. |
+
+With `@oviyan/chart` in a server-rendered app, create the chart in code that runs only in the browser, and call `destroy()` when the element goes away.

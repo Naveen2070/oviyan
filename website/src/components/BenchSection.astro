@@ -23,7 +23,7 @@ const worst = Math.max(0, ...rows.flatMap((r) => [r.desktopMedian, r.androidMedi
 
 <section class="ov-field" id="benchmarks">
   <p class="ov-eyebrow">Benchmarks</p>
-  <h2 class="ov-field-title" data-reveal>A frame takes {worst.toFixed(1)} ms at most.</h2>
+  <h2 class="ov-field-title" data-reveal>A typical line frame takes {worst.toFixed(1)} ms or less.</h2>
   <p class="ov-field-lead" data-reveal>
     A 60 fps frame has 16.6 ms. Median frame time at 100k, 1M and 5M points, layout in Rust plus the Canvas 2D replay, with the 95th percentile in brackets.{" "}
     {sizes && <>Gzipped: {formatKiB(sizes.wasmGzip)} of WebAssembly, {formatKiB(sizes.jsGzip)} of JavaScript, {formatKiB(sizes.interactJsGzip)} for interaction.</>}

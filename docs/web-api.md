@@ -2,7 +2,7 @@
 
 > Experimental, `0.x`. Implemented in `packages/chart`, not published.
 
-Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0018.
+Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0019.
 
 ## Words used
 
@@ -62,7 +62,7 @@ export interface ViewportEvent {
   min: number; // the window the chart now draws
   max: number;
   seq: number; // rises by one in each frame whose window changed; never resets
-  final: boolean; // always true for now
+  final: boolean; // false while a gesture is under way, true when it ends
 }
 
 export interface Legend {
@@ -105,6 +105,8 @@ export interface ChartOptions {
   mode?: CreationMode; // default 'deferred'
   onError?: (code: number, message: string) => void;
   onViewportChange?: (event: ViewportEvent) => void;
+  tooltip?: false | TooltipOptions; // see Hover and tooltip
+  onHover?: (event: HoverEvent | null) => void;
 }
 
 export interface ChartHandle {
@@ -150,7 +152,7 @@ A line series whose points are evenly spaced can declare that instead of sending
 - Bar series share one x: on a value or time axis every bar series passes the same numbers (an identical array reference is accepted at once). On a category axis they share the categories.
 - A line keeps its own `x` on a value or time axis, drawn at its true position; it may differ from the bars' x and from other lines.
 
-Bars sit on the numeric x scale. The slot is the closest gap between distinct x of the bars (1 on a category axis, and for a single bar). The bars of one slot, one for each bar series, stand side by side with no gap between them: the slot is 80% filled, the padding lying inside the slot, and each bar is the slot width times 0.8 divided by the number of bar series. A bar series keeps its place in the group even when it is hidden (the core does this; the web layer has no way to hide a series yet). The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
+Bars sit on the numeric x scale. The slot is the closest gap between distinct x of the bars (1 on a category axis, and for a single bar). The bars of one slot, one for each bar series, stand side by side with no gap between them: the slot is 80% filled, the padding lying inside the slot, and each bar is the slot width times 0.8 divided by the number of bar series. A bar series keeps its place in the group even when it is hidden (the core does this; see `hiddenSeries`). The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
 
 - The points of all series together may not exceed `maxPoints`, 10,000,000 unless set. Above it the chart reports error 10 and keeps its last picture. Raising `maxPoints` (at most 20,000,000, about 480 MB of memory) allows more. Earlier versions accepted larger single series without this setting.
 - A series whose x is exactly `x[0] + i * step` for one positive step (checked bit for bit, so an index `0, 1, 2, …` or a timestamp every minute qualifies) is sent to the engine as `x[0]`, the step and `y`: its x array is neither copied nor kept. That saves 8 bytes a point and part of the first frame. Nothing is set for it, and any other x takes the ordinary path. A bar series always keeps its x.
@@ -263,7 +265,7 @@ a.setViewport({ min: 100, max: 200 }); // b shows the same x window
 
 ## Input
 
-The React and Angular components take `interactive` (and `drag`, `slider`) and load the input code, a separate entry of about 2.6 kB gzipped, only when it is set. With `createChart` call it yourself: `attachInteraction(chart, { drag, slider })` from `@oviyan/chart/interact` returns the function that turns it off. A chart with nothing drawn yet ignores input.
+The React and Angular components take `interactive` (and `drag`, `slider`) and load the input code, a separate entry of about 2.9 kB gzipped, only when it is set. With `createChart` call it yourself: `attachInteraction(chart, { drag, slider })` from `@oviyan/chart/interact` returns the function that turns it off. A chart with nothing drawn yet ignores input.
 
 | Input                     | Does                                                                                            |
 | ------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -351,7 +353,7 @@ interface HoverEvent {
 
 Hover is a pointer feature. The box and the overlay canvas are `aria-hidden`, so a screen reader does not read them, and a keyboard user gets no tooltip: Escape only dismisses one. If the values matter to those users, show them another way, for instance from `onHover` into your own text, or from the data you already hold.
 
-### Other changes in this step
+### Engine calls behind hover
 
 - Wasm API 9 added the hover calls: the engine answers `hit_test`, and `hover_ptr`, `hover_len`, `hits` and `nearest` read the result; `set_hidden` hides series by a bit mask and `legend_box` also returns one cell per legend item. Any change to data or layout drops the stored result.
 - `getLegendItems()` now returns one item for a chart of a lone bar series (it was empty before).
@@ -437,7 +439,7 @@ await initInline();
 ```
 
 - Call `initInline` before the first chart. A chart created earlier starts the default load, and `initInline` then waits for that load. If it fails, call `initInline` again; the waiting charts draw.
-- The inline entry is about 96 KB gzipped (`dist/inline.js`), against 73 KB for the `.wasm` file, and only pages that import it pay for it.
+- The inline entry is about 117 KB gzipped (`dist/inline.js`), against 91 KB for the `.wasm` file, and only pages that import it pay for it.
 - Under a content security policy it needs `connect-src data:` as well as the rule below.
 
 ### Content security policy
@@ -507,7 +509,7 @@ export class SalesComponent {
 }
 ```
 
-Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `hiddenSeries`, `defaultHiddenSeries`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `tooltip`. Outputs: `chartError` with `{ code, message }`, `hiddenSeriesChange` with the new `string[]`, `viewportChange` with a `ViewportEvent`, and `hover` with a `HoverEvent` or `null`. Errors are also written to `console.warn`.
+Inputs: `series` (required), `xAxis`, `yAxis`, `colorAxisUnits`, `legend`, `hiddenSeries`, `defaultHiddenSeries`, `width`, `height`, `fontFamily`, `maxPoints`, `viewport`, `defaultViewport`, `group`, `tooltip`, `interactive`, `drag`, `slider`. Outputs: `chartError` with `{ code, message }`, `hiddenSeriesChange` with the new `string[]`, `viewportChange` with a `ViewportEvent`, and `hover` with a `HoverEvent` or `null`. Errors are also written to `console.warn`.
 
 The component instance has `getViewport()`, `setViewport()`, `clearViewport()` and `subscribe()`, and `viewport$`, an RxJS `Observable<ViewportEvent>` of the same events (hot, with no replay). `rxjs` 7 is a peer dependency. The chart is created after the first render, so a call made before then is kept and applied when it exists.
 
@@ -542,38 +544,38 @@ Without the entry the build still succeeds, but the chart stays blank and report
 - **Default height:** if neither `height` nor CSS gives the element a height, the chart is drawn 300px tall and one warning is written to the console. A hidden element (no width) draws nothing and stays quiet. Plain `createChart` has no default: there a box without a height draws nothing.
 - Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values, `hiddenSeries` and `defaultHiddenSeries` as sets of keys in any order (an inline array is no change). Changing an array in place is not seen.
 - `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` and `onHiddenSeriesChange` are attached once and never cause an update. `tooltip` may be an inline object: only turning it on or off, or changing its `mode`, re-attaches the hover; the formatters and `render` are read from the latest object. `onHover` never causes an update.
-- There is no ready event yet, so no `getLegendItems()` on a component.
+- `getLegendItems()` is on the React ref and the Angular component. It is empty before the first draw, and there is no ready event yet.
 
 ## Errors
 
 `onError` receives a numeric code. `errors.ts` in the web package repeats this table, and a test checks that the two match.
 
-| Code | Name                   | Meaning                                                                                                           |
-| ---- | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1    | `InvalidDpr`           | The device pixel ratio is not finite, not positive or above the cap.                                              |
-| 2    | `InvalidTickCount`     | Too many ticks requested.                                                                                         |
-| 3    | `InvalidDomain`        | An axis domain is not finite or is reversed.                                                                      |
-| 4    | `InvalidBandPadding`   | Bar padding is out of range.                                                                                      |
-| 5    | `InvalidLogDomain`     | A log scale domain is not positive.                                                                               |
-| 6    | `ViewportTooLarge`     | Width or height is above the cap.                                                                                 |
-| 7    | `InvalidViewport`      | Width or height is negative or not finite.                                                                        |
-| 8    | `UnsortedX`            | x values go backwards or are not finite.                                                                          |
-| 9    | `LengthMismatch`       | Two arrays that must match in length do not.                                                                      |
-| 10   | `TooManyItems`         | More points or labels than the cap.                                                                               |
-| 11   | `InvalidFontSize`      | The font size is not finite or not positive.                                                                      |
-| 12   | `OptionsTruncated`     | The options blob ends inside a record. New in step 1a.                                                            |
-| 13   | `OptionsBadValue`      | A value crossing into the engine is malformed, such as a known option record of the wrong length. New in step 1a. |
-| 14   | `TooManySeries`        | More than 32 series.                                                                                              |
-| 15   | `NameTooLong`          | A series name is above 256 bytes.                                                                                 |
-| 16   | `BarSeriesUnsupported` | Reserved. Bars and lines can share a chart, so the engine no longer returns it.                                   |
-| 17   | `InvalidPointBudget`   | The point limit is above 20,000,000.                                                                              |
-| 18   | `TooManyAxes`          | More than 4 y axes.                                                                                               |
-| 19   | `InvalidAxisIndex`     | A series names a y axis the chart does not have.                                                                  |
-| 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                                                                  |
-| 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                                                                       |
-| 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                              |
-| 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                                  |
-| 1002 | `InvalidOption`        | An option has an invalid value, or a viewport request is invalid; the message names it. Raised by TypeScript.     |
+| Code | Name                   | Meaning                                                                                                       |
+| ---- | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1    | `InvalidDpr`           | The device pixel ratio is not finite, not positive or above the cap.                                          |
+| 2    | `InvalidTickCount`     | Too many ticks requested.                                                                                     |
+| 3    | `InvalidDomain`        | An axis domain is not finite or is reversed.                                                                  |
+| 4    | `InvalidBandPadding`   | Bar padding is out of range.                                                                                  |
+| 5    | `InvalidLogDomain`     | A log scale domain is not positive.                                                                           |
+| 6    | `ViewportTooLarge`     | Width or height is above the cap.                                                                             |
+| 7    | `InvalidViewport`      | Width or height is negative or not finite.                                                                    |
+| 8    | `UnsortedX`            | x values go backwards or are not finite.                                                                      |
+| 9    | `LengthMismatch`       | Two arrays that must match in length do not.                                                                  |
+| 10   | `TooManyItems`         | More points or labels than the cap.                                                                           |
+| 11   | `InvalidFontSize`      | The font size is not finite or not positive.                                                                  |
+| 12   | `OptionsTruncated`     | The options blob ends inside a record.                                                                        |
+| 13   | `OptionsBadValue`      | A value crossing into the engine is malformed, such as a known option record of the wrong length.             |
+| 14   | `TooManySeries`        | More than 32 series.                                                                                          |
+| 15   | `NameTooLong`          | A series name is above 256 bytes.                                                                             |
+| 16   | `BarSeriesUnsupported` | Reserved. Bars and lines can share a chart, so the engine no longer returns it.                               |
+| 17   | `InvalidPointBudget`   | The point limit is above 20,000,000.                                                                          |
+| 18   | `TooManyAxes`          | More than 4 y axes.                                                                                           |
+| 19   | `InvalidAxisIndex`     | A series names a y axis the chart does not have.                                                              |
+| 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                                                              |
+| 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                                                                   |
+| 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                          |
+| 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                              |
+| 1002 | `InvalidOption`        | An option has an invalid value, or a viewport request is invalid; the message names it. Raised by TypeScript. |
 
 Codes are only added.
 

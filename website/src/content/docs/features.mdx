@@ -5,7 +5,7 @@ description: Every Oviyan feature on one page, with live charts and the option t
 
 import FeatureGallery from "../../components/FeatureGallery.astro";
 
-Everything below works the same in plain TypeScript, React and Angular. The four charts are live: scroll, drag, hover and click them.
+The chart features below work the same in plain TypeScript, React and Angular. SVG export is a Rust crate. The four charts are live: scroll, drag, hover and click them.
 
 <FeatureGallery />
 
@@ -21,12 +21,12 @@ Everything below works the same in plain TypeScript, React and Angular. The four
 | Zoom and pan | Wheel zoom at the cursor, drag pan or box zoom, pinch, keys, double-click reset. | `attachInteraction(chart)` or `interactive` |
 | Range slider | A strip under the chart that shows and moves the window. | `slider: true` |
 | Window limits | Narrowest and widest visible window. | `xAxis: { minRange, maxRange }` |
-| Hover tooltips | One box for all series, or one per series, with your own number format. | `attachHover(chart, ...)` or `tooltip` |
+| Hover tooltips | One box listing every series, or only the nearest point, with your own number format. | `attachHover(chart, ...)` or `tooltip` |
 | Legend | Drawn by the core, at the bottom or a side. | `legend: { position, layout }` |
-| Legend toggle | Click to hide a series, double-click to solo; controlled or uncontrolled. | `hiddenSeries`, `defaultHiddenSeries`, `onHiddenSeriesChange` |
+| Legend toggle | Click to hide a series, Shift+click or Shift+Enter to show it alone; controlled or uncontrolled. | `hiddenSeries`, `defaultHiddenSeries`, `onHiddenSeriesChange` |
 | Linked charts | Charts in one group share an x window. | `group: "id"`, same `labelWidth` to align plots |
 | Viewport control | Read, set and watch the visible window. | `getViewport`, `setViewport`, `clearViewport`, `onViewportChange` |
-| SVG export | The same display list becomes an SVG with no browser. | [SVG export](/reference/svg-export) |
+| SVG export | In Rust, the same display list becomes an SVG with no browser. | [SVG export](/reference/svg-export) |
 | React and Angular | A component for each, SSR safe, zoneless Angular. | [React](/frameworks/react), [Angular](/frameworks/angular) |
 | Size | About 108 KB gzipped: 91 KB of WebAssembly and 17 KB of JavaScript. | Input and hover add about 7 KB and load only when used. |
 

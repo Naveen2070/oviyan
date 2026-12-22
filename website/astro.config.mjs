@@ -95,6 +95,7 @@ export default defineConfig({
         {
           label: "Guides",
           items: [
+            { label: "Setup & loading", slug: "guides/setup" },
             { label: "Zoom, pan & linked charts", slug: "guides/zoom-pan" },
             { label: "Hover tooltips", slug: "guides/tooltips" },
             { label: "Legend & multiple axes", slug: "guides/legend-axes" },

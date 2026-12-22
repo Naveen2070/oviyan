@@ -1,34 +1,114 @@
 ---
 title: Hover tooltips
-description: Configure grouped or solo hover tooltips, custom formatters, and custom DOM renderers.
+description: Configure grouped or solo hover tooltips, custom formatters, custom DOM renderers and the onHover event.
 ---
 
-Set `tooltip` to enable the hover overlay (`@oviyan/chart/hover`), which renders crosshairs, active point markers, and a floating tooltip on mouse and touch interactions. The React and Angular components take `tooltip` as a prop. With `createChart`, attach it yourself: `attachHover(chart, () => ({ tooltip: { mode: "grouped" } }))` returns the function that turns it off.
+Set `tooltip` to show a crosshair, point markers and a text box on hover. It is off by default. The code is a separate entry (`@oviyan/chart/hover`), loaded only when a tooltip is set.
 
-## Modes
-
-- `tooltip: { mode: "grouped" }` *(default)* — Shows all visible series at the nearest x position.
-- `tooltip: { mode: "solo" }` — Highlights only the single point closest to the pointer.
-- `tooltip: false` or omitted — Hover overlay is not loaded.
-
-## Custom formatters and styling
+The React and Angular components take `tooltip` as a prop or input. With `createChart`, attach it yourself:
 
 ```ts
-tooltip: {
-  mode: "grouped",
-  formatX: (x, ctx) => {
-    if (ctx.axis === "category") return ctx.category ?? String(x);
-    return new Date(x).toISOString().slice(11, 16) + " UTC";
-  },
-  formatY: (y, series) => `${y.toFixed(1)}${series.unit ? ` ${series.unit}` : ""}`,
-}
+import { createChart } from "@oviyan/chart";
+import { attachHover } from "@oviyan/chart/hover";
+
+const chart = createChart(document.getElementById("chart")!, { series: [{ type: "line", y: [3, 7, 5] }] });
+const detach = attachHover(chart, () => ({
+  tooltip: { mode: "grouped" },
+  onHover: (event) => console.log(event?.x),
+}));
 ```
 
-The default tooltip reads these CSS custom properties so it automatically matches your app's typography and surfaces:
+The second argument is read on every pointer event, so you can change the formatters without attaching again. `detach()` removes the tooltip.
 
-- `--oviyan-tooltip-font`
-- `--oviyan-tooltip-bg`
-- `--oviyan-tooltip-color`
-- `--oviyan-tooltip-border`
+## Options
 
-For full control over tooltip markup, supply `render(event, box)`. Read [ADR 0018](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0018-hover-overlay.md) and the [Web API](/reference/web-api) for `HoverEvent` details.
+| Option    | Type                           | Default     | Meaning                                   |
+| --------- | ------------------------------ | ----------- | ----------------------------------------- |
+| `mode`    | `"grouped" \| "solo"`          | `"grouped"` | Which points are listed.                  |
+| `formatX` | `(x, ctx) => string`           | built in    | Text of the x line in the default box.    |
+| `formatY` | `(y, series) => string`        | built in    | Text of each value in the default box.    |
+| `render`  | `(event, box) => void`         | none        | Fills the whole box yourself.             |
+
+- `"grouped"` lists every visible series with a point within 24 CSS px of the column nearest the pointer.
+- `"solo"` lists only the nearest point, within 40 CSS px.
+- `tooltip: false`, or no `tooltip`, loads no hover code (components).
+
+`ctx` is `{ axis: "time" | "value" | "category", tz?, category?, index }`. `series` is `{ name, index, unit? }`.
+
+A callback that throws is written to `console.warn`. The chart keeps drawing.
+
+## Default text
+
+| Axis     | x line                                                            |
+| -------- | ----------------------------------------------------------------- |
+| Time     | `YYYY-MM-DD HH:mm:ss` in `xAxis.tz`, or UTC without it.           |
+| Category | The category name.                                                |
+| Value    | The number, up to 10 significant digits.                          |
+
+The y value has up to 10 significant digits, then the axis unit. The default x line does not use `xAxis.offset`. If you use `offset`, set `formatX`.
+
+```ts
+const tooltip = {
+  formatX: (x: number) => new Date(x).toISOString().slice(11, 16) + " UTC",
+  formatY: (y: number, series: { unit?: string }) => `${y.toFixed(1)}${series.unit ? ` ${series.unit}` : ""}`,
+};
+```
+
+## The onHover event
+
+`onHover` is called with a `HoverEvent` when the tooltip is shown, and with `null` when it hides. React takes it as the `onHover` prop, Angular as the `(hover)` output.
+
+| Field     | Meaning                                                            |
+| --------- | ------------------------------------------------------------------ |
+| `mode`    | `"grouped"` or `"solo"`.                                           |
+| `x`       | x of the anchor point, in data units.                              |
+| `px`, `py` | The pointer, in CSS pixels of the plot canvas.                    |
+| `hits`    | The points found.                                                  |
+| `nearest` | Index into `hits` of the closest one, or `-1`.                     |
+
+Each entry of `hits`:
+
+| Field      | Meaning                                  |
+| ---------- | ---------------------------------------- |
+| `series`   | Series index.                            |
+| `name`     | Series name.                             |
+| `color`    | Colour as drawn.                         |
+| `kind`     | `"line"` or `"bar"`.                     |
+| `index`    | Sample index in the series.              |
+| `x`, `y`   | Sample values.                           |
+| `px`, `py` | Sample position in CSS pixels.           |
+
+It can be called once per frame. Keep the work small, or throttle it, before you set framework state from it.
+
+## Mouse and pen
+
+The tooltip follows the pointer and hides when it leaves the plot. It is hidden during a pan or box zoom.
+
+## Touch
+
+| Action                        | Result                                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| Tap                           | Pins the tooltip. A tap elsewhere, Escape, or a data or window change removes it.  |
+| Long press (350 ms)           | The tooltip follows the finger. The page does not scroll. Lifting ends it.         |
+| Move 8 px before 350 ms       | A normal pan or page scroll.                                                       |
+
+While a tooltip is set, the context menu and text selection are blocked on the plot. So "Save image" is not available there.
+
+## No keyboard or screen reader access
+
+The tooltip is a pointer feature. The box and the overlay are `aria-hidden`. A keyboard user gets no tooltip; Escape only dismisses one. If these users need the values, show them another way.
+
+## Styling
+
+The box is a `div` with class `oviyan-tooltip` inside the chart's container. Set these CSS variables on the container or a parent:
+
+| Variable                  | Default                     |
+| ------------------------- | --------------------------- |
+| `--oviyan-tooltip-font`   | `inherit`                   |
+| `--oviyan-tooltip-color`  | `#1a202c`                   |
+| `--oviyan-tooltip-bg`     | `rgba(255, 255, 255, 0.96)` |
+| `--oviyan-tooltip-border` | `#cbd5e0`                   |
+
+`render(event, box)` replaces the content of the box. Never put untrusted text in it as HTML.
+
+See the [Web API](/reference/web-api) and [ADR 0018](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0018-hover-overlay.md).

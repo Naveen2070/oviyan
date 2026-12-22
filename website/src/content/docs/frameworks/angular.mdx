@@ -9,13 +9,36 @@ import AngularChartDemo from "../../../components/angular/AngularChartDemo.astro
 
 <AngularChartDemo />
 
-## Setup
+## Set up the engine file
 
-```bash
-ng add @oviyan/angular
+Angular 21 or 22, with `rxjs` 7.8 or a later 7.x.
+
+:::note
+The packages are not on npm yet. Once they are, `ng add @oviyan/angular` runs the setup command below.
+:::
+
+The Angular CLI does not copy the engine's `.wasm` files by itself. After installing `@oviyan/chart` and `@oviyan/angular`, run this in the folder with `angular.json`:
+
+```sh
+ng generate @oviyan/angular:ng-add
 ```
 
-This installs `@oviyan/angular` and `@oviyan/chart`, and configures `angular.json` to serve the engine's `oviyan_ffi_bg*.wasm` files (a scalar and a SIMD build) from `/wasm`.
+It adds `oviyan_ffi_bg*.wasm` to the application's assets, served from `/wasm`.
+
+| Option             | Meaning                                                   |
+| ------------------ | --------------------------------------------------------- |
+| `--project <name>` | The application to set up. Needed when there are several. |
+| `--dry-run`        | Shows the changes without writing them.                   |
+
+Running it again changes nothing. To do it by hand, add this to the build target's `options`:
+
+```json
+"assets": [
+  { "glob": "oviyan_ffi_bg*.wasm", "input": "node_modules/@oviyan/chart/dist/wasm", "output": "wasm" }
+]
+```
+
+Without it the build passes, but the chart stays blank and reports error 1001. If `node_modules` is in a parent folder of `angular.json`, call `initInline()` from `@oviyan/chart/inline` before `bootstrapApplication` instead.
 
 ## Quick example
 
@@ -24,6 +47,9 @@ The same chart in all three frameworks: a 7-day solar plant with three y axes (k
 ```ts
 import { Component, viewChild } from "@angular/core";
 import { OviyanChartComponent, type Legend, type Series, type XAxis, type YAxis } from "@oviyan/angular";
+
+declare const t: Float64Array;
+declare const power: Float32Array, irradiance: Float32Array, temp: Float32Array;
 
 @Component({
   selector: "app-plant-chart",
@@ -39,6 +65,7 @@ import { OviyanChartComponent, type Legend, type Series, type XAxis, type YAxis 
       [slider]="true"
       drag="pan"
       [tooltip]="{ mode: 'grouped' }"
+      [height]="340"
     />
     <button (click)="last24h()">Last 24h</button>
     <button (click)="chart().clearViewport()">Reset</button>
@@ -61,9 +88,65 @@ export class PlantChartComponent {
 }
 ```
 
+## Inputs
+
+Only `series` is required. The [Web API](/reference/web-api) gives the rules for each value.
+
+| Input                                 | Type                      |
+| ------------------------------------- | ------------------------- |
+| `series`                              | `Series[]`                |
+| `xAxis`, `yAxis`                      | `XAxis`, `YAxis[]`        |
+| `colorAxisUnits`                      | `boolean`                 |
+| `legend`                              | `boolean \| Legend`       |
+| `hiddenSeries`, `defaultHiddenSeries` | `string[]`                |
+| `width`, `height`                     | `number` (CSS pixels)     |
+| `fontFamily`                          | `string`                  |
+| `maxPoints`                           | `number`                  |
+| `viewport`, `defaultViewport`         | `{ min, max }`            |
+| `group`                               | `string`                  |
+| `interactive`, `slider`               | `boolean`                 |
+| `drag`                                | `"pan" \| "zoom"`         |
+| `tooltip`                             | `false \| TooltipOptions` |
+
+There is no `mode` input: the chart is always created `"deferred"`.
+
 ## Outputs
 
-- `(viewportChange)` / `chart.viewport$` — Emits `ViewportEvent` when the x window changes.
-- `(hover)` — Emits `HoverEvent | null`.
-- `(hiddenSeriesChange)` — Emits updated hidden series keys on legend toggle.
-- `(chartError)` — Emits `{ code, message }`.
+| Output               | Value                                                              |
+| -------------------- | ------------------------------------------------------------------ |
+| `viewportChange`     | `ViewportEvent`: `{ min, max, seq, final }`                        |
+| `hover`              | `HoverEvent \| null`. Needs `tooltip`.                             |
+| `hiddenSeriesChange` | `string[]`: the new set, after a viewer's gesture.                 |
+| `chartError`         | `ChartError`: `{ code, message }`. Also written to `console.warn`. |
+
+See [error codes](/reference/web-api/#errors) and [the hover event](/guides/tooltips/#the-onhover-event).
+
+## Methods and properties
+
+| Member               | Result                                                     |
+| -------------------- | ---------------------------------------------------------- |
+| `getViewport()`      | `{ min, max, seq }`. `0` to `1` before the chart exists.   |
+| `setViewport(range)` | Asks for a window. Kept if called before the chart exists. |
+| `clearViewport()`    | Shows all data.                                            |
+| `subscribe(fn)`      | Calls `fn` on each change. Returns unsubscribe.            |
+| `viewport$`          | RxJS `Observable<ViewportEvent>`. Hot, with no replay.     |
+| `getLegendItems()`   | One `LegendItem` per series of the last drawn chart.       |
+
+There is no ready event, so `getLegendItems()` is empty until the first draw.
+
+## Size
+
+`width` and `height` size the element. Without them it fills what CSS gives it. If neither gives a height, the chart is drawn 300 px tall and one warning is written to the console.
+
+## Keep data stable
+
+Changes are found by reference. A new `series`, `xAxis` or `yAxis` object can copy the data into the engine again, so keep them in a signal or a field. Changing an array in place is not seen. `legend`, `viewport` and `defaultViewport` are compared by value, and the hidden sets by their keys.
+
+## Hidden series
+
+- **Uncontrolled:** `[defaultHiddenSeries]`. The chart keeps the set.
+- **Controlled:** `[hiddenSeries]="hidden()"` with `(hiddenSeriesChange)="hidden.set($event)"`. Only your value changes what is shown.
+
+## Zones and server rendering
+
+The component is `OnPush` and runs chart work outside `NgZone`; outputs run inside it. On a server it renders an empty element with the chart's size.

@@ -14,12 +14,22 @@ import { ReactChartDemo } from "../../../components/react/ReactChartDemo.tsx";
 The same chart in all three frameworks: a 7-day solar plant with three y axes (kW, W/m², °C), a time axis in India time, a legend that toggles series, a grouped hover tooltip, wheel zoom, drag pan and a range slider. `t` is epoch milliseconds; `power`, `irradiance` and `temp` are `Float32Array`s of the same length.
 
 ```tsx
-import { Chart, type ChartViewportHandle, type Series } from "@oviyan/react";
+import { Chart, type ChartViewportHandle, type Series, type XAxis, type YAxis } from "@oviyan/react";
 import { useMemo, useRef } from "react";
+
+// constants, so a render does not copy the data again
+const xAxis: XAxis = { type: "time", tz: "Asia/Kolkata", minRange: 30 * 60_000 };
+const yAxis: YAxis[] = [{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C" }];
+
+interface Data {
+  t: Float64Array;
+  power: Float32Array;
+  irradiance: Float32Array;
+  temp: Float32Array;
+}
 
 export function PlantChart({ t, power, irradiance, temp }: Data) {
   const ref = useRef<ChartViewportHandle>(null);
-  // keep series stable so data is only copied into WASM when it changes
   const series = useMemo<Series[]>(
     () => [
       { type: "line", id: "power", name: "AC power", x: t, y: power },
@@ -34,8 +44,8 @@ export function PlantChart({ t, power, irradiance, temp }: Data) {
       <Chart
         ref={ref}
         series={series}
-        xAxis={{ type: "time", tz: "Asia/Kolkata", minRange: 30 * 60_000 }}
-        yAxis={[{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C" }]}
+        xAxis={xAxis}
+        yAxis={yAxis}
         colorAxisUnits
         legend={{ position: "bottom", layout: "line" }}
         interactive
@@ -51,8 +61,104 @@ export function PlantChart({ t, power, irradiance, temp }: Data) {
 }
 ```
 
-## Key details
+## Props
 
-- **SSR-safe:** Renders a sized `<div>` on the server and mounts the chart in `useEffect` ([ADR 0011](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0011-ssr.md)).
-- **`ChartViewportHandle` ref:** Exposes `getViewport()`, `setViewport(range)`, `clearViewport()`, and `subscribe(fn)`.
-- **`useViewport(ref)`:** Re-renders with `{ min, max, seq }` whenever the visible window changes.
+React 18 or 19. Only `series` is required. The [Web API](/reference/web-api) gives the rules for each value.
+
+| Prop                                  | Type                                      |
+| ------------------------------------- | ----------------------------------------- |
+| `series`                              | `Series[]`                                |
+| `xAxis`, `yAxis`                      | `XAxis`, `YAxis[]`                        |
+| `colorAxisUnits`                      | `boolean`                                 |
+| `legend`                              | `boolean \| Legend`                       |
+| `hiddenSeries`, `defaultHiddenSeries` | `string[]`                                |
+| `onHiddenSeriesChange`                | `(keys: string[]) => void`                |
+| `width`, `height`                     | `number` (CSS pixels)                     |
+| `fontFamily`                          | `string`                                  |
+| `maxPoints`                           | `number`                                  |
+| `viewport`, `defaultViewport`         | `{ min, max }`                            |
+| `group`                               | `string`                                  |
+| `interactive`, `slider`               | `boolean`                                 |
+| `drag`                                | `"pan" \| "zoom"`                         |
+| `tooltip`                             | `false \| TooltipOptions`                 |
+| `onHover`                             | `(event: HoverEvent \| null) => void`     |
+| `onViewportChange`                    | `(event: ViewportEvent) => void`          |
+| `onError`                             | `(code: number, message: string) => void` |
+
+Any other `div` attribute (`className`, `style`, `id`, `aria-label`, `data-*`) goes to the chart's element. There is no `mode` prop: the chart is always created `"deferred"`.
+
+## Size
+
+`width` and `height` size the element. Without them it fills what CSS gives it. If neither gives a height, the chart is drawn 300 px tall and one warning is written to the console. A hidden element draws nothing.
+
+## Keep data stable
+
+Changes are found by reference. A new `series`, `xAxis` or `yAxis` object can copy the data into the engine again. Keep them in state, `useMemo` or a constant. Changing an array in place is not seen.
+
+| Prop                                                             | Compared by                             |
+| ---------------------------------------------------------------- | --------------------------------------- |
+| `legend`, `viewport`, `defaultViewport`                          | value                                   |
+| `hiddenSeries`, `defaultHiddenSeries`                            | the set of keys, in any order           |
+| `tooltip`                                                        | only on/off and `mode` re-attach it     |
+| `onHover`, `onViewportChange`, `onHiddenSeriesChange`, `onError` | the latest function is used; no update  |
+
+## Hidden series
+
+- **Uncontrolled:** `defaultHiddenSeries`. The chart keeps the set.
+- **Controlled:** `hiddenSeries` with `onHiddenSeriesChange`. Only your value changes what is shown.
+
+```tsx
+import { Chart, type Series } from "@oviyan/react";
+import { useState } from "react";
+
+const series: Series[] = [
+  { type: "line", id: "in", y: [3, 7, 5] },
+  { type: "line", id: "out", y: [2, 6, 6] },
+];
+
+export function Controlled() {
+  const [hidden, setHidden] = useState<string[]>([]);
+  return <Chart series={series} hiddenSeries={hidden} onHiddenSeriesChange={setHidden} height={300} />;
+}
+```
+
+## Errors and hover
+
+`onError(code, message)` gets every [error code](/reference/web-api/#errors). Without it, the message goes to `console.warn`.
+
+`onHover(event)` needs `tooltip`. It can run once per frame, so keep it small. See [Hover tooltips](/guides/tooltips).
+
+## Ref and hook
+
+| Ref method (`ChartViewportHandle`) | Result                                          |
+| ---------------------------------- | ----------------------------------------------- |
+| `getViewport()`                    | `{ min, max, seq }`. `0` to `1` before mount.   |
+| `setViewport(range)`               | Asks for a window. Kept if called before mount. |
+| `clearViewport()`                  | Shows all data.                                 |
+| `subscribe(fn)`                    | Calls `fn` on each change. Returns unsubscribe. |
+
+`useViewport(ref)` returns `{ min, max, seq }`, or `undefined` until the first change. It re-renders on each change, also during a gesture. It subscribes when the component mounts, so the `<Chart>` must be there at that time.
+
+```tsx
+import { Chart, useViewport, type ChartViewportHandle, type Series } from "@oviyan/react";
+import { useRef } from "react";
+
+const series: Series[] = [{ type: "line", y: [3, 7, 5] }];
+
+export function WithWindow() {
+  const ref = useRef<ChartViewportHandle>(null);
+  const view = useViewport(ref);
+  return (
+    <>
+      <Chart ref={ref} series={series} interactive height={300} />
+      <p>{view ? `${view.min} to ${view.max}` : "all data"}</p>
+    </>
+  );
+}
+```
+
+The ref also has `getLegendItems()`. There is no ready event, so it is empty until the first draw.
+
+## Server rendering
+
+The component is `"use client"`. On a server it renders an empty `div` with the chart's size. See [Setup](/guides/setup).

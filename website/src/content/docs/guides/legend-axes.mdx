@@ -5,37 +5,63 @@ description: Configure up to 4 Y axes, color-matched axis units, core-drawn lege
 
 ## Multiple Y axes (up to 4)
 
-Each chart supports 1 to 4 entries in `yAxis`. By default, positions alternate `left`, `right`, `left`, `right`, or you can override `side` per axis.
+A chart has one left axis unless `yAxis` lists 1 to 4. Each series picks one with `yAxis` (an index, default 0).
 
 ```ts
-createChart(el, {
+import { createChart } from "@oviyan/chart";
+
+createChart(document.getElementById("chart")!, {
   series: [
-    { type: "line", id: "power", name: "AC power", x, y: power, yAxis: 0 },
-    { type: "line", id: "irr", name: "Irradiance", x, y: irradiance, yAxis: 1 },
-    { type: "line", id: "temp", name: "Module temp", x, y: temp, yAxis: 2 },
+    { type: "line", id: "power", name: "AC power", y: [1, 4, 6], yAxis: 0 },
+    { type: "line", id: "irr", name: "Irradiance", y: [200, 700, 900], yAxis: 1 },
+    { type: "line", id: "temp", name: "Module temp", y: [28, 41, 47], yAxis: 2 },
   ],
-  yAxis: [
-    { unit: "kW" },
-    { unit: "W/m²", side: "right" },
-    { unit: "°C" },
-  ],
+  yAxis: [{ unit: "kW" }, { unit: "W/m²", side: "right" }, { unit: "°C", min: 0 }],
   colorAxisUnits: true,
 });
 ```
 
-Setting `colorAxisUnits: true` renders each axis unit in the color of the first visible series bound to that axis.
+| `yAxis` field | Type                | Default                             | Meaning                                                      |
+| ------------- | ------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| `unit`        | `string`            | none                                | Written above the axis. At most 32 bytes.                    |
+| `side`        | `"left" \| "right"` | left, right, left, right by order   | The first axis on a side touches the plot.                   |
+| `min`, `max`  | `number`            | from the data                       | A fixed end. Data outside is clipped.                        |
+| `labelWidth`  | `number`            | fits the labels                     | Least width of the label column, 0 to 1000 px.               |
 
-## Core-drawn legend & toggling
+`colorAxisUnits: true` writes each unit in the colour of the first visible series on its axis.
 
-Legends are drawn by the Rust core when there are two or more series (unless `legend: false`).
+With two or more axes they share five grid lines. An axis with a bar series always includes 0.
 
-- `position`: `"bottom"` *(default)*, `"left"`, or `"right"`
-- `layout`: `"grid"` *(default)* or `"line"` (for `bottom` position)
-- `toggle`: `true` by default for 2+ series — clicking a legend item hides/shows it; double-clicking solos it.
+## Legend
 
-### Uncontrolled vs. controlled visibility
+A chart with two or more series has a legend.
 
-- **Uncontrolled:** pass `defaultHiddenSeries: ["temp"]` and optionally listen to `onHiddenSeriesChange`.
-- **Controlled:** pass `hiddenSeries: hiddenKeys` and update it from `onHiddenSeriesChange(nextKeys)`.
+| `legend` field | Type                            | Default    | Meaning                                                   |
+| -------------- | ------------------------------- | ---------- | --------------------------------------------------------- |
+| `position`     | `"bottom" \| "left" \| "right"` | `"bottom"` | A side legend is one column.                              |
+| `layout`       | `"grid" \| "line"`              | `"grid"`   | Bottom only. `line` scrolls sideways.                     |
+| `height`       | `number`                        | 106        | Bottom grid only. At most 160, and half the chart.        |
+| `width`        | `number`                        | 140        | Left or right only. 60 to 220, and at most 40% of the chart. |
+| `toggle`       | `boolean`                       | `true`     | Click to hide or show. Needs two or more series.          |
 
-Read [ADR 0016](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0016-several-y-axes.md) and [ADR 0019](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0019-legend-toggle.md) for full design rationale.
+`legend: false` removes it. `true` or an object also shows it for one series. A legend that does not fit gets arrow buttons and scrolls.
+
+## Hide and show series
+
+A series is named by its `id`, or `"#"` plus its index when it has none.
+
+| Gesture on a legend entry                                     | Result                        |
+| ------------------------------------------------------------- | ----------------------------- |
+| Click, tap, Enter or Space                                    | Hides or shows the series.    |
+| Shift, Alt or Meta + click (also Ctrl, except on a Mac)       | Shows only this series.       |
+| Shift + Enter or Shift + Space                                | Shows only this series.       |
+| The same on the only shown series                             | Shows all.                    |
+
+A viewer cannot hide the last shown series. Code can hide all of them. A hidden entry is drawn faded.
+
+- **Uncontrolled:** pass `defaultHiddenSeries: ["temp"]`. Only the first value counts.
+- **Controlled:** pass `hiddenSeries` and set it from `onHiddenSeriesChange(keys)`. If you ignore the event, nothing changes.
+
+`onHiddenSeriesChange` fires for a viewer's gesture only, not on mount or for your own change.
+
+See [ADR 0016](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0016-several-y-axes.md) and [ADR 0019](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0019-legend-toggle.md).

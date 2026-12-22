@@ -40,7 +40,7 @@ chart.clearViewport(); // reset
 
 ## Handle methods
 
-- `chart.ready` — Resolves after the first draw.
+- `chart.ready` — Resolves when the engine has loaded; the first draw follows on the next frame.
 - `chart.update(opts)` — Replaces `series` and shallow-merges options ([ADR 0008](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0008-update-semantics.md)).
 - `chart.setViewport({ min, max })` / `chart.clearViewport()` / `chart.getViewport()`.
 - `chart.getLegendItems()` — Resolved colors, units, and visibility.

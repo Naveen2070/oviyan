@@ -10,9 +10,30 @@
 [![CI](https://github.com/Naveen2070/oviyan/actions/workflows/ci.yml/badge.svg)](https://github.com/Naveen2070/oviyan/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
-A chart engine for dashboards with millions of points. A Rust core does the layout and writes a flat, versioned **display list**; thin players replay it. Canvas 2D on the web today; iOS, Android and headless export use the same list. The core never draws.
+A chart engine for dashboards with millions of points. A Rust core does the layout and writes a flat, versioned **display list**; thin players replay it. Canvas 2D on the web and SVG export today; iOS and Android players are planned and will replay the same list. The core never draws.
 
 ![A plant monitor: three line series on three y axes, a time axis, a legend and a range slider](docs/images/showcase-plant.png)
+
+## Should you use it?
+
+**Yes, if** you show line or bar charts over large time series and people zoom and pan them: in our runs a 5 million point chart kept up with the screen on a laptop and a phone. Peaks and gaps survive downsampling, and several y axes, time zones, linked charts, legend toggling and tooltips are built in.
+
+**Look elsewhere, if** you need, today, the smallest library (uPlot is about a quarter of the size and reaches the first frame sooner on most sizes), chart types beyond line and bar, more than 10,000 bars, a tooltip that keyboard and screen reader users can reach, or a mature library: this is an experimental `0.x`.
+
+See the [comparison](docs/COMPARISON.md) for the numbers.
+
+## Where Oviyan is going
+
+Oviyan is a cross-platform chart engine at its first release. Line and bar charts on the web are the start.
+
+|             | Today (0.1)                              | Planned                                            |
+| ----------- | ---------------------------------------- | -------------------------------------------------- |
+| Chart types | Line, bar and mixed                      | Area, scatter and more                             |
+| Platforms   | Web: plain TypeScript, React and Angular | Native iOS and Android, then React Native and Expo |
+| Export      | SVG, from Rust                           | PNG and PDF                                        |
+| Quality     | Zoom, pan, linked charts, tooltips       | Animation, accessibility, a stable API             |
+
+In our December 2026 benchmarks, zoom and pan on a 5 million point line chart kept up with the screen on a laptop and an Android phone ([comparison](docs/COMPARISON.md)). We measure again as the engine improves. Planned items are not available yet and can change; see the [roadmap](ROADMAP.md).
 
 ## Highlights
 
@@ -26,6 +47,8 @@ A chart engine for dashboards with millions of points. A Rust core does the layo
 - **Frameworks:** plain TypeScript, React 18/19 and Angular 21/22.
 
 ## Install
+
+The packages are not on npm yet; these commands work once 0.1.0 is published.
 
 ```bash
 npm install @oviyan/chart          # plain TypeScript or any framework
@@ -58,7 +81,7 @@ const chart = createChart(document.getElementById("chart")!, {
 <oviyan-chart [series]="series" [width]="600" [height]="300" /> <!-- @oviyan/angular -->
 ```
 
-The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari). Angular needs one setup step: `ng add @oviyan/angular`.
+The browser needs WebAssembly with bulk memory, sign extension and non-trapping float-to-int conversion (current Chrome, Edge, Firefox and Safari; automated tests run in Chromium only). Angular needs one setup step: `ng add @oviyan/angular`.
 
 ## Documentation
 

@@ -1,42 +1,132 @@
 ---
 title: Zoom, pan & linked charts
-description: Configure wheel zoom, drag pan/box-zoom, pinch gestures, keyboard shortcuts, slider strip, and linked chart groups.
+description: Wheel zoom, drag pan and box zoom, pinch, keyboard keys, the range slider, viewport control and linked chart groups.
 ---
 
-Enable user navigation with `interactive: true` on the React and Angular components. With `createChart`, call `attachInteraction(chart, { drag, slider })` from `@oviyan/chart/interact`, which returns the function that turns it off. The input code is a separate entry, loaded only when you ask for it.
-
-## Gestures & controls
-
-| Option | Values | Behavior |
-| --- | --- | --- |
-| `interactive` | `boolean` | Enables wheel zoom around cursor, drag, pinch zoom, double-click reset, and keyboard pan/zoom. |
-| `drag` | `"pan"` *(default)* \| `"zoom"` | Sets whether plain mouse drag pans the window or draws a zoom selection box. |
-| `slider` | `boolean` | Renders an interactive range slider strip beneath the chart. |
-| `defaultViewport` | `{ min, max }` | Sets the target range when resetting via double-click, reset button, or `clearViewport()`. |
-
-## Window constraints (`xAxis`)
-
-Set `minRange` and `maxRange` on `xAxis` in x units (epoch milliseconds on a time axis):
+Input is off by default. The React and Angular components turn it on with `interactive`. With `createChart`, attach it:
 
 ```ts
-xAxis: {
-  type: "time",
-  minRange: 30 * 60_000,      // at least 30 minutes wide
-  maxRange: 3 * 24 * 3_600_000, // at most 3 days wide
-}
+import { createChart } from "@oviyan/chart";
+import { attachInteraction } from "@oviyan/chart/interact";
+
+const chart = createChart(document.getElementById("chart")!, { series: [{ type: "line", y: [3, 7, 5] }] });
+const detach = attachInteraction(chart, { drag: "pan", slider: true });
 ```
+
+The input code is a separate entry, loaded only when you ask for it.
+
+## Options
+
+| Option    | Type              | Default | Meaning                                                              |
+| --------- | ----------------- | ------- | -------------------------------------------------------------------- |
+| `drag`    | `"pan" \| "zoom"` | `"pan"` | What a plain mouse drag does.                                        |
+| `slider`  | `boolean`         | `false` | A range slider along the bottom.                                     |
+| `tooltip` | `boolean`         | `false` | `attachInteraction` only: set it when you also attach a tooltip.     |
+
+## Mouse, pen and touch
+
+| Input                    | Result                                                        |
+| ------------------------ | ------------------------------------------------------------- |
+| Wheel                    | Zooms around the pointer. The page does not scroll.           |
+| Left drag (mouse)        | Pans, or draws a zoom box with `drag: "zoom"`.                |
+| Shift or Alt + drag      | The other one of pan and box zoom.                            |
+| Escape during a box drag | Cancels the box.                                              |
+| Double click             | Reset.                                                        |
+| Drag (pen or touch)      | Pans.                                                         |
+| Pinch                    | Zooms around the midpoint and follows it. Two fingers count.  |
+
+A zoom box under 8 px wide does nothing. A vertical touch drag still scrolls the page.
+
+## Keys
+
+The plot takes focus when you click or tab to it.
+
+| Key                 | Result                             |
+| ------------------- | ---------------------------------- |
+| Left arrow          | Pan left by a tenth of the window. |
+| Right arrow         | Pan right by a tenth.              |
+| `+` or `=`          | Zoom in by 1.25 at the centre.     |
+| `-` or `_`          | Zoom out by 1.25.                  |
+| `Home` or `0`       | Reset.                             |
+
+Keys held with Ctrl, Meta or Alt are left to the browser.
+
+## Reset button and announcements
+
+A "Reset zoom" button appears when the window differs from the reset window. A hidden live region says `Showing <min> to <max>` when a gesture ends. A time axis is read in UTC.
+
+A **reset** (button, double click, `Home`, `0`) goes to `defaultViewport`, else all data. `clearViewport()` is different: it always shows all data.
+
+## Slider
+
+`slider: true` adds two range inputs, "Window start" and "Window end", over the data's x range. The chart container gets 30 px of bottom padding for them.
+
+## Window from code
+
+| Call                  | Result                                        |
+| --------------------- | --------------------------------------------- |
+| `getViewport()`       | `{ min, max, seq }` of the drawn window.      |
+| `setViewport(range)`  | Asks for a window. Drawn on the next frame.   |
+| `clearViewport()`     | Shows all data.                               |
+| `subscribe(fn)`       | Calls `fn` on each change. Returns unsubscribe. |
+
+The option `onViewportChange` gets the same events. An event is `{ min, max, seq, final }`.
+
+`final` is `false` while a wheel, drag, pinch or slider gesture is under way. When it ends, one more event has `final: true`. Keys, reset, box zoom and code calls send `final: true` at once. Wait for `final` before you fetch data:
+
+```ts
+const off = chart.subscribe(({ min, max, final }) => {
+  if (final) console.log("load", min, max);
+});
+```
+
+The first draw sends no event.
+
+## Viewport options
+
+| Option            | Meaning                                                                   |
+| ----------------- | ------------------------------------------------------------------------- |
+| `viewport`        | A setpoint. The chart does not write back to it.                          |
+| `defaultViewport` | The reset target, and the start when `viewport` is absent.                |
+
+Do not feed events back into `viewport`. An equal object does not apply again in the components; call `setViewport` instead. Removing the prop keeps the window.
+
+## Window limits (`xAxis`)
+
+Set `minRange` and `maxRange` in x units (milliseconds on a time axis):
+
+```ts
+const xAxis = {
+  type: "time" as const,
+  minRange: 30 * 60_000, // at least 30 minutes
+  maxRange: 3 * 24 * 3_600_000, // at most 3 days
+};
+```
+
+The chart also keeps about five points in view, and at least 1 second on a time axis.
 
 ## Linked charts (`group`)
 
-Charts sharing the same `group` string synchronize their x viewport and redraw in the same animation frame. To align stacked plots vertically across charts with different y-axis label digits, pass the same `yAxis[].labelWidth`:
+Charts with the same `group` share one x window. A set, clear or reset on one moves all of them. A time chart cannot join a group of non-time charts (error 1002).
+
+To line up stacked plots, give them the same `yAxis[].labelWidth`:
 
 ```ts
-const shared = { group: "plant-explorer" };
+import { createChart } from "@oviyan/chart";
+import { attachInteraction } from "@oviyan/chart/interact";
 
-const a = createChart(elA, { ...shared, series: [seriesA], yAxis: [{ unit: "A", labelWidth: 56 }] });
-const b = createChart(elB, { ...shared, series: [seriesB], yAxis: [{ unit: "V", labelWidth: 56 }] });
+const a = createChart(document.getElementById("a")!, {
+  group: "plant",
+  series: [{ type: "line", y: [3, 7, 5] }],
+  yAxis: [{ unit: "A", labelWidth: 56 }],
+});
+const b = createChart(document.getElementById("b")!, {
+  group: "plant",
+  series: [{ type: "line", y: [2, 4, 8] }],
+  yAxis: [{ unit: "V", labelWidth: 56 }],
+});
 attachInteraction(a);
 attachInteraction(b);
 ```
 
-See the [Web API](/reference/web-api) and [ADR 0017](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0017-viewport-and-groups.md) for full viewport and group rules.
+See the [Web API](/reference/web-api) and [ADR 0017](https://github.com/Naveen2070/oviyan/blob/main/docs/adr/0017-viewport-and-groups.md).

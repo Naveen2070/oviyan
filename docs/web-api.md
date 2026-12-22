@@ -28,7 +28,7 @@ export interface Series {
   id?: string; // the series key for hiddenSeries; 1 to 256 UTF-16 units, not starting with '#', unique; default '#' and the 0-based index
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
-  x?: Float64Array | number[];
+  x?: Float64Array | number[] | { start: number; step: number }; // the object form: see below
   y: Float32Array | number[];
   yAxis?: number; // index into yAxis, default 0
 }
@@ -126,6 +126,10 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 
 export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 ```
+
+### Evenly spaced x
+
+A line series whose points are evenly spaced can declare that instead of sending an array: `x: { start, step }` puts point `i` at `start + i * step`, with a finite `start` and a `step` above 0. On a time axis both are in epoch milliseconds. Nothing is scanned or copied for x, so it is the fastest way to draw a large series. An omitted `x` is the same as `{ start: 0, step: 1 }`. A bar series needs an array.
 
 - A chart with a bar takes a category axis (`xAxis.type` omitted or `category`, with `xAxis.categories`; every series, lines too, then uses the index of the category as x and ignores its own `x`), a value axis (`xAxis.type: 'value'`, bars with a numeric `x` and no `categories`) or a time axis (`xAxis.type: 'time'`, x in epoch milliseconds). See the table below. A chart of lines only takes `xAxis.type` omitted or `value` (or `time`), and no `categories`.
 - A series without `x` uses 0, 1, 2 and so on, except a bar on a value or time axis and any series on a time axis, which need an `x`.
@@ -435,6 +439,12 @@ await initInline();
 - Call `initInline` before the first chart. A chart created earlier starts the default load, and `initInline` then waits for that load. If it fails, call `initInline` again; the waiting charts draw.
 - The inline entry is about 96 KB gzipped (`dist/inline.js`), against 73 KB for the `.wasm` file, and only pages that import it pay for it.
 - Under a content security policy it needs `connect-src data:`.
+
+### Faster first load
+
+- **Start the download early.** Call `initOviyan()` when the app starts if the first chart appears later. It returns the same promise the charts use, so nothing loads twice.
+- **Compress the `.wasm` file.** Serve it as `application/wasm` with Brotli: about 74 KB, against 91 KB with gzip.
+- **Cache it for a long time** when your bundler puts a content hash in the file name: `Cache-Control: public, max-age=31536000, immutable`. Do not do this for a file whose name stays the same between versions.
 
 ## Without a build tool
 

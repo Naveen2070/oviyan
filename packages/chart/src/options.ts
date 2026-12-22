@@ -3,12 +3,18 @@ import { isZone } from "./tz.ts";
 
 export type CreationMode = "deferred" | "async" | "sync";
 
+/** Evenly spaced x declared by the host: point i is at `start + i * step`. Line series only. */
+export interface RegularX {
+  start: number;
+  step: number; // above 0
+}
+
 export interface Series {
   id?: string; // names the series in hiddenSeries; 1 to 256 UTF-16 code units, unique, not starting with #
   type: "line" | "bar";
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
-  x?: Float64Array | number[];
+  x?: Float64Array | number[] | RegularX; // RegularX: nothing to read or copy; omitted: 0 to n-1
   y: Float32Array | number[];
   yAxis?: number; // index into ChartOptions.yAxis, default 0
 }
@@ -172,7 +178,12 @@ function checkSeries(s: Series): string | null {
   if (!s || typeof s !== "object") return " must be an object";
   if (s.type !== "line" && s.type !== "bar") return ".type must be 'line' or 'bar'";
   if (!isNumbers(s.y)) return ".y must be an array of numbers";
-  if (s.x !== undefined && !isNumbers(s.x)) return ".x must be an array of numbers";
+  if (s.x !== undefined && !isNumbers(s.x)) {
+    const { start, step } = (s.x ?? {}) as Partial<RegularX>;
+    if (s.type !== "line" || !Number.isFinite(start) || !(Number.isFinite(step) && step! > 0)) {
+      return ".x must be an array of numbers, or on a line { start, step } (finite, step > 0)";
+    }
+  }
   if (s.name !== undefined && typeof s.name !== "string") return ".name must be a string";
   if (s.color !== undefined && (typeof s.color !== "string" || parseColor(s.color) === null)) {
     return ".color must be '#RRGGBB' or '#RRGGBBAA'";
@@ -246,8 +257,8 @@ export function barXMismatch({ series, xAxis }: ChartOptions): string | null {
   const bars = series.map((s, i) => [s, i] as const).filter(([s]) => s.type === "bar");
   const [first, at] = bars[0] ?? [];
   for (const [s, i] of bars.slice(1)) {
-    const a = first!.x;
-    const b = s.x;
+    const a = first!.x as ArrayLike<number> | undefined;
+    const b = s.x as ArrayLike<number> | undefined;
     if (a && b && a !== b && (a.length !== b.length || Array.prototype.some.call(a, (v, k) => v !== b[k]))) {
       return `bar series of one chart must share one x (series[${i}].x differs from series[${at}].x)`;
     }
@@ -340,7 +351,7 @@ export function checkOptions(o: ChartOptions): string | null {
     // a bar's x places it, so it must be finite and ordered; a line's is the engine's rule
     for (const [i, s] of series.entries()) {
       if (s.type !== "bar") continue;
-      if (!Array.from(s.x!).every((v, k, x) => Number.isFinite(v) && (k === 0 || x[k - 1] <= v))) {
+      if (!Array.from(s.x as ArrayLike<number>).every((v, k, x) => Number.isFinite(v) && (k === 0 || x[k - 1] <= v))) {
         return `series[${i}].x must be finite numbers in non-decreasing order with a ${axis === "time" ? "time" : "value"} axis`;
       }
     }

@@ -10,10 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@angular/common": "21.2.26",
-    "@angular/compiler": "21.2.26",
-    "@angular/core": "21.2.26",
-    "@angular/platform-browser": "21.2.26",
+    "@angular/common": "21.2.28",
+    "@angular/compiler": "21.2.28",
+    "@angular/core": "21.2.28",
+    "@angular/platform-browser": "21.2.28",
     "@oviyan/angular": "workspace:*",
     "@oviyan/chart": "workspace:*",
     "@oviyan/react": "workspace:*",

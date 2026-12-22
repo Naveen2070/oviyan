@@ -13,7 +13,7 @@
     "@angular/common": "21.2.26",
     "@angular/compiler": "21.2.26",
     "@angular/core": "21.2.26",
-    "@angular/platform-browser": "21.2.26",
+    "@angular/platform-browser": "22.3.4",
     "@oviyan/angular": "workspace:*",
     "@oviyan/chart": "workspace:*",
     "@oviyan/react": "workspace:*",

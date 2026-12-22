@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@angular/common": "21.2.26",
-    "@angular/compiler": "21.2.26",
+    "@angular/compiler": "22.3.4",
     "@angular/core": "21.2.26",
     "@angular/platform-browser": "21.2.26",
     "@oviyan/angular": "workspace:*",

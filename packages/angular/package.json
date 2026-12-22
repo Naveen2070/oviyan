@@ -43,7 +43,7 @@
   "devDependencies": {
     "@angular-devkit/schematics": "21.2.30",
     "@angular/common": "21.2.26",
-    "@angular/compiler": "21.2.26",
+    "@angular/compiler": "22.3.4",
     "@angular/compiler-cli": "21.2.26",
     "@angular/core": "21.2.26",
     "@oviyan/chart": "workspace:*",

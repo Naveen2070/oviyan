@@ -15,6 +15,7 @@ oviyan/
 ├── AGENTS.md                     this context (CLAUDE.md is a local, gitignored file that imports it)
 ├── README.md                     public overview: highlights, install, quick start, packages, links to the docs
 ├── ROADMAP.md                    timeline, release scope, current progress
+├── RELEASE.md                    version tag and notes of the next GitHub release (read by release.yml)
 ├── .github/workflows/ci.yml      fmt, clippy, tests (Linux, macOS, Windows), wasm32 check, goldens under WASI
 ├── Cargo.toml                    Rust workspace (release: opt-level z, lto, panic = "abort")
 ├── package.json, pnpm-*.yaml     pnpm workspace; scripts: dev, build, bench:desktop, bench:android, build:wasm, bench:engines
@@ -47,6 +48,7 @@ oviyan/
 ├── scripts/
 │   ├── build-wasm.mjs            builds the scalar and the SIMD engine (pnpm build:wasm); the loader picks the SIMD file when the browser runs it
 │   ├── clean.mjs                 removes every node_modules folder and target/ (pnpm clean:all)
+│   ├── check-release.mjs         checks that RELEASE.md, CHANGELOG.md and the package versions agree
 │   ├── pack-and-smoke.mjs        packs the packages, builds each example with npm, checks the pixels
 │   ├── inline-wasm.mjs           writes the chart package's inline entry
 │   ├── record-baseline.mjs       records a machine's results into docs/baseline-data.json and renders docs/BASELINE.md

@@ -2,7 +2,7 @@
 
 All notable changes to Oviyan are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions before 1.0 are experimental: the API and the display-list format may change between minor versions.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-23
 
 First public release: the Rust core, the web chart with React and Angular components, and SVG export.
 
@@ -10,6 +10,7 @@ First public release: the Rust core, the web chart with React and Angular compon
 
 - **Core (`oviyan-core`)**
   - Display list v0: one little-endian arena with six opcodes (clip, restore, fill rect, line, polyline, text), a builder, a validating decoder and a text disassembler; golden tests that match byte for byte on Linux, macOS, Windows and WASM.
+  - Evenly spaced x held as three numbers instead of an array.
   - Scales, deterministic ticks with hairline snapping, and calendar time ticks.
   - A NaN-safe downsampler: a linear scan, an append-able min/max pyramid (the default) and opt-in M4. Non-finite values become gaps. Once the index is built, each frame at 5 million points lays out in about 2 ms on a laptop and 3.5 ms on a phone; building it costs more (see the comparison).
   - Line charts, bar charts and mixed charts: up to 32 series, up to 4 y axes on either side with units, and a category, value or time x axis.
@@ -22,14 +23,17 @@ First public release: the Rust core, the web chart with React and Angular compon
   - Zoom and pan by wheel, drag, drag-box, pinch and keyboard, a range slider, a reset button, limits, and linked charts that share one x window (lazy `@oviyan/chart/interact` entry).
   - Hover tooltip for mouse and touch, with tap-to-pin and long-press follow (lazy `@oviyan/chart/hover` entry).
   - Legend toggling by click and keyboard, with controlled (`hiddenSeries`) and uncontrolled (`defaultHiddenSeries`) modes.
+  - Evenly spaced x declared as `x: { start, step }` (or left out), with nothing scanned or copied for x.
+  - A SIMD build of the engine, used where the browser supports it, with a scalar fallback.
+  - `getLegendItems()`, and exported hover and axis types.
   - `initInline()` (`@oviyan/chart/inline`) for places that cannot ship a `.wasm` file.
   - Size gates in CI for the WASM and every JavaScript entry.
 - **React (`@oviyan/react`):** the `Chart` component and the `useViewport` hook, for React 18 and 19.
-- **Angular (`@oviyan/angular`):** the standalone `OviyanChartComponent` with RxJS viewport events, and an `ng-add` command that adds the `.wasm` asset (Angular 21 and 22).
+- **Angular (`@oviyan/angular`):** the standalone `OviyanChartComponent` with RxJS viewport events, and an `ng-add` command that adds the `.wasm` assets (Angular 21 and 22).
 - **SVG export (`oviyan-export`):** display list to one deterministic SVG string with no browser, checked against every golden display list.
 - **Non-Latin text:** pinned Noto font subsets and fixtures for Tamil, Devanagari, Arabic, Hebrew, Thai, CJK and emoji, with a cmap coverage test and a glyph page in Chromium.
 - **Showcase** dashboards (plant monitor, energy report, 1M-point explorer) in plain JavaScript, React and Angular, and example apps for Vite, webpack, Next.js and the Angular CLI, built from packed tarballs.
-- **Documentation:** the web API reference, the display-list format, SVG export notes, ADRs 0001 to 0020, benchmark baselines, and the docs and landing site at <https://oviyan.naveenr.in>.
+- **Documentation:** the web API reference, the display-list format, SVG export notes, ADRs 0001 to 0021, benchmark baselines, and the docs and landing site at <https://oviyan.naveenr.in>.
 
 ### Known limits
 

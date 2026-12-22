@@ -48,7 +48,7 @@
     "@angular/core": "21.2.26",
     "@oviyan/chart": "workspace:*",
     "@schematics/angular": "21.2.30",
-    "ng-packagr": "21.2.7",
+    "ng-packagr": "22.3.0",
     "rxjs": "7.8.2",
     "typescript": "5.9.3"
   }

@@ -93,16 +93,8 @@ body::after {
 }
 
 .ov-brand-mark {
-  display: grid;
-  place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  background: var(--ov-accent);
-  color: var(--ov-accent-ink);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .ov-brand-tag {

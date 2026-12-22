@@ -31,8 +31,8 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "markdownlint-cli2": "0.24.1",
-    "playwright": "^1.48.0",
-    "prettier": "3.10.1"
+    "markdownlint-cli2": "0.25.0",
+    "playwright": "^1.66.1",
+    "prettier": "3.10.3"
   }
 }

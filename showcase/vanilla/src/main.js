@@ -13,7 +13,7 @@ const views = {
 const destroyers = {}; // view name -> its destroy function (or a promise of it)
 
 function show(name) {
-  if (!(name in views)) name = "plant";
+  if (!Object.hasOwn(views, name)) name = "plant";
   for (const key of Object.keys(views)) {
     const active = key === name;
     const tab = document.getElementById(`tab-${key}`);

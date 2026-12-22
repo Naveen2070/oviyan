@@ -24,7 +24,7 @@ const server = createServer((req, res) => {
   const isOviyan = url.startsWith("/oviyan/");
   const base = isOviyan ? ROOTS.oviyan : ROOTS.dist;
   const file = resolve(base, "." + (isOviyan ? url.slice(7) : url));
-  if (file !== base && !file.startsWith(base + sep)) { res.writeHead(403).end(); return; }
+  if (!file.startsWith(base + sep)) { res.writeHead(403).end(); return; }
   if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
   res.writeHead(200, { "content-type": mime[extname(file)] ?? "application/octet-stream", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" });
   res.end(readFileSync(file));

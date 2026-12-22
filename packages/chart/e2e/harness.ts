@@ -15,14 +15,22 @@ const svgs = import.meta.glob("./fixtures/*.svg", {
   import: "default",
 }) as Record<string, () => Promise<string>>;
 
+// `?list=` comes from the address bar: only call a loader the glob really holds
+function load<T>(files: Record<string, () => Promise<T>>, key: string) {
+  if (!Object.hasOwn(files, key)) throw new Error(`no fixture ${key}`);
+  return files[key]();
+}
+
 const params = new URLSearchParams(location.search);
 const name = params.get("list") ?? "line_basic";
 
 const face = new FontFace("OviyanTest", `url(${fontUrl})`);
 document.fonts.add(await face.load());
 
-const listUrl =
-  await lists[`../../../crates/oviyan-core/tests/golden/${name}.bin`]();
+const listUrl = await load(
+  lists,
+  `../../../crates/oviyan-core/tests/golden/${name}.bin`,
+);
 const response = await fetch(listUrl);
 const list = decode(new Uint8Array(await response.arrayBuffer()));
 
@@ -36,6 +44,6 @@ draw(canvas.getContext("2d")!, list, dpr, "OviyanTest");
 
 if (params.get("svg") === "1") {
   const holder = document.getElementById("svg") as HTMLElement;
-  holder.innerHTML = await svgs[`./fixtures/${name}.svg`]();
+  holder.innerHTML = await load(svgs, `./fixtures/${name}.svg`);
 }
 (window as unknown as { __ready: boolean }).__ready = true;

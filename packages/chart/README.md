@@ -4,7 +4,7 @@ Line and bar charts on a canvas, drawn from a Rust core compiled to WebAssembly.
 
 ![A plant monitor: three line series on three y axes, a time axis, a legend and a range slider](https://raw.githubusercontent.com/Naveen2070/oviyan/main/docs/images/showcase-plant.png)
 
-- Once the index is built, a frame at 5 million points lays out in about 1 ms; the engine reduces data to one min/max pair per pixel column.
+- Once the index is built, a frame at 5 million points lays out in about 2 ms on a laptop and 3.5 ms on a phone; the engine reduces data to one min/max pair per pixel column.
 - Lines and bars, mixed, up to 32 series; up to 4 y axes; time axis with time zones.
 - Wheel, drag, pinch and key zoom and pan, a range slider and linked charts.
 - Scrolling, toggleable legend and a hover tooltip for mouse and touch.

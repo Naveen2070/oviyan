@@ -16,7 +16,7 @@ A chart engine for dashboards with millions of points. A Rust core does the layo
 
 ## Highlights
 
-- **Millions of points.** A min/max pyramid reduces data to one pair per pixel column: once the index is built, a frame at 5 million points lays out in about 1 ms on weak hardware ([benchmarks](docs/BASELINE.md)).
+- **Millions of points.** A min/max pyramid reduces data to one pair per pixel column: once the index is built, a frame at 5 million points lays out in about 2 ms on a laptop and 3.5 ms on a phone ([benchmarks](docs/BASELINE.md)).
 - **Line and bar charts**, alone or mixed, up to 32 series on shared axes.
 - **Up to 4 y axes** with units, and a **time axis** with calendar ticks and time zones.
 - **Zoom and pan** by wheel, drag, pinch, keys or a range slider; **linked charts** share one x window.

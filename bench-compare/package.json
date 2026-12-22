@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "bench": "node run.mjs",
+    "bench:android": "node run.mjs --android",
     "quick": "node run.mjs --quick"
   },
   "dependencies": {

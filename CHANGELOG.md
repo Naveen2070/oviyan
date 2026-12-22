@@ -11,7 +11,7 @@ First public release: the Rust core, the web chart with React and Angular compon
 - **Core (`oviyan-core`)**
   - Display list v0: one little-endian arena with six opcodes (clip, restore, fill rect, line, polyline, text), a builder, a validating decoder and a text disassembler; golden tests that match byte for byte on Linux, macOS, Windows and WASM.
   - Scales, deterministic ticks with hairline snapping, and calendar time ticks.
-  - A NaN-safe downsampler: a linear scan, an append-able min/max pyramid (the default) and opt-in M4. Non-finite values become gaps. Once the index is built, each frame at 5 million points lays out in about 1 ms on weak hardware; building it costs more (see the comparison).
+  - A NaN-safe downsampler: a linear scan, an append-able min/max pyramid (the default) and opt-in M4. Non-finite values become gaps. Once the index is built, each frame at 5 million points lays out in about 2 ms on a laptop and 3.5 ms on a phone; building it costs more (see the comparison).
   - Line charts, bar charts and mixed charts: up to 32 series, up to 4 y axes on either side with units, and a category, value or time x axis.
   - A scrolling legend with grapheme-safe labels, and a viewport window for zoom and pan.
   - Hover hit-testing and an overlay display list.

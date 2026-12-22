@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sizes } from "./check-size.mjs";
+import { phoneSpec } from "./phone-spec.mjs";
 
 const IS_ANDROID = process.argv.includes("--android");
 const PORT = 5173;
@@ -248,9 +249,8 @@ async function main() {
         suites[suiteKey(engine, "isolated")] = await runSuite(page, { label: "Android (Isolated)", domStress: false, engine });
         suites[suiteKey(engine, "domStress")] = await runSuite(page, { label: "Android (DOM Stress)", domStress: true, engine });
       }
-      const ua = await page.evaluate(() => navigator.userAgent);
       const model = device.model();
-      saveMachine(slug(`android ${model}`), { label: `Android ${model}`, details: { Device: model, "User agent": ua } }, suites, await runChart(page));
+      saveMachine(slug(`android ${model}`), { label: `Android ${model}`, details: { ...phoneSpec(), Browser: `Chrome ${cdpBrowser.version()}` } }, suites, await runChart(page));
 
       await cdpBrowser.close();
     } else {

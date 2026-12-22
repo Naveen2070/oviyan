@@ -215,90 +215,95 @@ Gzipped: WASM 79.3 KB, JavaScript 14.3 KB.
 
 ## Android I2221
 
-_id: `android-i2221` · recorded 2026-12-04_
+_id: `android-i2221` · recorded 2026-12-22_
 
-- **Device:** I2221
-- **User agent:** Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36
+- **Device:** vivo I2221
+- **SoC:** QTI SM8635
+- **CPU:** 8 cores: 1x 3.0 GHz, 4x 2.8 GHz, 3x 2.0 GHz
+- **RAM:** 7.1 GB usable
+- **Screen:** 1260x2800
+- **OS:** Android 17
+- **Browser:** Chrome 159.0.8154.107
 
 ### Isolated (300-frame scripted pan/zoom)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.20 / 0.40 | 0.00 / 0.10 | 0.50 | 11.10 | 0 / 300 (0.0%) | Yes |
-| 1M | 1.00 / 2.30 | 0.00 / 0.10 | 2.30 | 11.10 | 0 / 300 (0.0%) | Yes |
-| 5M | 3.20 / 7.30 | 0.00 / 0.10 | 7.40 | 11.10 | 1 / 300 (0.3%) | Yes |
+| 100k | 0.20 / 0.40 | 0.10 / 0.20 | 0.50 | 11.10 | 0 / 300 (0.0%) | Yes |
+| 1M | 0.90 / 1.70 | 0.10 / 0.10 | 1.80 | 11.10 | 0 / 300 (0.0%) | Yes |
+| 5M | 3.10 / 7.00 | 0.00 / 0.10 | 7.10 | 11.10 | 1 / 300 (0.3%) | Yes |
 
-20x sparklines (50k each): total p50/p95 3.40 / 4.70 ms, rAF p95 11.10 ms, dropped 3 / 300 (1.0%), 60fps: Yes
+20x sparklines (50k each): total p50/p95 4.50 / 6.30 ms, rAF p95 11.10 ms, dropped 2 / 300 (0.7%), 60fps: Yes
 
 ### UI & Device Stress (DOM Stress)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.20 / 0.60 | 0.10 / 0.10 | 0.70 | 11.10 | 0 / 300 (0.0%) | Yes |
-| 1M | 1.30 / 3.20 | 0.00 / 0.10 | 3.30 | 11.10 | 0 / 300 (0.0%) | Yes |
-| 5M | 4.40 / 7.70 | 0.00 / 0.10 | 7.70 | 11.10 | 1 / 300 (0.3%) | Yes |
+| 100k | 0.30 / 0.60 | 0.10 / 0.20 | 0.70 | 11.10 | 0 / 300 (0.0%) | Yes |
+| 1M | 1.30 / 3.00 | 0.10 / 0.20 | 3.10 | 11.10 | 1 / 300 (0.3%) | Yes |
+| 5M | 4.20 / 6.40 | 0.10 / 0.10 | 6.50 | 11.10 | 2 / 300 (0.7%) | Yes |
 
-20x sparklines (50k each): total p50/p95 3.90 / 4.70 ms, rAF p95 11.10 ms, dropped 1 / 300 (0.3%), 60fps: Yes
+20x sparklines (50k each): total p50/p95 4.30 / 5.20 ms, rAF p95 11.10 ms, dropped 1 / 300 (0.3%), 60fps: Yes
 
 ### Isolated (300-frame scripted pan/zoom) — Rust min/max scan (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 1.40 / 3.50 | 0.10 / 0.20 | 3.50 | 11.10 | 1 / 300 (0.3%) | Yes | 1 |
-| 1M | 6.80 / 15.50 | 0.00 / 0.10 | 15.50 | 22.00 | 23 / 300 (7.7%) | No | 11 |
-| 5M | 29.60 / 72.30 | 0.00 / 0.10 | 72.30 | 77.10 | 209 / 300 (69.7%) | No | 56 |
+| 100k | 1.70 / 4.00 | 0.10 / 0.20 | 4.10 | 11.10 | 1 / 300 (0.3%) | Yes | 2 |
+| 1M | 7.20 / 13.60 | 0.10 / 0.20 | 13.70 | 22.00 | 19 / 300 (6.3%) | No | 14 |
+| 5M | 33.30 / 66.90 | 0.00 / 0.10 | 66.90 | 66.30 | 221 / 300 (73.7%) | No | 60 |
 
-20x sparklines (50k each): total p50/p95 13.90 / 14.30 ms, rAF p95 22.10 ms, dropped 123 / 300 (41.0%), 60fps: No
+20x sparklines (50k each): total p50/p95 13.00 / 17.00 ms, rAF p95 22.10 ms, dropped 109 / 300 (36.3%), 60fps: No
 
 ### UI & Device Stress (DOM Stress) — Rust min/max scan (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 1.00 / 2.60 | 0.10 / 0.20 | 2.70 | 11.10 | 0 / 300 (0.0%) | Yes | 1 |
-| 1M | 6.20 / 15.40 | 0.00 / 0.10 | 15.50 | 22.10 | 39 / 300 (13.0%) | No | 15 |
-| 5M | 29.20 / 71.80 | 0.00 / 0.10 | 71.80 | 77.20 | 222 / 300 (74.0%) | No | 76 |
+| 100k | 1.30 / 2.70 | 0.10 / 0.20 | 2.70 | 11.10 | 0 / 300 (0.0%) | Yes | 1 |
+| 1M | 6.10 / 13.60 | 0.10 / 0.10 | 13.60 | 22.10 | 32 / 300 (10.7%) | No | 14 |
+| 5M | 33.70 / 66.80 | 0.00 / 0.10 | 66.90 | 66.70 | 232 / 300 (77.3%) | No | 64 |
 
-20x sparklines (50k each): total p50/p95 14.50 / 14.90 ms, rAF p95 22.10 ms, dropped 168 / 300 (56.0%), 60fps: No
+20x sparklines (50k each): total p50/p95 16.60 / 17.10 ms, rAF p95 22.10 ms, dropped 222 / 300 (74.0%), 60fps: No
 
 ### Isolated (300-frame scripted pan/zoom) — Rust M4 pyramid (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.50 / 0.70 | 0.10 / 0.20 | 0.90 | 11.10 | 0 / 300 (0.0%) | Yes | 5 |
-| 1M | 1.20 / 1.70 | 0.10 / 0.20 | 1.80 | 11.10 | 0 / 300 (0.0%) | Yes | 44 |
-| 5M | 1.90 / 2.60 | 0.10 / 0.20 | 2.80 | 11.10 | 0 / 300 (0.0%) | Yes | 243 |
+| 100k | 0.70 / 1.10 | 0.20 / 0.30 | 1.40 | 11.10 | 0 / 300 (0.0%) | Yes | 2 |
+| 1M | 1.40 / 2.20 | 0.20 / 0.30 | 2.50 | 11.10 | 0 / 300 (0.0%) | Yes | 24 |
+| 5M | 2.60 / 4.00 | 0.20 / 0.30 | 4.20 | 11.10 | 0 / 300 (0.0%) | Yes | 100 |
 
-20x sparklines (50k each): total p50/p95 3.70 / 4.60 ms, rAF p95 22.00 ms, dropped 22 / 300 (7.3%), 60fps: No
+20x sparklines (50k each): total p50/p95 4.70 / 5.70 ms, rAF p95 22.00 ms, dropped 18 / 300 (6.0%), 60fps: No
 
 ### UI & Device Stress (DOM Stress) — Rust M4 pyramid (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.30 / 0.60 | 0.10 / 0.20 | 0.70 | 11.10 | 1 / 300 (0.3%) | Yes | 9 |
-| 1M | 0.80 / 1.30 | 0.10 / 0.20 | 1.40 | 11.10 | 0 / 300 (0.0%) | Yes | 47 |
-| 5M | 1.10 / 1.60 | 0.10 / 0.20 | 1.70 | 11.10 | 0 / 300 (0.0%) | Yes | 271 |
+| 100k | 0.40 / 0.70 | 0.10 / 0.20 | 0.90 | 11.10 | 0 / 300 (0.0%) | Yes | 3 |
+| 1M | 1.10 / 1.70 | 0.10 / 0.20 | 1.90 | 11.10 | 0 / 300 (0.0%) | Yes | 24 |
+| 5M | 1.90 / 2.80 | 0.10 / 0.20 | 3.00 | 11.10 | 0 / 300 (0.0%) | Yes | 112 |
 
-20x sparklines (50k each): total p50/p95 4.30 / 4.90 ms, rAF p95 22.00 ms, dropped 29 / 300 (9.7%), 60fps: No
+20x sparklines (50k each): total p50/p95 5.30 / 6.60 ms, rAF p95 22.10 ms, dropped 46 / 300 (15.3%), 60fps: No
 
 ### Isolated (300-frame scripted pan/zoom) — TS M4 pyramid
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.30 / 0.60 | 0.10 / 0.20 | 0.80 | 11.10 | 0 / 300 (0.0%) | Yes | 2 |
-| 1M | 0.70 / 1.30 | 0.10 / 0.20 | 1.40 | 11.10 | 0 / 300 (0.0%) | Yes | 16 |
-| 5M | 1.20 / 1.90 | 0.10 / 0.20 | 2.10 | 11.10 | 1 / 300 (0.3%) | Yes | 75 |
+| 100k | 0.30 / 0.60 | 0.20 / 0.30 | 0.80 | 11.10 | 0 / 300 (0.0%) | Yes | 2 |
+| 1M | 0.90 / 1.40 | 0.20 / 0.30 | 1.60 | 11.10 | 0 / 300 (0.0%) | Yes | 19 |
+| 5M | 1.50 / 2.10 | 0.20 / 0.30 | 2.30 | 11.10 | 0 / 300 (0.0%) | Yes | 72 |
 
-20x sparklines (50k each): total p50/p95 2.70 / 3.20 ms, rAF p95 22.10 ms, dropped 23 / 300 (7.7%), 60fps: No
+20x sparklines (50k each): total p50/p95 3.20 / 4.10 ms, rAF p95 22.10 ms, dropped 30 / 300 (10.0%), 60fps: No
 
 ### UI & Device Stress (DOM Stress) — TS M4 pyramid
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.20 / 0.50 | 0.10 / 0.20 | 0.60 | 11.10 | 0 / 300 (0.0%) | Yes | 6 |
-| 1M | 0.60 / 0.90 | 0.10 / 0.20 | 1.00 | 11.10 | 0 / 300 (0.0%) | Yes | 62 |
-| 5M | 1.00 / 1.40 | 0.10 / 0.20 | 1.50 | 11.10 | 0 / 300 (0.0%) | Yes | 86 |
+| 100k | 0.20 / 0.50 | 0.10 / 0.20 | 0.60 | 11.10 | 0 / 300 (0.0%) | Yes | 4 |
+| 1M | 0.70 / 1.10 | 0.10 / 0.20 | 1.20 | 11.10 | 0 / 300 (0.0%) | Yes | 18 |
+| 5M | 1.20 / 1.70 | 0.10 / 0.20 | 1.80 | 11.10 | 0 / 300 (0.0%) | Yes | 76 |
 
-20x sparklines (50k each): total p50/p95 3.20 / 3.80 ms, rAF p95 22.10 ms, dropped 37 / 300 (12.3%), 60fps: No
+20x sparklines (50k each): total p50/p95 3.70 / 4.50 ms, rAF p95 22.10 ms, dropped 37 / 300 (12.3%), 60fps: No
 
 ### Chart path (layout + replay)
 
@@ -306,9 +311,9 @@ _id: `android-i2221` · recorded 2026-12-04_
 
 | Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |
 | --- | --- | --- | --- |
-| 100,000 | 34.4 | 1.1 / 3 | 0.7 / 1.4 |
-| 1,000,000 | 54.6 | 1.2 / 3.1 | 0.4 / 0.9 |
-| 5,000,000 | 312.9 | 2.1 / 5.8 | 0.5 / 0.9 |
+| 100,000 | 8.5 | 1.4 / 3.4 | 0.6 / 1.6 |
+| 1,000,000 | 12.3 | 2.3 / 6.4 | 0.6 / 1.3 |
+| 5,000,000 | 34.7 | 3.4 / 4.8 | 0.6 / 0.9 |
 
 ### Frame budget (moving window)
 
@@ -316,16 +321,16 @@ A window one tenth of the data wide slides across it for 300 frames through `set
 
 | Charts | Points each | Axis | p50 (ms) | p95 (ms) | Budget (ms) | Result |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 100,000 | value | 1.4 | 3.6 |  |  |
-| 1 | 100,000 | time + tz | 1.6 | 3.6 |  |  |
-| 1 | 1,000,000 | value | 1.7 | 3.4 | 16 | pass |
-| 1 | 1,000,000 | time + tz | 1.8 | 2.4 | 16 | pass |
-| 1 | 5,000,000 | value | 2.3 | 2.9 |  |  |
-| 1 | 5,000,000 | time + tz | 1.7 | 4.9 |  |  |
+| 1 | 100,000 | value | 1.7 | 4.1 |  |  |
+| 1 | 100,000 | time + tz | 1.8 | 4.6 |  |  |
+| 1 | 1,000,000 | value | 2 | 2.3 | 16 | pass |
+| 1 | 1,000,000 | time + tz | 2.1 | 2.5 | 16 | pass |
+| 1 | 5,000,000 | value | 2.5 | 2.9 |  |  |
+| 1 | 5,000,000 | time + tz | 2.7 | 3.3 |  |  |
 | 6 | 100,000 | value | 2.8 | 4.2 |  |  |
-| 6 | 100,000 | time + tz | 2.6 | 4.1 |  |  |
-| 6 | 1,000,000 | value | 3.1 | 4.1 | 33 | pass |
-| 6 | 1,000,000 | time + tz | 3.3 | 5 | 33 | pass |
+| 6 | 100,000 | time + tz | 3.4 | 5.1 |  |  |
+| 6 | 1,000,000 | value | 3.5 | 5.1 | 33 | pass |
+| 6 | 1,000,000 | time + tz | 3.7 | 5.8 | 33 | pass |
 
 ### Frame time of bars
 
@@ -333,20 +338,20 @@ One bar chart on a value axis, 300 frames; the rows with a line hold bars plus o
 
 | Bars | View | p50 (ms) | p95 (ms) | Within 16 ms |
 | --- | --- | --- | --- | --- |
-| 1,000 | all bars | 2.3 | 3 | yes |
-| 1,000 | one tenth | 0.9 | 2.6 | yes |
-| 10,000 | all bars | 5.8 | 8.8 | yes |
-| 10,000 | one tenth | 2.5 | 3 | yes |
-| 100,000 | all bars | 75.3 | 90.4 | no |
-| 100,000 | one tenth | 6.6 | 8.7 | yes |
-| 10,000 | bars + line, all in view | 10.4 | 17.7 | no |
-| 10,000 | bars + line, one tenth | 2.9 | 3.8 | yes |
+| 1,000 | all bars | 2.3 | 3.1 | yes |
+| 1,000 | one tenth | 1 | 2.7 | yes |
+| 10,000 | all bars | 5.8 | 6.2 | yes |
+| 10,000 | one tenth | 2.5 | 3.2 | yes |
+| 100,000 | all bars | 77.4 | 120.2 | no |
+| 100,000 | one tenth | 6.9 | 8.7 | yes |
+| 10,000 | bars + line, all in view | 7.6 | 17.4 | no |
+| 10,000 | bars + line, one tenth | 2.8 | 3.9 | yes |
 
-Gzipped: WASM 83.4 KB, JavaScript 14.5 KB.
+Gzipped: WASM 88.6 KB, JavaScript 16.7 KB.
 
 ## 12th Gen Intel(R) Core(TM) i7-1255U / 16 GB / win32
 
-_id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-12-04_
+_id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-12-22_
 
 - **CPU:** 12th Gen Intel(R) Core(TM) i7-1255U (12 threads)
 - **RAM:** 16 GB
@@ -358,121 +363,121 @@ _id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-12-04_
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.30 / 0.60 | 0.10 / 0.20 | 0.70 | 16.90 | 0 / 300 (0.0%) | Yes |
-| 1M | 1.00 / 1.70 | 0.00 / 0.10 | 1.80 | 16.90 | 0 / 300 (0.0%) | Yes |
-| 5M | 2.80 / 5.80 | 0.10 / 0.10 | 5.90 | 16.90 | 0 / 300 (0.0%) | Yes |
+| 100k | 0.30 / 0.90 | 0.10 / 0.20 | 1.00 | 16.80 | 0 / 300 (0.0%) | Yes |
+| 1M | 1.10 / 1.90 | 0.10 / 0.20 | 2.00 | 16.80 | 0 / 300 (0.0%) | Yes |
+| 5M | 4.30 / 8.60 | 0.10 / 0.20 | 8.70 | 16.80 | 4 / 300 (1.3%) | Yes |
 
-20x sparklines (50k each): total p50/p95 2.50 / 2.90 ms, rAF p95 16.90 ms, dropped 0 / 300 (0.0%), 60fps: Yes
+20x sparklines (50k each): total p50/p95 2.90 / 3.60 ms, rAF p95 16.80 ms, dropped 0 / 300 (0.0%), 60fps: Yes
 
 ### UI & Device Stress (DOM Stress)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.20 / 0.50 | 0.10 / 0.20 | 0.60 | 16.90 | 0 / 300 (0.0%) | Yes |
-| 1M | 1.00 / 1.80 | 0.10 / 0.10 | 1.90 | 16.90 | 0 / 300 (0.0%) | Yes |
-| 5M | 3.20 / 6.30 | 0.00 / 0.10 | 6.30 | 16.80 | 0 / 300 (0.0%) | Yes |
+| 100k | 0.20 / 0.40 | 0.10 / 0.10 | 0.50 | 16.90 | 0 / 300 (0.0%) | Yes |
+| 1M | 1.00 / 1.70 | 0.00 / 0.10 | 1.70 | 16.90 | 0 / 300 (0.0%) | Yes |
+| 5M | 2.80 / 10.20 | 0.10 / 0.20 | 10.30 | 16.80 | 0 / 300 (0.0%) | Yes |
 
-20x sparklines (50k each): total p50/p95 3.30 / 4.10 ms, rAF p95 16.90 ms, dropped 0 / 300 (0.0%), 60fps: Yes
+20x sparklines (50k each): total p50/p95 5.00 / 7.90 ms, rAF p95 33.40 ms, dropped 112 / 300 (37.3%), 60fps: No
 
 ### 4x CPU Throttle + DOM Stress
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 1.20 / 2.50 | 0.30 / 0.60 | 3.00 | 16.80 | 1 / 300 (0.3%) | Yes |
-| 1M | 6.50 / 10.50 | 0.20 / 0.50 | 10.80 | 33.30 | 22 / 300 (7.3%) | No |
-| 5M | 16.00 / 34.10 | 0.20 / 0.50 | 34.40 | 50.10 | 170 / 300 (56.7%) | No |
+| 100k | 1.30 / 2.70 | 0.30 / 0.70 | 3.10 | 16.80 | 1 / 300 (0.3%) | Yes |
+| 1M | 6.50 / 11.20 | 0.20 / 0.60 | 11.40 | 33.30 | 32 / 300 (10.7%) | No |
+| 5M | 17.10 / 32.10 | 0.20 / 0.50 | 32.30 | 50.00 | 175 / 300 (58.3%) | No |
 
-20x sparklines (50k each): total p50/p95 19.60 / 23.70 ms, rAF p95 33.50 ms, dropped 247 / 300 (82.3%), 60fps: No
+20x sparklines (50k each): total p50/p95 19.50 / 33.40 ms, rAF p95 50.10 ms, dropped 245 / 300 (81.7%), 60fps: No
 
 ### Isolated (300-frame scripted pan/zoom) — Rust min/max scan (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.60 / 1.20 | 0.10 / 0.20 | 1.20 | 17.00 | 0 / 300 (0.0%) | Yes | 1 |
-| 1M | 3.20 / 7.10 | 0.00 / 0.10 | 7.10 | 17.00 | 0 / 300 (0.0%) | Yes | 8 |
-| 5M | 17.10 / 34.70 | 0.10 / 0.10 | 34.70 | 33.40 | 100 / 300 (33.3%) | No | 45 |
+| 100k | 0.60 / 1.50 | 0.10 / 0.20 | 1.60 | 16.90 | 0 / 300 (0.0%) | Yes | 1 |
+| 1M | 6.80 / 22.10 | 0.10 / 0.20 | 22.20 | 16.90 | 13 / 300 (4.3%) | No | 10 |
+| 5M | 29.00 / 59.90 | 0.10 / 0.20 | 60.10 | 66.70 | 170 / 300 (56.7%) | No | 76 |
 
-20x sparklines (50k each): total p50/p95 9.50 / 11.60 ms, rAF p95 16.80 ms, dropped 0 / 300 (0.0%), 60fps: Yes
+20x sparklines (50k each): total p50/p95 14.60 / 18.60 ms, rAF p95 33.40 ms, dropped 52 / 300 (17.3%), 60fps: No
 
 ### UI & Device Stress (DOM Stress) — Rust min/max scan (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.60 / 1.20 | 0.10 / 0.20 | 1.30 | 16.90 | 0 / 300 (0.0%) | Yes | 1 |
-| 1M | 3.70 / 7.90 | 0.10 / 0.10 | 8.00 | 16.80 | 0 / 300 (0.0%) | Yes | 8 |
-| 5M | 17.80 / 38.50 | 0.10 / 0.10 | 38.60 | 49.90 | 116 / 300 (38.7%) | No | 45 |
+| 100k | 0.90 / 2.30 | 0.10 / 0.20 | 2.50 | 16.90 | 0 / 300 (0.0%) | Yes | 2 |
+| 1M | 6.50 / 14.60 | 0.10 / 0.20 | 14.70 | 16.90 | 1 / 300 (0.3%) | Yes | 17 |
+| 5M | 27.30 / 65.70 | 0.10 / 0.20 | 65.80 | 66.80 | 170 / 300 (56.7%) | No | 80 |
 
-20x sparklines (50k each): total p50/p95 10.60 / 12.70 ms, rAF p95 16.90 ms, dropped 7 / 300 (2.3%), 60fps: No
+20x sparklines (50k each): total p50/p95 16.80 / 24.50 ms, rAF p95 33.40 ms, dropped 126 / 300 (42.0%), 60fps: No
 
 ### 4x CPU Throttle + DOM Stress — Rust min/max scan (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 3.50 / 7.70 | 0.30 / 0.60 | 8.10 | 16.80 | 9 / 300 (3.0%) | No | 5 |
-| 1M | 18.20 / 40.30 | 0.20 / 0.50 | 40.50 | 50.10 | 189 / 300 (63.0%) | No | 36 |
-| 5M | 76.80 / 170.60 | 0.20 / 0.60 | 170.80 | 183.30 | 295 / 300 (98.3%) | No | 189 |
+| 100k | 4.50 / 8.40 | 0.40 / 0.70 | 8.80 | 33.30 | 22 / 300 (7.3%) | No | 4 |
+| 1M | 20.90 / 43.90 | 0.30 / 0.50 | 44.20 | 50.10 | 205 / 300 (68.3%) | No | 39 |
+| 5M | 93.00 / 199.20 | 0.20 / 0.50 | 199.40 | 200.10 | 299 / 300 (99.7%) | No | 195 |
 
-20x sparklines (50k each): total p50/p95 48.90 / 68.30 ms, rAF p95 83.40 ms, dropped 300 / 300 (100.0%), 60fps: No
+20x sparklines (50k each): total p50/p95 50.50 / 72.80 ms, rAF p95 83.40 ms, dropped 297 / 300 (99.0%), 60fps: No
 
 ### Isolated (300-frame scripted pan/zoom) — Rust M4 pyramid (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.30 / 0.50 | 0.10 / 0.20 | 0.60 | 16.90 | 0 / 300 (0.0%) | Yes | 4 |
-| 1M | 0.70 / 1.20 | 0.10 / 0.20 | 1.20 | 16.90 | 0 / 300 (0.0%) | Yes | 30 |
-| 5M | 1.10 / 1.60 | 0.10 / 0.20 | 1.70 | 16.90 | 0 / 300 (0.0%) | Yes | 166 |
+| 100k | 0.70 / 1.30 | 0.20 / 0.30 | 1.50 | 16.90 | 1 / 300 (0.3%) | Yes | 5 |
+| 1M | 1.30 / 2.10 | 0.20 / 0.30 | 2.40 | 16.90 | 0 / 300 (0.0%) | Yes | 27 |
+| 5M | 2.40 / 3.60 | 0.20 / 0.30 | 3.80 | 16.90 | 0 / 300 (0.0%) | Yes | 158 |
 
-20x sparklines (50k each): total p50/p95 2.40 / 3.30 ms, rAF p95 33.40 ms, dropped 42 / 300 (14.0%), 60fps: No
+20x sparklines (50k each): total p50/p95 4.10 / 5.00 ms, rAF p95 33.50 ms, dropped 172 / 300 (57.3%), 60fps: No
 
 ### UI & Device Stress (DOM Stress) — Rust M4 pyramid (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.30 / 0.50 | 0.10 / 0.20 | 0.70 | 16.90 | 0 / 300 (0.0%) | Yes | 3 |
-| 1M | 0.70 / 1.10 | 0.10 / 0.20 | 1.30 | 16.90 | 0 / 300 (0.0%) | Yes | 31 |
-| 5M | 1.10 / 1.60 | 0.10 / 0.20 | 1.80 | 16.90 | 0 / 300 (0.0%) | Yes | 172 |
+| 100k | 0.60 / 1.10 | 0.20 / 0.30 | 1.30 | 16.90 | 0 / 300 (0.0%) | Yes | 2 |
+| 1M | 1.20 / 2.00 | 0.10 / 0.30 | 2.20 | 16.90 | 0 / 300 (0.0%) | Yes | 29 |
+| 5M | 2.50 / 3.30 | 0.20 / 0.30 | 3.60 | 33.30 | 31 / 300 (10.3%) | No | 155 |
 
-20x sparklines (50k each): total p50/p95 2.80 / 3.80 ms, rAF p95 33.40 ms, dropped 52 / 300 (17.3%), 60fps: No
+20x sparklines (50k each): total p50/p95 5.60 / 8.30 ms, rAF p95 33.50 ms, dropped 162 / 300 (54.0%), 60fps: No
 
 ### 4x CPU Throttle + DOM Stress — Rust M4 pyramid (WASM)
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 2.00 / 4.60 | 0.80 / 1.60 | 5.70 | 33.40 | 107 / 300 (35.7%) | No | 35 |
-| 1M | 4.70 / 8.00 | 0.80 / 1.30 | 8.60 | 33.40 | 56 / 300 (18.7%) | No | 227 |
-| 5M | 7.40 / 10.10 | 0.70 / 1.30 | 10.80 | 33.40 | 79 / 300 (26.3%) | No | 788 |
+| 100k | 3.30 / 5.40 | 0.70 / 1.00 | 6.10 | 16.90 | 13 / 300 (4.3%) | No | 11 |
+| 1M | 6.30 / 9.20 | 0.70 / 1.10 | 9.90 | 33.40 | 43 / 300 (14.3%) | No | 70 |
+| 5M | 9.20 / 12.60 | 0.50 / 1.10 | 13.20 | 33.40 | 84 / 300 (28.0%) | No | 333 |
 
-20x sparklines (50k each): total p50/p95 21.80 / 27.20 ms, rAF p95 50.10 ms, dropped 287 / 300 (95.7%), 60fps: No
+20x sparklines (50k each): total p50/p95 24.30 / 36.80 ms, rAF p95 50.20 ms, dropped 295 / 300 (98.3%), 60fps: No
 
 ### Isolated (300-frame scripted pan/zoom) — TS M4 pyramid
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.20 / 0.50 | 0.10 / 0.20 | 0.60 | 16.90 | 0 / 300 (0.0%) | Yes | 2 |
-| 1M | 0.60 / 0.90 | 0.10 / 0.20 | 1.00 | 16.90 | 0 / 300 (0.0%) | Yes | 11 |
-| 5M | 0.90 / 1.30 | 0.10 / 0.20 | 1.40 | 16.90 | 0 / 300 (0.0%) | Yes | 48 |
+| 100k | 0.20 / 0.50 | 0.10 / 0.20 | 0.70 | 16.80 | 0 / 300 (0.0%) | Yes | 3 |
+| 1M | 0.60 / 0.90 | 0.10 / 0.20 | 1.00 | 16.90 | 0 / 300 (0.0%) | Yes | 12 |
+| 5M | 0.90 / 1.40 | 0.10 / 0.20 | 1.50 | 16.90 | 0 / 300 (0.0%) | Yes | 67 |
 
-20x sparklines (50k each): total p50/p95 1.90 / 2.40 ms, rAF p95 16.80 ms, dropped 1 / 300 (0.3%), 60fps: Yes
+20x sparklines (50k each): total p50/p95 2.20 / 3.00 ms, rAF p95 33.30 ms, dropped 33 / 300 (11.0%), 60fps: No
 
 ### UI & Device Stress (DOM Stress) — TS M4 pyramid
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 0.20 / 0.40 | 0.10 / 0.20 | 0.60 | 16.90 | 0 / 300 (0.0%) | Yes | 1 |
-| 1M | 0.60 / 1.00 | 0.10 / 0.20 | 1.10 | 16.90 | 0 / 300 (0.0%) | Yes | 12 |
-| 5M | 1.00 / 1.40 | 0.10 / 0.20 | 1.50 | 16.90 | 0 / 300 (0.0%) | Yes | 62 |
+| 100k | 0.20 / 0.40 | 0.10 / 0.20 | 0.60 | 16.90 | 0 / 300 (0.0%) | Yes | 2 |
+| 1M | 0.60 / 0.90 | 0.10 / 0.20 | 1.00 | 16.90 | 0 / 300 (0.0%) | Yes | 32 |
+| 5M | 0.90 / 1.20 | 0.10 / 0.20 | 1.30 | 16.90 | 0 / 300 (0.0%) | Yes | 50 |
 
-20x sparklines (50k each): total p50/p95 2.40 / 3.20 ms, rAF p95 33.30 ms, dropped 26 / 300 (8.7%), 60fps: No
+20x sparklines (50k each): total p50/p95 2.60 / 3.90 ms, rAF p95 33.40 ms, dropped 50 / 300 (16.7%), 60fps: No
 
 ### 4x CPU Throttle + DOM Stress — TS M4 pyramid
 
 | Points | Downsample p50/p95 (ms) | Draw p50/p95 (ms) | Total p95 (ms) | rAF p95 (ms) | Dropped (>20ms) | 60fps? | Build (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100k | 1.80 / 3.60 | 0.80 / 1.30 | 4.70 | 16.80 | 8 / 300 (2.7%) | No | 11 |
-| 1M | 4.60 / 7.40 | 0.80 / 1.40 | 8.00 | 33.40 | 35 / 300 (11.7%) | No | 90 |
-| 5M | 6.70 / 10.10 | 0.70 / 1.30 | 10.80 | 33.40 | 56 / 300 (18.7%) | No | 382 |
+| 100k | 1.60 / 3.90 | 0.60 / 1.40 | 5.30 | 33.40 | 37 / 300 (12.3%) | No | 9 |
+| 1M | 4.00 / 6.90 | 0.80 / 1.20 | 7.80 | 33.30 | 31 / 300 (10.3%) | No | 87 |
+| 5M | 6.70 / 11.30 | 0.80 / 1.50 | 12.40 | 33.40 | 76 / 300 (25.3%) | No | 303 |
 
-20x sparklines (50k each): total p50/p95 19.80 / 24.70 ms, rAF p95 50.00 ms, dropped 272 / 300 (90.7%), 60fps: No
+20x sparklines (50k each): total p50/p95 19.80 / 25.60 ms, rAF p95 50.00 ms, dropped 267 / 300 (89.0%), 60fps: No
 
 ### Chart path (layout + replay)
 
@@ -480,9 +485,9 @@ _id: `12th-gen-intel-r-core-tm-i7-1255u-16gb-win32-x64` · recorded 2026-12-04_
 
 | Points | First frame (ms) | Layout p50/p95 (ms) | Replay p50/p95 (ms) |
 | --- | --- | --- | --- |
-| 100,000 | 29.6 | 0.9 / 1.5 | 0.2 / 0.6 |
-| 1,000,000 | 34.7 | 1.1 / 1.8 | 0.2 / 0.4 |
-| 5,000,000 | 172.9 | 1.5 / 2.2 | 0.2 / 0.4 |
+| 100,000 | 15.7 | 0.7 / 1.5 | 0.2 / 0.6 |
+| 1,000,000 | 11.1 | 1.3 / 2.1 | 0.2 / 0.4 |
+| 5,000,000 | 28.9 | 2.2 / 2.6 | 0.2 / 0.2 |
 
 ### Frame budget (moving window)
 
@@ -490,14 +495,14 @@ A window one tenth of the data wide slides across it for 300 frames through `set
 
 | Charts | Points each | Axis | p50 (ms) | p95 (ms) | Budget (ms) | Result |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 100,000 | value | 0.5 | 0.8 |  |  |
-| 1 | 100,000 | time + tz | 0.6 | 0.9 |  |  |
-| 1 | 1,000,000 | value | 0.9 | 1.2 | 16 | pass |
-| 1 | 1,000,000 | time + tz | 0.9 | 1.3 | 16 | pass |
-| 1 | 5,000,000 | value | 1 | 1.4 |  |  |
-| 1 | 5,000,000 | time + tz | 1.2 | 1.5 |  |  |
-| 6 | 100,000 | value | 1.4 | 1.9 |  |  |
-| 6 | 100,000 | time + tz | 1.7 | 2.3 |  |  |
+| 1 | 100,000 | value | 0.7 | 1.2 |  |  |
+| 1 | 100,000 | time + tz | 0.6 | 1.1 |  |  |
+| 1 | 1,000,000 | value | 0.7 | 1.2 | 16 | pass |
+| 1 | 1,000,000 | time + tz | 0.8 | 1.3 | 16 | pass |
+| 1 | 5,000,000 | value | 1 | 1.5 |  |  |
+| 1 | 5,000,000 | time + tz | 1.3 | 1.7 |  |  |
+| 6 | 100,000 | value | 1.4 | 2.6 |  |  |
+| 6 | 100,000 | time + tz | 1.5 | 2.4 |  |  |
 | 6 | 1,000,000 | value | 2 | 3 | 16 | pass |
 | 6 | 1,000,000 | time + tz | 2.1 | 3.1 | 16 | pass |
 
@@ -507,16 +512,16 @@ One bar chart on a value axis, 300 frames; the rows with a line hold bars plus o
 
 | Bars | View | p50 (ms) | p95 (ms) | Within 16 ms |
 | --- | --- | --- | --- | --- |
-| 1,000 | all bars | 1.1 | 2 | yes |
-| 1,000 | one tenth | 0.5 | 1.1 | yes |
-| 10,000 | all bars | 2.9 | 3.7 | yes |
-| 10,000 | one tenth | 1.1 | 2.1 | yes |
-| 100,000 | all bars | 46.4 | 69.7 | no |
-| 100,000 | one tenth | 4 | 8.2 | yes |
-| 10,000 | bars + line, all in view | 3.5 | 5.5 | yes |
+| 1,000 | all bars | 1.1 | 1.8 | yes |
+| 1,000 | one tenth | 0.6 | 0.9 | yes |
+| 10,000 | all bars | 2.7 | 3.1 | yes |
+| 10,000 | one tenth | 1.4 | 2 | yes |
+| 100,000 | all bars | 44.5 | 59.4 | no |
+| 100,000 | one tenth | 3.5 | 4.9 | yes |
+| 10,000 | bars + line, all in view | 3.5 | 6.9 | yes |
 | 10,000 | bars + line, one tenth | 0.7 | 1.2 | yes |
 
-Gzipped: WASM 83.4 KB, JavaScript 14.5 KB.
+Gzipped: WASM 88.6 KB, JavaScript 16.7 KB.
 
 ## Decisions Locked for v0.1
 

@@ -50,6 +50,7 @@ oviyan/
 │   ├── pack-and-smoke.mjs        packs the packages, builds each example with npm, checks the pixels
 │   ├── inline-wasm.mjs           writes the chart package's inline entry
 │   ├── record-baseline.mjs       records a machine's results into docs/baseline-data.json and renders docs/BASELINE.md
+│   ├── phone-spec.mjs            what a phone reports about itself over adb, for both benchmark scripts
 │   ├── bench-engines.mjs         headless TS-vs-Rust engine comparison
 │   └── bench-sparklines.mjs      headed 20-sparkline comparison
 └── docs/

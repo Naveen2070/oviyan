@@ -9,6 +9,15 @@ import { formatKiB, formatPointCount, getChartBaselines } from "../../data/bench
 export const baselines = getChartBaselines();
 export const sizes = baselines[0]?.sizes;
 
+import laptopRun from "../../../../bench-compare/results.json";
+import phoneRun from "../../../../bench-compare/results-android.json";
+
+export const median = (run, name, n, key) => {
+  const values = run.results.find((r) => r.name === name && r.n === n).runs.filter((r) => !r.error).map((r) => r[key]).sort((a, b) => a - b);
+  return values.length ? values[Math.floor((values.length - 1) / 2)].toFixed(key === "firstFrameMs" ? 0 : 1) : "failed";
+};
+export const libs = [...new Set(laptopRun.results.map((r) => r.name))];
+
 All numbers below are loaded directly from `docs/baseline-data.json` at build time (recorded via `pnpm bench:desktop` and `pnpm bench:android`).
 
 {sizes && (
@@ -78,3 +87,48 @@ All numbers below are loaded directly from `docs/baseline-data.json` at build ti
     </TabItem>
   ))}
 </Tabs>
+
+## Against other libraries
+
+The same line chart in each library, measured on both devices on {laptopRun.meta.date}. *First frame* is from creating the chart to the picture; *frame p95* is the slow end of the time between frames while panning and zooming. The laptop refreshes every 16.7 ms and the phone every 11 ms, so a p95 at that value means the library kept up.
+
+<Tabs>
+  {[1000000, 5000000].map((n) => (
+    <TabItem label={`${formatPointCount(n)} points`}>
+      <table>
+        <thead>
+          <tr>
+            <th>Library</th>
+            <th>First frame, laptop (ms)</th>
+            <th>First frame, phone (ms)</th>
+            <th>Frame p95, laptop (ms)</th>
+            <th>Frame p95, phone (ms)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {libs.map((name) => (
+            <tr>
+              <td><strong>{name}</strong></td>
+              <td>{median(laptopRun, name, n, "firstFrameMs")}</td>
+              <td>{median(phoneRun, name, n, "firstFrameMs")}</td>
+              <td>{median(laptopRun, name, n, "frameP95")}</td>
+              <td>{median(phoneRun, name, n, "frameP95")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TabItem>
+  ))}
+</Tabs>
+
+uPlot is much smaller than Oviyan and reaches the first frame sooner at 1 million points and below. Sizes, memory, library setup and caveats are in the [full comparison](https://github.com/Naveen2070/oviyan/blob/main/docs/COMPARISON.md).
+
+## How the numbers are measured
+
+- **Real devices, headed browsers.** A laptop (i7-1255U) and an Android phone (I2221) running Chrome, driven over adb.
+- **Layout and replay** are timed separately: layout is the Rust engine, replay is drawing to the canvas. Each row covers 300 redraws.
+- **Moving window:** one tenth of the data slides across the whole range through `setViewport`.
+- **Comparison:** 5 runs per case in a fresh page, median shown, with the engine file already loaded. Data conversion counts towards the first frame.
+- **Limits:** two devices, one browser engine and one chart type. Run the benchmarks on your own data and hardware before you decide.
+
+Reproduce with `pnpm bench:desktop` and `pnpm bench:android`, and in `bench-compare/` with `npm run bench` and `npm run bench:android`.

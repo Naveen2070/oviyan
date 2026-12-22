@@ -1445,13 +1445,23 @@ describe("mixed charts", () => {
     expect(canvasOf(box).attributes["aria-label"]).toBe("bar and line chart, 2 series");
   });
 
+  it("an evenly spaced line array is read once and sent as start and step", async () => {
+    const { dom, bridge, createChart, onError } = await setup();
+    const sent = vi.spyOn(bridge.Bridge.prototype, "setData");
+    const chart = createChart(dom.container(), { series: [{ type: "line", x: Float64Array.of(10, 12, 14), y: [1, 2, 3] }], onError });
+    dom.tick();
+    expect(sent.mock.calls[0][0].series[0]!.x).toEqual({ start: 10, step: 2 });
+    expect(chart.getViewport()).toMatchObject({ min: 10, max: 14 });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("a category chart sends no x for any series", async () => {
     const { dom, bridge, createChart, onError } = await setup();
     const sent = vi.spyOn(bridge.Bridge.prototype, "setData");
     createChart(dom.container(), mixed({ onError }));
     dom.tick();
     const data = sent.mock.calls[0][0];
-    expect(data.series.map((s) => s.x.length)).toEqual([0, 0]);
+    expect(data.series.map((s) => (s.x as Float64Array).length)).toEqual([0, 0]);
     expect(data.series.map((s) => s.y.length)).toEqual([3, 3]);
     expect(data.labels?.joined).toBe("abc");
     expect(onError).not.toHaveBeenCalled();

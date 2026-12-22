@@ -1,6 +1,6 @@
 // The orchestrator: owns the canvas, observers, frame scheduling, errors and destroy.
 import { offsetFor } from "./tz.ts";
-import { Bridge, initOviyan, isReady, whenLoaded, type BuildData } from "./bridge.ts";
+import { Bridge, step, initOviyan, isReady, whenLoaded, type BuildData } from "./bridge.ts";
 import { ERRORS, errorMessage } from "./errors.ts";
 import { guard, guardText } from "./host.ts";
 import { LegendView } from "./legend.ts";
@@ -107,11 +107,13 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
     const x = category
       ? new Float64Array(0)
       : s.x === undefined
-        ? Float64Array.from({ length: y.length }, (_, i) => i)
-        : s.x instanceof Float64Array
+        ? { start: 0, step: 1 }
+        : s.x instanceof Float64Array || !Array.isArray(s.x)
           ? s.x
           : Float64Array.from(s.x);
-    return { x, y };
+    // found here so that the extent below is read from two numbers; a bar keeps its array
+    const dx = s.type === "line" && "length" in x && x.length > 1 && x.length === y.length ? step(x) : 0;
+    return { x: dx ? { start: (x as Float64Array)[0]!, step: dx } : x, y };
   });
   const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options), time);
   return { series: data, blob, labels: category ? encodeLabels(xAxis?.categories ?? []) : undefined, offset, formatTick };
@@ -127,7 +129,7 @@ function overBudget(options: ChartOptions): number {
   let points = 0;
   let mismatch = false;
   for (const { x, y } of series) {
-    const xs = category ? undefined : x?.length;
+    const xs = category || !(Array.isArray(x) || ArrayBuffer.isView(x)) ? undefined : (x as ArrayLike<number>).length;
     mismatch ||= xs !== undefined && xs !== y.length;
     points += Math.max(xs ?? 0, y.length);
   }
@@ -192,7 +194,8 @@ class Chart implements ChartHandle, groups.GroupMember {
   #request: Request | null = null;
   /** Where a reset goes. */
   #default: Request | null = null;
-  #shape: Shape = { extent: null, maxN: 0 };
+  /** Null until asked for, or until a data build has worked it out from what it sends. */
+  #shapeCache: Shape | null = null;
   /** A first draw has happened, so a chart without a request shows its data. */
   #drawn = false;
   /** Rises by one in each frame whose window changed. */
@@ -514,8 +517,8 @@ class Chart implements ChartHandle, groups.GroupMember {
 
   /** The first request and the reset target: `viewport` if valid, else `defaultViewport`, else none. */
   #startViewport(options: ChartOptions): void {
-    const { series, viewport, defaultViewport } = options;
-    this.#shape = shapeOf(series, isCategory(options));
+    const { viewport, defaultViewport } = options;
+    this.#shapeCache = null;
     const given = defaultViewport === undefined ? null : this.#parse(defaultViewport, "defaultViewport");
     this.#default = given;
     const first = viewport === undefined ? null : this.#parse(viewport, "viewport");
@@ -545,7 +548,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   #updateViewport(changes: Partial<ChartOptions>, before: ChartOptions["xAxis"], wasIndexed: boolean): void {
     const options = this.#options;
     if (!options) return;
-    if (changes.series !== undefined || isCategory(options) !== wasIndexed) this.#shape = shapeOf(options.series, isCategory(options));
+    if (changes.series !== undefined || isCategory(options) !== wasIndexed) this.#shapeCache = null;
     // the units changed: a window in one is meaningless in the other
     if (changes.xAxis !== undefined && (before?.type ?? "value") !== (options.xAxis?.type ?? "value")) {
       this.#leave(false);
@@ -560,6 +563,12 @@ class Chart implements ChartHandle, groups.GroupMember {
   #limits(): Limits {
     const { xAxis } = this.#options ?? this.#initial ?? ({} as ChartOptions);
     return { minRange: xAxis?.minRange, maxRange: xAxis?.maxRange, time: this.isTime() };
+  }
+
+  /** The data's extent and point count, scanned from the options only if no data build came first. */
+  get #shape(): Shape {
+    const o = this.#options;
+    return (this.#shapeCache ??= o ? shapeOf(o.series, isCategory(o)) : { extent: null, maxN: 0 });
   }
 
   /** The window drawn: the request limited by the data, or the whole data. */
@@ -659,7 +668,10 @@ class Chart implements ChartHandle, groups.GroupMember {
           this.#warnedBars = true;
           console.warn(`oviyan: ${bars} bars is more than the ${BAR_WARN} that drawing and zooming are meant for`);
         }
-        const code = this.#bridge.setData(toData(options, (what) => this.#failed.add(what)));
+        const data = toData(options, (what) => this.#failed.add(what));
+        const sent = options.series.map(({ type, y }, i) => ({ type, y, x: data.series[i]!.x }));
+        this.#shapeCache = shapeOf(sent, isCategory(options));
+        const code = this.#bridge.setData(data);
         if (code) return this.report(code);
         this.#stale = false;
       }

@@ -13,7 +13,7 @@ Timeline, release scope and current progress are tracked in [`ROADMAP.md`](ROADM
 ```text
 oviyan/
 ├── AGENTS.md                     this context (CLAUDE.md is a local, gitignored file that imports it)
-├── README.md                     public quickstart for the v0.0 benchmark
+├── README.md                     public overview: highlights, install, quick start, packages, links to the docs
 ├── ROADMAP.md                    timeline, release scope, current progress
 ├── .github/workflows/ci.yml      fmt, clippy, tests (Linux, macOS, Windows), wasm32 check, goldens under WASI
 ├── Cargo.toml                    Rust workspace (release: opt-level z, lto, panic = "abort")
@@ -89,7 +89,7 @@ oviyan/
 - **GPU backend stays deferred:** draw cost is <= 0.5 ms everywhere measured.
 - **Display list v0:** one little-endian arena, 12-word header, six opcodes (ClipRect, Restore, FillRect, Line, Polyline, Text), logical CSS pixels, y down. Version mismatch or unknown opcode rejects the whole list. Goldens are rounded text dumps. Layout is separate from the builder. Bad data becomes gaps; only invalid config returns `ConfigError`.
 - **Mixed charts:** up to 32 series, any mix of lines and bars (`layout/chart.rs` routes; bar series share one x and stand side by side in a slot; error 21 `BarXMismatch`; error 16 is reserved). Pure line and single plain bar charts keep their old layouts.
-- Single-level "mip" scan was rejected (breaks x order or drops edge spikes). `lttb` is being removed from the crate.
+- Single-level "mip" scan was rejected (breaks x order or drops edge spikes). The crate has no `lttb` (ADR 0001).
 
 ## Commands
 

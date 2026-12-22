@@ -7,6 +7,7 @@ export type {
   HoverHit,
   Legend,
   LegendItem,
+  RegularX,
   Series,
   TimeTier,
   TooltipOptions,

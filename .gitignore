@@ -2,7 +2,6 @@
 /target
 **/*.rs.bk
 *.pdb
-Cargo.lock
 
 # Node / pnpm / Vite
 node_modules/

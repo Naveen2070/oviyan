@@ -1,0 +1,57 @@
+# Checks that ci.yml does not do: risky new dependencies, known advisories, licences and the oldest
+# Rust version the crates declare.
+name: quality
+
+on:
+  pull_request:
+    branches: [main]
+  # advisories appear without any change here, so look once a week too (runs on the default branch)
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.20.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-deny@0.22.3
+      # advisories, licences and sources; the rules are in deny.toml
+      - run: cargo deny check
+      # reads the lockfile only, nothing is installed
+      - run: pnpm audit --audit-level high
+
+  msrv:
+    name: minimum rust
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # keep in step with rust-version in Cargo.toml
+      - run: rustup toolchain install 1.88.0 --profile minimal --target wasm32-unknown-unknown
+      # the libraries only, as a user builds them: test dependencies may need a newer compiler
+      - run: cargo +1.88.0 check --workspace --locked
+      - run: cargo +1.88.0 check -p oviyan-ffi --locked --target wasm32-unknown-unknown

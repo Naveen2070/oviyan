@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# a newer run for the same branch or pull request stops the older one
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   dependency-review:
     if: github.event_name == 'pull_request'

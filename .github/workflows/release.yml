@@ -19,6 +19,10 @@ permissions:
 jobs:
   # runs the build tools and dependencies, so it gets no secret and no signing identity
   build:
+    # a newer run stops an older build, so the older run never reaches the publish jobs
+    concurrency:
+      group: release-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,6 +55,11 @@ jobs:
 
   # crates first: they do not depend on the npm packages
   crates:
+    # not cancelled: stopping half-way leaves some packages published and others not. Newer runs wait in line, none is dropped.
+    concurrency:
+      group: release-crates
+      cancel-in-progress: false
+      queue: max
     needs: build
     if: github.ref == 'refs/heads/main' && !inputs.dry_run
     environment: release
@@ -72,6 +81,11 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
   npm:
+    # not cancelled: stopping half-way leaves some packages published and others not. Newer runs wait in line, none is dropped.
+    concurrency:
+      group: release-npm
+      cancel-in-progress: false
+      queue: max
     needs: build
     if: github.ref == 'refs/heads/main'
     environment: release

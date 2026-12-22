@@ -29,6 +29,11 @@ on:
 permissions:
   contents: read
 
+# a newer run for the same branch or pull request stops the older one
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build and link check
@@ -67,9 +72,6 @@ jobs:
     needs: build
     if: ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    concurrency:
-      group: site-deploy-${{ github.ref }}
-      cancel-in-progress: true
     env:
       VERCEL_CLI: vercel@66.6.0
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

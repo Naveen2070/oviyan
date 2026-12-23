@@ -1,6 +1,6 @@
 # Web API
 
-> Experimental, `0.x`. Implemented in `packages/chart`, not published.
+> Experimental, `0.x`. Implemented in `packages/chart`.
 
 Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0019.
 

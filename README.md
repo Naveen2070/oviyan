@@ -48,8 +48,6 @@ In our December 2026 benchmarks, zoom and pan on a 5 million point line chart ke
 
 ## Install
 
-The packages are not on npm yet; these commands work once 0.1.0 is published.
-
 ```bash
 npm install @oviyan/chart          # plain TypeScript or any framework
 npm install @oviyan/react          # React (also needs @oviyan/chart)

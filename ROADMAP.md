@@ -7,7 +7,7 @@ Release plan and current position for Oviyan. Durations assume one full-time dev
 | Release | Focus                                 | Est. duration | Validation gate                                                               | State                             |
 | ------- | ------------------------------------- | ------------- | ----------------------------------------------------------------------------- | --------------------------------- |
 | v0.0    | Benchmark spike                       | 1-2 weeks     | 2D canvas plus downsampling is viable for 1M+ points                          | **Done** (see `docs/BASELINE.md`) |
-| v0.1    | Rust core, Web SDK, SVG export        | 8-9 weeks     | Display-list format, text strategy and config API validated with real users   | **In progress**                   |
+| v0.1    | Rust core, Web SDK, SVG export        | 8-9 weeks     | Display-list format, text strategy and config API validated with real users   | **Done** (0.1.0 published)        |
 | v0.2    | More chart types, PNG/PDF export      | 4-5 weeks     | Display list extends (`Arc`, `RectBatch`, gradients) without breaking changes | Not started                       |
 | v0.3    | Native iOS and Android players        | 6-7 weeks     | Cross-platform visual parity, 120 Hz and mid-range mobile performance         | Not started                       |
 | v0.4    | React Native (Fabric + JSI), Expo     | 4-5 weeks     | 60 fps scrolling dashboards, no JS-thread work on zoom                        | Not started                       |

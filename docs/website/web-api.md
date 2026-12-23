@@ -1,6 +1,6 @@
 # Web API
 
-> Reference for `@oviyan/chart`, version `0.x` (experimental, not on npm yet). The axis rules, time tick tiers and bar slot math are in the [full specification](https://github.com/Naveen2070/oviyan/blob/main/docs/web-api.md).
+> Reference for `@oviyan/chart`, version `0.x` (experimental). The axis rules, time tick tiers and bar slot math are in the [full specification](https://github.com/Naveen2070/oviyan/blob/main/docs/web-api.md).
 
 ## Entry points
 

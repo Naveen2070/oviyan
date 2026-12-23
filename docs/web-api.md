@@ -526,7 +526,7 @@ ng generate @oviyan/angular:ng-add
 - Running it again changes nothing, and an existing entry for the same folder is left as it is. Comments in `angular.json` are kept.
 - It relies on the schematics that the Angular CLI installs. With pnpm's default layout that works; it is untested with pnpm's `hoist=false`.
 - If `node_modules` is in a parent folder of `angular.json`, as in some monorepos, neither the command nor a hand-written entry works: the Angular CLI refuses an asset outside the workspace. Load the engine from inside the script instead, by calling `initInline()` from `@oviyan/chart/inline` in `main.ts` before `bootstrapApplication` ([loading the engine](#loading-the-engine)).
-- Once the packages are on npm, `ng add @oviyan/angular` will run the same command.
+- `ng add @oviyan/angular` runs the same command.
 
 To set it up by hand instead, add this to the build target's `options` in `angular.json`:
 

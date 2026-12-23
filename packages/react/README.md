@@ -6,8 +6,6 @@ React component for [`@oviyan/chart`](https://www.npmjs.com/package/@oviyan/char
 
 ## Install
 
-This package is not on npm yet; the command works once 0.1.0 is published.
-
 ```bash
 npm install @oviyan/react @oviyan/chart
 ```

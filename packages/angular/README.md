@@ -6,8 +6,6 @@ Angular component for [`@oviyan/chart`](https://www.npmjs.com/package/@oviyan/ch
 
 ## Install
 
-This package is not on npm yet; the command works once 0.1.0 is published.
-
 ```bash
 npm install @oviyan/angular @oviyan/chart
 ng generate @oviyan/angular:ng-add    # once, in the folder that holds angular.json

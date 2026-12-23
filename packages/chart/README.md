@@ -12,8 +12,6 @@ Line and bar charts on a canvas, drawn from a Rust core compiled to WebAssembly.
 
 ## Install
 
-This package is not on npm yet; the command works once 0.1.0 is published.
-
 ```bash
 npm install @oviyan/chart
 ```

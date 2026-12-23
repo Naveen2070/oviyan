@@ -1,6 +1,6 @@
 # The docs site (website/, Astro + Starlight) at https://oviyan.naveenr.in.
 # CI builds it (the wasm engine and the three framework packages first, then the link check inside the
-# Astro build), then deploys the finished static files to Vercel. Vercel never builds: it has no Rust.
+# Astro build), then uploads the finished static files to Vercel. Vercel compiles nothing: it has no Rust.
 name: site
 
 on:
@@ -98,25 +98,24 @@ jobs:
         with:
           node-version: 26.13.1
 
-      # Vercel's "Build Output API": static files plus a route table. Every page is a folder with an
-      # index.html, so a path without a trailing slash is redirected to the one with it.
+      # A plain static upload, not `--prebuilt`: Vercel adds the Web Analytics route (/_vercel/insights)
+      # only to deployments it builds itself. vercel.json tells it there is nothing to build. Every page
+      # is a folder with an index.html, so a path without a trailing slash is redirected to the one with it.
       - name: Deploy
         if: steps.secrets.outputs.have == 'true'
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then env=production; flag=--prod; else env=preview; flag=; fi
-          npx --yes "$VERCEL_CLI" pull --yes --environment="$env"
-          mkdir -p .vercel/output/static
-          cp -r dist/. .vercel/output/static/
-          cat > .vercel/output/config.json <<'JSON'
+          if [ "${{ github.event_name }}" != "pull_request" ]; then flag=--prod; else flag=; fi
+          cat > dist/vercel.json <<'JSON'
           {
-            "version": 3,
-            "routes": [
-              { "src": "^/(?![/\\\\]|_vercel/)(.+/)?([^/.]+)$", "status": 308, "headers": { "Location": "/$1$2/" } },
-              { "src": "^/_astro/.*$", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "continue": true },
-              { "handle": "filesystem" },
-              { "src": "/(.*)", "status": 404, "dest": "/404.html" }
+            "framework": null,
+            "installCommand": "",
+            "buildCommand": "",
+            "outputDirectory": ".",
+            "trailingSlash": true,
+            "headers": [
+              { "source": "/_astro/(.*)", "headers": [{ "key": "cache-control", "value": "public, max-age=31536000, immutable" }] }
             ]
           }
           JSON
-          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt $flag)
-          echo "Deployed ($env): $url" >> "$GITHUB_STEP_SUMMARY"
+          url=$(npx --yes "$VERCEL_CLI" deploy dist --yes $flag)
+          echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"

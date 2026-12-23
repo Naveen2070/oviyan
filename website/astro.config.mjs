@@ -59,8 +59,6 @@ export default defineConfig({
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
         { tag: "meta", attrs: { name: "twitter:image", content: "https://oviyan.naveenr.in/og.jpg" } },
-        // Vercel Web Analytics: page views, no cookies. Served by Vercel, so it is a 404 in local dev
-        { tag: "script", attrs: { defer: true, src: "/_vercel/insights/script.js" } },
       ],
       // the reference pages are custom pages (src/pages/reference), which the validator cannot see
       plugins: [starlightLinksValidator({ exclude: ["/reference/**"] })],

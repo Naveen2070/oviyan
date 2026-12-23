@@ -1,6 +1,7 @@
 ---
 // The one top bar: the landing page and every docs page render this same component.
 import ThemeToggle from "./ThemeToggle.astro";
+import Analytics from "@vercel/analytics/astro";
 
 interface Props {
   current?: "docs" | "frameworks" | "reference" | "benchmarks";
@@ -32,3 +33,6 @@ const links = [
     <ThemeToggle />
   </div>
 </div>
+
+<!-- Vercel Web Analytics: page views, no cookies. Here because every page renders this bar -->
+<Analytics />

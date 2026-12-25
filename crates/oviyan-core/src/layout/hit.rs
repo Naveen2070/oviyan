@@ -207,6 +207,12 @@ impl Ctx<'_> {
         })
     }
 
+    /// The nearer of the line and dot anchors to the pointer; the line wins a tie.
+    fn point_anchor(&self) -> Option<f64> {
+        let both = self.line_anchor().into_iter().chain(self.dot_anchor());
+        both.min_by(|a, b| (a - self.pd).abs().total_cmp(&(b - self.pd).abs()))
+    }
+
     /// The x of the dot nearest the pointer horizontally.
     fn dot_anchor(&self) -> Option<f64> {
         let xs = self.frame.dots.iter().filter_map(|&(si, i)| {
@@ -217,7 +223,7 @@ impl Ctx<'_> {
     }
 
     /// The drawn dot of series `si` nearest the pointer; with `column` (canvas px), only one within
-    /// the grouped reach of it.
+    /// the grouped reach of that column or of the pointer's own.
     fn dot_cand(&self, si: usize, s: &Series, column: Option<f64>) -> Option<Cand> {
         self.frame
             .dots
@@ -225,7 +231,8 @@ impl Ctx<'_> {
             .filter(|d| d.0 as usize == si)
             .filter_map(|d| self.point_cand(si, s, d.1 as usize))
             .filter(|c| {
-                column.is_none_or(|a| (f64::from(c.hit.px) - a).abs() <= f64::from(GROUP_REACH_PX))
+                let near = |at: f64| (f64::from(c.hit.px) - at).abs() <= f64::from(GROUP_REACH_PX);
+                column.is_none_or(|a| near(a) || near(self.px))
             })
             .min_by(|a, b| a.dist.total_cmp(&b.dist))
     }
@@ -303,10 +310,7 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
     let in_slot = place.filter(|&(bx, _)| (cx.pd - bx).abs() <= frame.slot / 2.0);
     let (bars_at, line_at, anchor_px) = match mode {
         HitMode::Grouped => {
-            let anchor = in_slot
-                .map(|b| b.0)
-                .or_else(|| cx.line_anchor())
-                .or_else(|| cx.dot_anchor());
+            let anchor = in_slot.map(|b| b.0).or_else(|| cx.point_anchor());
             (in_slot, anchor, anchor.map(|a| xs.map(a)))
         }
         HitMode::Solo => (place, Some(cx.pd), None),
@@ -961,5 +965,37 @@ mod tests {
         let sr = [ser(SeriesKind::Scatter, &[0.5, 1.5], &[1.0, 9.0])];
         let h = at(&dotted(&[0, 1]), &sr, 100.0, 20.0, HitMode::Grouped);
         assert_eq!((idx(&h), h.anchor_px), (vec![(0, 0)], Some(90.0)));
+    }
+
+    #[test]
+    fn a_dot_under_the_pointer_wins_the_column_from_a_far_line_point() {
+        // a trend line with a sample only at each end, and a dot half way
+        let sr = [
+            line(&[0.0, 2.0], &[0.0, 10.0]),
+            ser(SeriesKind::Scatter, &[1.0], &[2.0]),
+        ];
+        let f = HitFrame {
+            dots: vec![(1, 0)],
+            ..frame()
+        };
+        let h = at(&f, &sr, 140.0, 90.0, HitMode::Grouped);
+        assert_eq!((idx(&h), h.anchor_px), (vec![(1, 0)], Some(140.0)));
+        assert_eq!(h.nearest, 0);
+    }
+
+    #[test]
+    fn a_dot_under_the_pointer_is_hit_inside_a_bar_slot() {
+        // one bar slot covers the plot, and the dot is well off the bar's centre
+        let sr = [
+            bar(&[1.0], &[5.0]),
+            ser(SeriesKind::Scatter, &[1.6], &[2.0]),
+        ];
+        let f = HitFrame {
+            dots: vec![(1, 0)],
+            slot: 2.0,
+            ..frame()
+        };
+        let h = at(&f, &sr, 200.0, 90.0, HitMode::Grouped);
+        assert_eq!(idx(&h), [(0, 0), (1, 0)]);
     }
 }

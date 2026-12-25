@@ -2,6 +2,7 @@
 // under `CONTROL`, so the interact entry never imports chart.ts and shares no module state with it.
 import type { HitResult, View } from "./bridge.ts";
 import type { ViewportRange } from "./options.ts";
+import type { Shown } from "./svg/write.ts";
 
 export const CONTROL = Symbol.for("oviyan.control");
 
@@ -32,6 +33,8 @@ export interface Control {
   };
   /** Toggles series `index` (or solos it) from what is drawn; refuses to hide the last visible one. */
   toggleSeries(index: number, solo: boolean): void;
+  /** What the last draw shows, for the SVG entry; null before a draw or after destroy. */
+  shown(): Shown | null;
   /** The plot canvas (the legend has its own) and the container it sits in. */
   canvas: HTMLCanvasElement;
   container: HTMLElement;

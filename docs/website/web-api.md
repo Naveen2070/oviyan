@@ -10,6 +10,7 @@
 | `@oviyan/chart/interact` | `attachInteraction` (wheel, drag, pinch, keys) |
 | `@oviyan/chart/hover`    | `attachHover` (tooltip)                        |
 | `@oviyan/chart/inline`   | `initInline` (the engine inside the script)    |
+| `@oviyan/chart/svg`      | `toSvg` (the drawn chart as an SVG string)     |
 
 `@oviyan/chart/internal` is for the wrapper packages only. It is not a public API.
 

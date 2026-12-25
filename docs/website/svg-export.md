@@ -29,7 +29,7 @@ Available demos: `line`, `bar`, `mixed`, `legend-line`, and `legend-grid`.
 
 - **Text stays `<text>`:** Fonts are not embedded or converted to paths, so the viewer needs fonts covering your scripts.
 - **Deterministic output:** Numbers are rounded to two decimals, colors emit `#rrggbb` with opacity attributes, and identical inputs always produce byte-identical SVG.
-- **Scope:** Export covers the chart and legend display lists (never the interactive hover overlay). PNG/PDF output and a browser `toSvg()` helper are planned after v0.1.
+- **Scope:** Export covers the chart and legend display lists (never the interactive hover overlay). In the browser, use `toSvg` from `@oviyan/chart/svg`. PNG/PDF output is planned for v0.2.
 
 ---
 

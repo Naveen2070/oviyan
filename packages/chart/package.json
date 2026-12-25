@@ -46,6 +46,10 @@
       "types": "./dist/hover/index.d.ts",
       "default": "./dist/hover/index.js"
     },
+    "./svg": {
+      "types": "./dist/svg/index.d.ts",
+      "default": "./dist/svg/index.js"
+    },
     "./internal": {
       "types": "./dist/internal.d.ts",
       "default": "./dist/internal.js"

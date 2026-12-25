@@ -38,7 +38,7 @@ One `<svg>` with `width`, `height`, `viewBox` and `direction="ltr"`, one `<defs>
 - **Baselines.** Measured in Chromium with one font at 12 px: SVG `text-before-edge` puts the ink about 2 px lower than canvas `top`, `central` 1 px lower than `middle`, `text-after-edge` 1 px higher than `bottom`. On the line chart golden the x labels sit 2 to 3 px lower. Other renderers may ignore `text-before-edge` and `text-after-edge`; a consumer that needs exact text positions should test its viewer.
 - **Measurer.** Widths in a list come from the measurer that laid it out. `FixedWidth` counts chars, not clusters, so it over-counts combining and emoji sequences. A real consumer supplies a real measurer.
 - **Size.** The largest golden (`line_zoomed`, 8.5 KB as a display list) exports to 16.3 KB. There is no cap.
-- **Not included.** Font embedding, text to paths, PNG and PDF output, the hover overlay, and a browser `toSvg()` (the wasm size has 106 B of headroom).
+- **Not included.** Font embedding, text to paths, PNG and PDF output and the hover overlay. In the browser, `toSvg` from `@oviyan/chart/svg` writes the same bytes ([`docs/web-api.md`](web-api.md#svg-export)).
 
 ## Tests and fonts
 

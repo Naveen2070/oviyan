@@ -26,6 +26,7 @@ import { CONTROL, type Control } from "./control.ts";
 import * as groups from "./groups.ts";
 import { draw } from "./player.ts";
 import { decode } from "./reader.ts";
+import type { Shown } from "./svg/write.ts";
 import { clamp, parseRequest, shapeOf, type Limits, type Request, type Shape } from "./viewport.ts";
 
 export interface ChartHandle {
@@ -151,6 +152,7 @@ function contentBox(element: HTMLElement): [width: number, height: number] {
 }
 
 class Chart implements ChartHandle, groups.GroupMember {
+  #shown: Shown | undefined;
   readonly ready: Promise<void>;
   #container: HTMLElement;
   /** What the host passed first, used until something valid arrives. */
@@ -351,6 +353,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   /** For the input layer (see control.ts). */
   [CONTROL](): Control {
     return {
+      shown: () => (this.#destroyed ? null : (this.#shown ?? null)),
       canvas: this.#canvas,
       container: this.#container,
       toggleSeries: (i: number, solo: boolean): void => this.#toggleSeries(i, solo),
@@ -743,6 +746,7 @@ class Chart implements ChartHandle, groups.GroupMember {
         box: contentBox(this.#container),
       };
       draw(context, list, dpr, fontFamily);
+      this.#shown = { list, legend: legendList ?? undefined, box, position: settings?.position, width: cssWidth, height: cssHeight, font: fontFamily };
       this.#label(options);
       measureSince("oviyan:replay", replayStart);
       measureSince("oviyan:viewport", viewStart);

@@ -72,6 +72,11 @@ impl Builder {
         self.flags |= flag;
     }
 
+    /// Whether any op has been left out since `reset`.
+    pub(crate) fn dropped(&self) -> bool {
+        self.flags & FLAG_DROPPED_OPS != 0
+    }
+
     fn fits(&self, floats: usize, ints: usize) -> bool {
         self.ops.len() < MAX_SECTION_LEN
             && self.floats.len().saturating_add(floats) <= MAX_SECTION_LEN

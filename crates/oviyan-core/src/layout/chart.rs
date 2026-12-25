@@ -246,7 +246,7 @@ pub fn build(
                     Framed::Ready(f) => f,
                 };
                 draw_bars(series, &set, &f, b);
-                draw_lines(c, series, &f, scratch, b);
+                draw_lines(c, series, &f, scratch, b)?;
                 Ok(MixedLayout {
                     plot: f.plot,
                     x: f.x,
@@ -1148,5 +1148,20 @@ mod tests {
             chart(SeriesKind::Area),
             Err(ConfigError::TooManyItems)
         ));
+    }
+
+    #[test]
+    fn areas_too_big_for_the_list_are_refused_not_half_drawn() {
+        let x: Vec<f64> = (0..200_000).map(f64::from).collect();
+        let y: Vec<f32> = (0..200_000).map(|i| ((i * 37) % 101) as f32).collect();
+        let cfg = ChartConfig {
+            width: 16_384.0,
+            mode: crate::downsample::LineMode::M4,
+            ..Default::default()
+        };
+        let all: Vec<Series> = (0..17).map(|_| s(SeriesKind::Area, &x, &y)).collect();
+        let (r, bytes, _) = run(&cfg, &all, &[]);
+        assert!(matches!(r, Err(ConfigError::TooManyItems)));
+        assert!(crate::dl::decode(&bytes).unwrap().ops.is_empty());
     }
 }

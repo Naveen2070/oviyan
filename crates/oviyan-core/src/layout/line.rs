@@ -617,7 +617,7 @@ pub fn build_lines_prevalidated(
         Framed::Empty(layout) => return Ok(layout),
         Framed::Ready(f) => f,
     };
-    draw_lines(cfg, series, &f, scratch, b);
+    draw_lines(cfg, series, &f, scratch, b)?;
     let Frame {
         plot,
         x,
@@ -646,7 +646,7 @@ pub(crate) fn draw_lines(
     f: &Frame,
     scratch: &mut LineScratch,
     b: &mut Builder,
-) {
+) -> Result<(), ConfigError> {
     let Frame {
         plot,
         x0,
@@ -696,6 +696,13 @@ pub(crate) fn draw_lines(
         b.polyline_runs(out, breaks, SERIES_STROKE, rgba, 0);
     }
     b.restore();
+    // a fill and its line may not fit the list; refuse rather than leave series out
+    let area = |s: &Series| s.visible && s.kind == SeriesKind::Area;
+    if b.dropped() && series.iter().any(area) {
+        b.reset(cfg.width, cfg.height, cfg.dpr);
+        return Err(ConfigError::TooManyItems);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

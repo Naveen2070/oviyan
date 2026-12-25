@@ -44,7 +44,7 @@ Flag bits: `1<<0` EMPTY_VIEWPORT, `1<<1` HAD_GAPS, `1<<2` CLAMPED, `1<<3` TRUNCA
 | Text     | 30    | x, y, size                          | rgba, font_id, text_off, text_len, flags |
 
 - Opcode numbers are frozen for v0. v0 emits only these seven.
-- `Polyline` and `Polygon` are the variable-length opcodes: a `Polyline` consumes `1 + 2*count` floats, a `Polygon` `2*count`. Its flags: bit 0 = round caps. A one-point run is stored as two identical points with round caps.
+- `Polyline` and `Polygon` are the variable-length opcodes: a `Polyline` consumes `1 + 2*count` floats, a `Polygon` `2*count`. `Polyline` flags: bit 0 = round caps. A one-point run is stored as two identical points with round caps.
 - `rgba` is `0xRRGGBBAA`. `dash_id` 0 means solid; there is no dash table in v0.
 - The builder stores a finite negative `radius`, `stroke_w` or text `size` as 0; a non-finite one drops the op and sets DROPPED_OPS.
 - `Text` flags: bits 0-1 horizontal align (0 left, 1 center, 2 right); bits 2-3 vertical align (0 top, 1 middle, 2 baseline, 3 bottom); bits 4-5 direction (0 auto, 1 ltr, 2 rtl).

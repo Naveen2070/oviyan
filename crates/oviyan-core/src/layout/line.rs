@@ -266,7 +266,7 @@ pub(crate) fn frame(
     let shown = || series.iter().filter(|s| s.visible);
     // each x is finite and sorted, so its ends are its extent (the filter only matters when the
     // caller of build_lines_prevalidated broke that promise)
-    let lines = || shown().filter(|s| s.kind == SeriesKind::Line);
+    let lines = || shown().filter(|s| s.kind.is_path());
     let ends = lines()
         .filter_map(|s| s.x.first().zip(s.x.last()))
         .filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
@@ -663,7 +663,7 @@ pub(crate) fn draw_lines(
     let lines = series
         .iter()
         .enumerate()
-        .filter(|(_, s)| s.visible && s.kind == SeriesKind::Line);
+        .filter(|(_, s)| s.visible && s.kind.is_path());
     for (i, s) in lines {
         // validated: every series names an axis that exists
         let Some(&domain) = domains.get(usize::from(s.axis)) else {
@@ -684,6 +684,15 @@ pub(crate) fn draw_lines(
             None => scan(s.x, s.y, &window, cfg.mode, out, breaks),
         };
         let rgba = s.rgba.unwrap_or(PALETTE[i % PALETTE.len()]);
+        if s.kind == SeriesKind::Area
+            && let Some(a) = f.axes.get(usize::from(s.axis))
+        {
+            // zero, or the plot edge nearest to it
+            let base = a.y.map(0.0).clamp(plot.y.into(), (plot.y + plot.h).into());
+            // a quarter of the alpha, so series behind stay visible
+            let fill = (rgba & !0xFF) | ((rgba & 0xFF) / 4);
+            b.polygon_runs(out, breaks, base as f32, fill);
+        }
         b.polyline_runs(out, breaks, SERIES_STROKE, rgba, 0);
     }
     b.restore();

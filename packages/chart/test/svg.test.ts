@@ -8,7 +8,7 @@ import { goldenBytes } from "./goldens.ts";
 const want = (name: string) => readFileSync(new URL(`../../../crates/oviyan-export/tests/golden/${name}.svg`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 describe("svg export", () => {
-  it.each(["line_basic", "bar_basic", "mixed_basic", "legend_grid", "synthetic"])("%s equals the Rust golden", (name) => {
+  it.each(["line_basic", "bar_basic", "mixed_basic", "legend_grid", "synthetic", "area_basic"])("%s equals the Rust golden", (name) => {
     const list = decode(goldenBytes(name));
     const { width, height } = list.header;
     expect(writeSvg([{ list, x: 0, y: 0 }], width, height, "sans-serif", "oviyan")).toBe(want(name));

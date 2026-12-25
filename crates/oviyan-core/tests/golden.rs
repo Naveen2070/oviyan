@@ -772,3 +772,39 @@ fn hover_two_axes() {
         hover(&f, &s, (x, f.plot.y + f.plot.h / 2.0), HitMode::Grouped)
     );
 }
+
+fn area_chart(ys: &[Vec<f32>]) -> Vec<u8> {
+    let x: Vec<f64> = (0..ys[0].len()).map(|i| i as f64).collect();
+    let series: Vec<Series> = ys
+        .iter()
+        .map(|y| Series {
+            x: oviyan_core::Xs::Slice(&x),
+            y,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind: SeriesKind::Area,
+            axis: 0,
+        })
+        .collect();
+    let (mut b, mut s) = (Builder::new(), LineScratch::default());
+    let m = FixedWidth::default();
+    build_lines(&small(1.0), &series, &m, &mut s, &mut b).unwrap();
+    b.finish().to_owned()
+}
+
+/// Two areas that cross zero.
+#[test]
+fn area_basic() {
+    let around = |step: usize| (0..20).map(|i| ((i * step) % 101) as f32 - 50.0).collect();
+    assert_golden!("area_basic", area_chart(&[around(37), around(11)]));
+}
+
+/// A gap splits the fill; the point left alone by two gaps has a dot and no fill.
+#[test]
+fn area_gap() {
+    let n = f32::NAN;
+    let y = vec![1.0, 3.0, n, 4.0, n, 2.0, 5.0];
+    assert_golden!("area_gap", area_chart(&[y]));
+}

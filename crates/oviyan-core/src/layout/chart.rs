@@ -102,7 +102,7 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
         if usize::from(s.axis) >= cfg.y_axes.len().max(1) {
             return Err(InvalidAxisIndex);
         }
-        if s.y.len() != want(s) || (s.kind == SeriesKind::Line && s.x.len() != s.y.len()) {
+        if s.y.len() != want(s) || (s.kind.is_path() && s.x.len() != s.y.len()) {
             return Err(LengthMismatch);
         }
         if s.y.len() > MAX_SERIES_LEN {
@@ -181,7 +181,7 @@ pub fn build(
             if !prevalidated {
                 // x of a category bar is never read; the lines carry the index
                 for s in series {
-                    if labels.is_empty() || s.kind == SeriesKind::Line {
+                    if labels.is_empty() || s.kind.is_path() {
                         s.x.validate()?;
                     }
                 }
@@ -215,10 +215,16 @@ pub fn build(
                 let (a, z) = widen(w, f64::MAX);
                 set.window(a, z).len()
             });
-            let lines = series
+            // an area takes a fill besides its line, so it counts twice
+            let lines: usize = series
                 .iter()
-                .filter(|s| s.visible && s.kind == SeriesKind::Line)
-                .count();
+                .filter(|s| s.visible)
+                .map(|s| match s.kind {
+                    SeriesKind::Line => 1,
+                    SeriesKind::Area => 2,
+                    SeriesKind::Bar => 0,
+                })
+                .sum();
             let room = MAX_BARS.saturating_sub(lines.saturating_mul(cfg.width as usize));
             if in_window.saturating_mul(set.members.len()) > room {
                 return Err(ConfigError::TooManyItems);
@@ -1007,5 +1013,140 @@ mod tests {
                 proptest::prop_assert_eq!((b, l), reference(&cfg, &lines));
             }
         }
+    }
+
+    fn area<'a>(y: &'a [f32]) -> Series<'a> {
+        s(SeriesKind::Area, &X, y)
+    }
+
+    fn drawn_ops(cfg: &ChartConfig, series: &[Series]) -> Vec<crate::dl::Op> {
+        let (r, bytes, _) = run(cfg, series, &[]);
+        r.unwrap();
+        crate::dl::decode(&bytes).unwrap().ops
+    }
+
+    /// The plot's top and bottom, and the base y of the first polygon (its last two points).
+    fn plot_and_base(ops: &[crate::dl::Op]) -> (f32, f32, f32) {
+        use crate::dl::Op;
+        let (top, bottom) = ops
+            .iter()
+            .find_map(|o| match *o {
+                Op::ClipRect { y, h, .. } => Some((y, y + h)),
+                _ => None,
+            })
+            .expect("a plot clip");
+        let base = ops
+            .iter()
+            .find_map(|o| match o {
+                Op::Polygon { points, .. } => points.last().copied(),
+                _ => None,
+            })
+            .expect("a polygon");
+        (top, bottom, base)
+    }
+
+    fn shapes(ops: &[crate::dl::Op]) -> Vec<&'static str> {
+        use crate::dl::Op;
+        ops.iter()
+            .filter_map(|o| match o {
+                Op::Polygon { .. } => Some("fill"),
+                Op::Polyline { .. } => Some("line"),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn area_fill_ends_at_zero() {
+        let ops = drawn_ops(&ChartConfig::default(), &[area(&[-5.0, 5.0])]);
+        let (top, bottom, base) = plot_and_base(&ops);
+        // the data is symmetric about zero, so zero is the middle of the plot
+        assert!(
+            (base - (top + bottom) / 2.0).abs() < 0.5,
+            "{top} {base} {bottom}"
+        );
+        assert_eq!(shapes(&ops), ["fill", "line"]);
+    }
+
+    #[test]
+    fn area_fill_uses_a_quarter_of_the_alpha() {
+        let ops = drawn_ops(&ChartConfig::default(), &[area(&Y)]);
+        let fill = ops.iter().find_map(|o| match o {
+            crate::dl::Op::Polygon { rgba, .. } => Some(*rgba),
+            _ => None,
+        });
+        assert_eq!(fill, Some((PALETTE[0] & !0xFF) | 0x3F));
+    }
+
+    #[test]
+    fn area_above_zero_fills_to_the_bottom_edge() {
+        let (_, bottom, base) =
+            plot_and_base(&drawn_ops(&ChartConfig::default(), &[area(&[3.0, 4.0])]));
+        assert_eq!(base, bottom);
+    }
+
+    #[test]
+    fn area_below_zero_fills_to_the_top_edge() {
+        let (top, _, base) =
+            plot_and_base(&drawn_ops(&ChartConfig::default(), &[area(&[-4.0, -3.0])]));
+        assert_eq!(base, top);
+    }
+
+    #[test]
+    fn area_stays_inside_the_plot_with_a_fixed_range() {
+        let cfg = ChartConfig {
+            y_domain: Some((2.0, 3.0)),
+            ..Default::default()
+        };
+        let ops = drawn_ops(&cfg, &[area(&[1.0, 10.0])]);
+        let (_, bottom, base) = plot_and_base(&ops);
+        assert_eq!(base, bottom);
+        let at = |f: fn(&crate::dl::Op) -> bool| ops.iter().position(f).unwrap();
+        let fill = at(|o| matches!(o, crate::dl::Op::Polygon { .. }));
+        assert!(at(|o| matches!(o, crate::dl::Op::ClipRect { .. })) < fill);
+        assert!(fill < at(|o| matches!(o, crate::dl::Op::Restore)));
+    }
+
+    #[test]
+    fn each_area_is_filled_then_stroked_and_lines_are_not_filled() {
+        let cfg = ChartConfig::default();
+        assert_eq!(
+            shapes(&drawn_ops(&cfg, &[area(&Y), line()])),
+            ["fill", "line", "line"]
+        );
+        assert_eq!(
+            shapes(&drawn_ops(&cfg, &[line(), line()])),
+            ["line", "line"]
+        );
+    }
+
+    #[test]
+    fn a_hidden_area_draws_nothing_and_leaves_the_y_range() {
+        let cfg = ChartConfig::default();
+        let mut tall = area(&[-1000.0, 1000.0]);
+        tall.visible = false;
+        assert_eq!(drawn_ops(&cfg, &[line(), tall]), drawn_ops(&cfg, &[line()]));
+    }
+
+    #[test]
+    fn areas_count_twice_in_the_mixed_budget() {
+        let n = 300_000;
+        let x: Vec<f64> = (0..n).map(f64::from).collect();
+        let y = vec![1.0_f32; n as usize];
+        let cfg = ChartConfig {
+            width: 16_384.0,
+            ..Default::default()
+        };
+        let chart = |kind| {
+            let mut all = vec![s(SeriesKind::Bar, &x, &y)];
+            all.extend((0..10).map(|_| s(kind, &X, &Y)));
+            run(&cfg, &all, &[]).0
+        };
+        // 524,288 - 10 * 16,384 holds the bars; 524,288 - 20 * 16,384 does not
+        assert!(chart(SeriesKind::Line).is_ok());
+        assert!(matches!(
+            chart(SeriesKind::Area),
+            Err(ConfigError::TooManyItems)
+        ));
     }
 }

@@ -43,6 +43,15 @@ pub enum SeriesKind {
     Line,
     /// Refused by line layout; bars are laid out by `bar::build_bar`, one series at a time.
     Bar,
+    /// A line that is also filled down or up to zero.
+    Area,
+}
+
+impl SeriesKind {
+    /// Drawn as a path through its points (a line or an area), not as bars.
+    pub fn is_path(self) -> bool {
+        matches!(self, SeriesKind::Line | SeriesKind::Area)
+    }
 }
 
 /// The side of the plot a y axis stands on.

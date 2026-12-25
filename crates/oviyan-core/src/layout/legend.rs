@@ -297,7 +297,7 @@ pub(crate) fn compose<L>(
             h: row as f32,
         };
         let mark = match item.kind {
-            SeriesKind::Bar => BAR_MARK_HEIGHT,
+            SeriesKind::Bar | SeriesKind::Area => BAR_MARK_HEIGHT,
             SeriesKind::Line => MARK_HEIGHT,
         };
         legend.fill_rect(
@@ -570,6 +570,23 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn an_area_item_has_the_filled_mark() {
+        let area = Series {
+            kind: SeriesKind::Area,
+            ..series("a", 0)
+        };
+        let cfg = view(640.0, 360.0, Legend::default());
+        let mut l = Builder::new();
+        compose(&cfg, &[area], &FixedWidth::default(), &mut l, |_| Ok(())).unwrap();
+        let list = decode(l.finish().bytes).unwrap();
+        let mark = list.ops.iter().find_map(|op| match *op {
+            Op::FillRect { w, h, .. } => Some((w, h)),
+            _ => None,
+        });
+        assert_eq!(mark, Some((12.0, 8.0)));
     }
 
     #[test]

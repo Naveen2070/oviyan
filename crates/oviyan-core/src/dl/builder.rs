@@ -169,7 +169,8 @@ impl Builder {
             }
             b.ops.push(OP_POLYGON);
             b.floats.extend_from_slice(run);
-            b.floats.extend_from_slice(&[last_x, base_y, first_x, base_y]);
+            b.floats
+                .extend_from_slice(&[last_x, base_y, first_x, base_y]);
             // count <= MAX_SECTION_LEN, fits in u32
             b.ints.extend_from_slice(&[count as u32, rgba]);
         });

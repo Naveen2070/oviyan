@@ -160,11 +160,7 @@ impl Ctx<'_> {
     /// The x of the line point nearest the pointer over the visible lines; on a category axis the
     /// nearest index.
     fn line_anchor(&self) -> Option<f64> {
-        let lines = || {
-            self.series
-                .iter()
-                .filter(|s| s.kind == SeriesKind::Line && s.visible)
-        };
+        let lines = || self.series.iter().filter(|s| s.kind.is_path() && s.visible);
         if self.frame.categories {
             let last = lines().map(|s| s.y.len()).max()?.checked_sub(1)?;
             return Some((self.pd.round() as usize).min(last) as f64);
@@ -298,12 +294,14 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
                     // solo: a bar counts only when the pointer is in its column
                     .filter(|c| mode == HitMode::Grouped || c.dist <= 0.0)
             }
-            SeriesKind::Line if s.visible => line_at.and_then(|t| cx.line_cand(si, s, t)),
-            SeriesKind::Line => None,
+            SeriesKind::Line | SeriesKind::Area if s.visible => {
+                line_at.and_then(|t| cx.line_cand(si, s, t))
+            }
+            SeriesKind::Line | SeriesKind::Area => None,
         };
         // grouped lines must lie within reach of the anchor column
         let near_anchor = |c: &Cand| match (mode, anchor_px) {
-            (HitMode::Grouped, Some(a)) if s.kind == SeriesKind::Line => {
+            (HitMode::Grouped, Some(a)) if s.kind.is_path() => {
                 (f64::from(c.hit.px) - a).abs() <= f64::from(GROUP_REACH_PX)
             }
             _ => true,
@@ -869,6 +867,18 @@ mod tests {
             } else {
                 prop_assert!(h.hits.is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn an_area_series_is_hit_like_a_line() {
+        let area = [ser(SeriesKind::Area, &X3, &Y3)];
+        let line = [line(&X3, &Y3)];
+        for mode in [HitMode::Grouped, HitMode::Solo] {
+            let want = at(&frame(), &line, 140.0, 90.0, mode);
+            assert!(!want.hits.is_empty());
+            let got = at(&frame(), &area, 140.0, 90.0, mode);
+            assert_eq!((idx(&got), got.anchor_px), (idx(&want), want.anchor_px));
         }
     }
 }

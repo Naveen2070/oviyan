@@ -77,6 +77,7 @@ fn svg_goldens() {
         "mixed_basic",
         "legend_grid",
         "synthetic",
+        "area_basic",
     ] {
         assert_svg_golden(name, &export(&golden_bin(name)));
     }

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" direction="ltr">
+<defs>
+<clipPath id="oviyan-clip-0"><rect x="33.6" y="8" width="278" height="145.6"/></clipPath>
+</defs>
+<g transform="translate(0 0)">
+<line x1="33.6" y1="133.5" x2="311.6" y2="133.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="106.5" x2="311.6" y2="106.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="80.5" x2="311.6" y2="80.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="53.5" x2="311.6" y2="53.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="26.5" x2="311.6" y2="26.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="106.5" y1="8" x2="106.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="179.5" y1="8" x2="179.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="253.5" y1="8" x2="253.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.5" y1="8" x2="33.5" y2="153.6" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="153.5" x2="311.6" y2="153.5" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<text x="29.6" y="133.61" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">-40</text>
+<text x="29.6" y="106.87" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">-20</text>
+<text x="29.6" y="80.13" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">0</text>
+<text x="29.6" y="53.39" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">20</text>
+<text x="29.6" y="26.65" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">40</text>
+<text x="33.6" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">0</text>
+<text x="106.76" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">5</text>
+<text x="179.92" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">10</text>
+<text x="253.07" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">15</text>
+<g clip-path="url(#oviyan-clip-0)">
+<polygon fill="#2c5282" fill-opacity="0.247" points="33.6,146.98 48.23,97.51 62.86,48.04 77.49,133.61 92.13,84.14 106.76,34.67 121.39,120.24 136.02,70.77 150.65,21.3 165.28,106.87 179.92,57.4 194.55,142.97 209.18,93.5 223.81,44.03 238.44,129.6 253.07,80.13 267.71,30.66 282.34,116.23 296.97,66.76 311.6,17.29 311.6,80.13 33.6,80.13"/>
+<polyline fill="none" stroke="#2c5282" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="33.6,146.98 48.23,97.51 62.86,48.04 77.49,133.61 92.13,84.14 106.76,34.67 121.39,120.24 136.02,70.77 150.65,21.3 165.28,106.87 179.92,57.4 194.55,142.97 209.18,93.5 223.81,44.03 238.44,129.6 253.07,80.13 267.71,30.66 282.34,116.23 296.97,66.76 311.6,17.29"/>
+<polygon fill="#d9621e" fill-opacity="0.247" points="33.6,146.98 48.23,132.27 62.86,117.57 77.49,102.86 92.13,88.15 106.76,73.45 121.39,58.74 136.02,44.03 150.65,29.33 165.28,14.62 179.92,134.95 194.55,120.24 209.18,105.53 223.81,90.83 238.44,76.12 253.07,61.41 267.71,46.71 282.34,32 296.97,17.29 311.6,137.62 311.6,80.13 33.6,80.13"/>
+<polyline fill="none" stroke="#d9621e" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="33.6,146.98 48.23,132.27 62.86,117.57 77.49,102.86 92.13,88.15 106.76,73.45 121.39,58.74 136.02,44.03 150.65,29.33 165.28,14.62 179.92,134.95 194.55,120.24 209.18,105.53 223.81,90.83 238.44,76.12 253.07,61.41 267.71,46.71 282.34,32 296.97,17.29 311.6,137.62"/>
+</g>
+</g>
+</svg>

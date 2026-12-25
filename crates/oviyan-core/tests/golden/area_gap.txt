@@ -1,0 +1,36 @@
+version 0
+size 320.00x180.00 dpr 1.00
+flags 0x00000002
+counts ops=32 floats=136 ints=102 text=12
+Line x0=19.20 y0=146.50 x1=311.20 y1=146.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=113.50 x1=311.20 y1=113.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=80.50 x1=311.20 y1=80.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=47.50 x1=311.20 y1=47.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.20 y0=14.50 x1=311.20 y1=14.50 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=67.50 y0=8.00 x1=67.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=116.50 y0=8.00 x1=116.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=165.50 y0=8.00 x1=165.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=213.50 y0=8.00 x1=213.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=262.50 y0=8.00 x1=262.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=311.50 y0=8.00 x1=311.50 y1=153.60 w=1.00 rgba=#E2E8F0FF dash=0
+Line x0=19.50 y0=8.00 x1=19.50 y1=153.60 w=1.00 rgba=#4A5568FF dash=0
+Line x0=19.20 y0=153.50 x1=311.20 y1=153.50 w=1.00 rgba=#4A5568FF dash=0
+Text x=15.20 y=146.98 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "1"
+Text x=15.20 y=113.89 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "2"
+Text x=15.20 y=80.80 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "3"
+Text x=15.20 y=47.71 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "4"
+Text x=15.20 y=14.62 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "5"
+Text x=19.20 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "0"
+Text x=67.87 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "1"
+Text x=116.53 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "2"
+Text x=165.20 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "3"
+Text x=213.87 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "4"
+Text x=262.53 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "5"
+Text x=311.20 y=157.60 size=12.00 rgba=#1A202CFF font=0 align=center/top dir=auto "6"
+ClipRect x=19.20 y=8.00 w=292.00 h=145.60
+Polygon rgba=#2C52823F n=4 pts=(19.20,146.98) (67.87,80.80) (67.87,153.60) (19.20,153.60)
+Polygon rgba=#2C52823F n=4 pts=(262.53,113.89) (311.20,14.62) (311.20,153.60) (262.53,153.60)
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=2 pts=(19.20,146.98) (67.87,80.80)
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=round n=2 pts=(165.20,47.71) (165.20,47.71)
+Polyline w=1.50 rgba=#2C5282FF dash=0 caps=butt n=2 pts=(262.53,113.89) (311.20,14.62)
+Restore

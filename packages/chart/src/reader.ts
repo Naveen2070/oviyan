@@ -8,6 +8,7 @@ export type Op =
   | { k: "fillRect"; x: number; y: number; w: number; h: number; radius: number; rgba: number }
   | { k: "line"; x0: number; y0: number; x1: number; y1: number; width: number; rgba: number; dash: number }
   | { k: "polyline"; width: number; rgba: number; dash: number; flags: number; points: Float32Array }
+  | { k: "polygon"; rgba: number; points: Float32Array }
   | { k: "text"; x: number; y: number; size: number; rgba: number; font: number; flags: number; text: string };
 
 export interface Header {
@@ -50,14 +51,15 @@ export class DecodeError extends Error {
 const HEADER_BYTES = 48;
 const MAGIC = 0x5949564f; // "OVIY", little-endian
 const VERSION = 0;
-const [CLIP, RESTORE, FILL_RECT, LINE, POLYLINE, TEXT] = [3, 4, 10, 20, 27, 30];
-/** [floats, ints] per opcode; a polyline adds two floats per point. */
+const [CLIP, RESTORE, FILL_RECT, LINE, POLYLINE, POLYGON, TEXT] = [3, 4, 10, 20, 27, 28, 30];
+/** [floats, ints] per opcode; a polyline or polygon adds two floats per point. */
 const OPERANDS: Record<number, [number, number]> = {
   [CLIP]: [4, 0],
   [RESTORE]: [0, 0],
   [FILL_RECT]: [5, 1],
   [LINE]: [5, 2],
   [POLYLINE]: [1, 4],
+  [POLYGON]: [0, 2],
   [TEXT]: [3, 5],
 };
 const align4 = (n: number) => n + ((4 - (n % 4)) % 4);
@@ -109,7 +111,7 @@ export function decode(bytes: Uint8Array): DisplayList {
     const ni = operands[1];
     if (ic + ni > nInts) fail("CursorMismatch");
     const int = (i: number) => u32(intsAt + 4 * (ic + i));
-    if (code === POLYLINE) nf += 2 * int(0);
+    if (code === POLYLINE || code === POLYGON) nf += 2 * int(0);
     if (fc + nf > nFloats) fail("CursorMismatch");
     const f = (i: number) => f32(floatsAt + 4 * (fc + i));
     switch (code) {
@@ -129,6 +131,12 @@ export function decode(bytes: Uint8Array): DisplayList {
         const points = new Float32Array(nf - 1);
         for (let i = 0; i < points.length; i++) points[i] = f(i + 1);
         ops.push({ k: "polyline", width: f(0), rgba: int(1), dash: int(2), flags: int(3), points });
+        break;
+      }
+      case POLYGON: {
+        const points = new Float32Array(nf);
+        for (let i = 0; i < nf; i++) points[i] = f(i);
+        ops.push({ k: "polygon", rgba: int(1), points });
         break;
       }
       case TEXT: {

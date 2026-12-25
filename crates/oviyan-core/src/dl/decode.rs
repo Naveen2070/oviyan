@@ -51,6 +51,10 @@ pub enum Op {
         flags: u32,
         points: Vec<f32>,
     },
+    Polygon {
+        rgba: u32,
+        points: Vec<f32>,
+    },
     Text {
         x: f32,
         y: f32,
@@ -203,6 +207,10 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, DecodeError> {
                     points: points.to_vec(),
                 }
             }
+            (OP_POLYGON, points, &[_, rgba]) => Op::Polygon {
+                rgba,
+                points: points.to_vec(),
+            },
             (OP_TEXT, &[x, y, size], &[rgba, font_id, off, len, flags]) => {
                 let (off, len) = (off as usize, len as usize);
                 // Builder ranges never overlap, so their lengths sum to at most text_bytes; this
@@ -704,5 +712,33 @@ mod tests {
             prop_assert!(d.is_ok(), "{:?}", d);
             prop_assert_eq!(d.unwrap().ops.len(), word(&bytes, 2) as usize);
         }
+    }
+
+    #[test]
+    fn a_polygon_is_each_run_closed_down_to_the_base() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        // the lone point after the gap fills nothing
+        let pts = [1.0, 2.0, 3.0, 4.0, f32::NAN, 0.0, 5.0, 6.0];
+        b.polygon_runs(&pts, &[], 9.0, 0x2C52823F);
+        let d = decode(b.finish().bytes).unwrap();
+        assert_eq!(
+            d.ops,
+            vec![Op::Polygon {
+                rgba: 0x2C52823F,
+                points: vec![1.0, 2.0, 3.0, 4.0, 3.0, 9.0, 1.0, 9.0],
+            }]
+        );
+        assert_ne!(d.header.flags & FLAG_HAD_GAPS, 0);
+    }
+
+    #[test]
+    fn a_polygon_with_a_non_finite_base_is_dropped() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        b.polygon_runs(&[1.0, 2.0, 3.0, 4.0], &[], f32::NAN, 0xFF);
+        let d = decode(b.finish().bytes).unwrap();
+        assert!(d.ops.is_empty());
+        assert_ne!(d.header.flags & FLAG_DROPPED_OPS, 0);
     }
 }

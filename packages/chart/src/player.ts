@@ -63,6 +63,17 @@ export function draw(ctx: CanvasRenderingContext2D, list: DisplayList, dpr: numb
         ctx.stroke();
         break;
       }
+      case "polygon": {
+        const p = op.points;
+        if (p.length < 6) break;
+        ctx.fillStyle = css(op.rgba);
+        ctx.beginPath();
+        ctx.moveTo(p[0], p[1]);
+        for (let i = 2; i + 1 < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
       case "text":
         ctx.fillStyle = css(op.rgba);
         ctx.font = fontCss(fontFamily, op.size);

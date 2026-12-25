@@ -26,6 +26,8 @@ const escapeText = (s: string) => s.replace(/[\\"'\n\r\t\0]/g, (c) => ESCAPES[c]
 
 const named = (names: string[], v: number) => names[v] ?? String(v);
 
+const pairs = (p: Float32Array) => Array.from({ length: p.length >> 1 }, (_, i) => `(${fmt2(p[2 * i])},${fmt2(p[2 * i + 1])})`);
+
 function line(op: Op): string {
   switch (op.k) {
     case "clip":
@@ -37,10 +39,13 @@ function line(op: Op): string {
     case "line":
       return `Line x0=${fmt2(op.x0)} y0=${fmt2(op.y0)} x1=${fmt2(op.x1)} y1=${fmt2(op.y1)} w=${fmt2(op.width)} rgba=${rgbaText(op.rgba)} dash=${op.dash}`;
     case "polyline": {
-      const pts: string[] = [];
-      for (let i = 0; i + 1 < op.points.length; i += 2) pts.push(`(${fmt2(op.points[i])},${fmt2(op.points[i + 1])})`);
+      const pts = pairs(op.points);
       const caps = op.flags & 1 ? "round" : "butt";
       return `Polyline w=${fmt2(op.width)} rgba=${rgbaText(op.rgba)} dash=${op.dash} caps=${caps} n=${pts.length} pts=${pts.join(" ")}`;
+    }
+    case "polygon": {
+      const pts = pairs(op.points);
+      return `Polygon rgba=${rgbaText(op.rgba)} n=${pts.length} pts=${pts.join(" ")}`;
     }
     case "text": {
       const h = named(["left", "center", "right"], op.flags & 3);

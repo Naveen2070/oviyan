@@ -393,3 +393,13 @@ fn line_basic_svg_for_the_browser_tests() {
     let out = svg(&[part(&golden_bin("line_basic"))], &o).unwrap();
     assert_svg_at("../../packages/chart/e2e/fixtures/line_basic.svg", &out);
 }
+
+#[test]
+fn a_polygon_becomes_a_filled_polygon_element() {
+    let list = build(100.0, 50.0, |b| {
+        b.polygon_runs(&[1.0, 2.0, 3.0, 4.0], &[], 9.0, 0x2C52823F)
+    });
+    let out = export(&list);
+    let want = "<polygon fill=\"#2c5282\" fill-opacity=\"0.247\" points=\"1,2 3,4 3,9 1,9\"/>";
+    assert!(out.contains(want), "{out}");
+}

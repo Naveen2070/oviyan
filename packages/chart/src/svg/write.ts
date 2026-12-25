@@ -88,6 +88,8 @@ function rect(x: number, y: number, w: number, h: number) {
 const ANCHORS = ["start", "middle", "end"];
 const BASELINES = ["text-before-edge", "central", "alphabetic", "text-after-edge"];
 
+const points = (p: Float32Array) => Array.from({ length: p.length >> 1 }, (_, i) => `${num(p[2 * i]!)},${num(p[2 * i + 1]!)}`).join(" ");
+
 function element(op: Exclude<Op, { k: "clip" | "restore" }>, family: string): string {
   switch (op.k) {
     case "fillRect": {
@@ -107,10 +109,11 @@ function element(op: Exclude<Op, { k: "clip" | "restore" }>, family: string): st
       if (round && p.every((v, i) => v === p[i % 2])) {
         return `<circle${attrs({ cx: p[0]!, cy: p[1]!, r: op.width / 2 })}${paint("fill", op.rgba)}/>\n`;
       }
-      const points: string[] = [];
-      for (let i = 0; i + 1 < p.length; i += 2) points.push(`${num(p[i]!)},${num(p[i + 1]!)}`);
-      return `<polyline fill="none"${paint("stroke", op.rgba)}${attrs({ "stroke-width": op.width })} stroke-linejoin="round" stroke-linecap="${round ? "round" : "butt"}" points="${points.join(" ")}"/>\n`;
+      return `<polyline fill="none"${paint("stroke", op.rgba)}${attrs({ "stroke-width": op.width })} stroke-linejoin="round" stroke-linecap="${round ? "round" : "butt"}" points="${points(p)}"/>\n`;
     }
+    case "polygon":
+      if (op.points.length < 6) return "";
+      return `<polygon${paint("fill", op.rgba)} points="${points(op.points)}"/>\n`;
     case "text": {
       if (!op.text) return "";
       const dir = (op.flags >> 4) & 3;

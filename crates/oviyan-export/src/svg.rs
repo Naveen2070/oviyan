@@ -173,6 +173,7 @@ impl Writer<'_> {
                     points,
                     ..
                 } => self.polyline(*stroke_w, *rgba, flags & 1 != 0, points),
+                Op::Polygon { rgba, points } => self.polygon(*rgba, points),
                 Op::Text {
                     x,
                     y,
@@ -231,7 +232,24 @@ impl Writer<'_> {
             .push_str(" stroke-linejoin=\"round\" stroke-linecap=\"");
         self.body.push_str(if round { "round" } else { "butt" });
         self.body.push_str("\" points=\"");
-        for (i, (x, y)) in pairs.iter().enumerate() {
+        self.points(p);
+        self.body.push_str("\"/>\n");
+    }
+
+    fn polygon(&mut self, rgba: u32, p: &[f32]) {
+        if p.len() < 6 {
+            return;
+        }
+        self.body.push_str("<polygon");
+        self.paint("fill", rgba);
+        self.body.push_str(" points=\"");
+        self.points(p);
+        self.body.push_str("\"/>\n");
+    }
+
+    /// `x,y` pairs separated by spaces.
+    fn points(&mut self, p: &[f32]) {
+        for (i, [x, y]) in p.as_chunks::<2>().0.iter().enumerate() {
             if i > 0 {
                 self.body.push(' ');
             }
@@ -239,7 +257,6 @@ impl Writer<'_> {
             self.body.push(',');
             self.n(*y);
         }
-        self.body.push_str("\"/>\n");
     }
 
     fn text(&mut self, x: f32, y: f32, size: f32, rgba: u32, flags: u32, s: &str) {

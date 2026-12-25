@@ -18,7 +18,7 @@ let text = svg(&parts, &Options::default())?;
 
 ## Output
 
-One `<svg>` with `width`, `height`, `viewBox` and `direction="ltr"`, one `<defs>` holding every `<clipPath>` (`{id_prefix}-clip-{n}`, counted across all parts), then one `<g transform="translate(x y)">` per part. Numbers use two decimals with trailing zeros removed. Colours are `#rrggbb` with `fill-opacity` or `stroke-opacity` below 255. A `Polyline` is a `<polyline>`; a polyline whose points are all equal and that has round caps is a `<circle>`. Output is deterministic.
+One `<svg>` with `width`, `height`, `viewBox` and `direction="ltr"`, one `<defs>` holding every `<clipPath>` (`{id_prefix}-clip-{n}`, counted across all parts), then one `<g transform="translate(x y)">` per part. Numbers use two decimals with trailing zeros removed. Colours are `#rrggbb` with `fill-opacity` or `stroke-opacity` below 255. A `Polygon` with 3 or more points is a `<polygon>`. A `Polyline` is a `<polyline>`; a polyline whose points are all equal and that has round caps is a `<circle>`. Output is deterministic.
 
 ## Differences from the canvas player
 

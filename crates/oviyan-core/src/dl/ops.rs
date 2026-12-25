@@ -16,6 +16,7 @@ pub const OP_RESTORE: u8 = 4;
 pub const OP_FILL_RECT: u8 = 10;
 pub const OP_LINE: u8 = 20;
 pub const OP_POLYLINE: u8 = 27;
+pub const OP_POLYGON: u8 = 28;
 pub const OP_TEXT: u8 = 30;
 
 /// Polyline flags bit 0.
@@ -77,6 +78,7 @@ pub const OPS: &[OpSpec] = &[
     op(OP_FILL_RECT, "FillRect", 5, 1, false),
     op(OP_LINE, "Line", 5, 2, false),
     op(OP_POLYLINE, "Polyline", 1, 4, true),
+    op(OP_POLYGON, "Polygon", 0, 2, true),
     op(OP_TEXT, "Text", 3, 5, false),
 ];
 
@@ -85,7 +87,7 @@ pub fn spec(code: u8) -> Option<&'static OpSpec> {
 }
 
 /// `(floats, ints)` consumed by one op. `ints` starts at the op's first int. Polyline consumes
-/// `1 + 2 * ints[0]` floats. `None` for an unknown code, short `ints` or overflow.
+/// `1 + 2 * ints[0]` floats, Polygon `2 * ints[0]`. `None` for an unknown code, short `ints` or overflow.
 pub fn operand_counts(code: u8, ints: &[u32]) -> Option<(usize, usize)> {
     let s = spec(code)?;
     let n_ints = s.ints as usize;
@@ -118,5 +120,10 @@ mod tests {
             text_flags(HAlign::Right, VAlign::Bottom, Dir::Rtl),
             2 | 3 << 2 | 2 << 4
         );
+    }
+
+    #[test]
+    fn polygon_takes_two_floats_a_point() {
+        assert_eq!(operand_counts(OP_POLYGON, &[4, 0]), Some((8, 2)));
     }
 }

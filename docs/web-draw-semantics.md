@@ -17,6 +17,7 @@ How the Canvas 2D player (`packages/chart/src/player.ts`) draws a [display list]
 | `FillRect` | `roundRect` when `radius` > 0, otherwise `fillRect`                                                            |
 | `Line`     | butt caps; not drawn when the width is 0                                                                       |
 | `Polyline` | round joins; round caps when flag bit 0 is set, otherwise butt; skipped with fewer than 2 points or zero width |
+| `Polygon`  | the closed path filled with `rgba`, nonzero rule; skipped with fewer than 3 points                             |
 | `Text`     | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif`                       |
 
 - `dash_id` other than 0 draws solid.

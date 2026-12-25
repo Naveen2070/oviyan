@@ -90,6 +90,7 @@ pub fn tag(op: &Op) -> Option<&'static str> {
                     .all(|c| c[0] == points[0] && c[1] == points[1]);
             Some(if dot { "circle" } else { "polyline" })
         }
+        Op::Polygon { points, .. } => (points.len() >= 6).then_some("polygon"),
         Op::Text { text, .. } => (!text.is_empty()).then_some("text"),
         Op::ClipRect { .. } | Op::Restore => None,
     }

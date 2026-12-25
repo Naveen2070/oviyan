@@ -142,6 +142,46 @@ impl Builder {
         }
         let stroke_w = non_neg(stroke_w);
         let style = [rgba, dash_id];
+        self.runs(points, breaks, |b, start, end| {
+            b.poly_run(points, start, end, stroke_w, style);
+        });
+    }
+
+    /// Fills each run of `points` (split as in `polyline_runs`) down or up to `base_y`: the run,
+    /// then `base_y` under its last and first x, as one Polygon. A run of one point fills nothing.
+    pub fn polygon_runs(&mut self, points: &[f32], breaks: &[u32], base_y: f32, rgba: u32) {
+        if !base_y.is_finite() {
+            return self.drop_op();
+        }
+        self.runs(points, breaks, |b, start, end| {
+            let Some(run) = points.get(2 * start..2 * end) else {
+                return;
+            };
+            let (Some(&first_x), Some(&[last_x, _])) = (run.first(), run.last_chunk::<2>()) else {
+                return;
+            };
+            if run.len() < 4 {
+                return;
+            }
+            let count = run.len() / 2 + 2;
+            if !b.fits(2 * count, 2) {
+                return b.drop_op();
+            }
+            b.ops.push(OP_POLYGON);
+            b.floats.extend_from_slice(run);
+            b.floats.extend_from_slice(&[last_x, base_y, first_x, base_y]);
+            // count <= MAX_SECTION_LEN, fits in u32
+            b.ints.extend_from_slice(&[count as u32, rgba]);
+        });
+    }
+
+    /// Calls `emit` with each run `[start, end)` of finite points; a run may be empty.
+    fn runs(
+        &mut self,
+        points: &[f32],
+        breaks: &[u32],
+        mut emit: impl FnMut(&mut Builder, usize, usize),
+    ) {
         let mut next_break = breaks.iter().map(|&b| b as usize).peekable();
         let mut start = 0;
         let mut split = false;
@@ -149,16 +189,16 @@ impl Builder {
             while next_break.next_if(|&b| b < i).is_some() {}
             let at_break = next_break.next_if_eq(&i).is_some();
             if !(p[0].is_finite() && p[1].is_finite()) {
-                self.poly_run(points, start, i, stroke_w, style);
+                emit(self, start, i);
                 start = i + 1;
                 split = true;
             } else if at_break && i > start {
-                self.poly_run(points, start, i, stroke_w, style);
+                emit(self, start, i);
                 start = i;
                 split = true;
             }
         }
-        self.poly_run(points, start, points.len() / 2, stroke_w, style);
+        emit(self, start, points.len() / 2);
         // per the format spec HAD_GAPS means "a split happened", even if a split-off run was dropped
         if split {
             self.flags |= FLAG_HAD_GAPS;

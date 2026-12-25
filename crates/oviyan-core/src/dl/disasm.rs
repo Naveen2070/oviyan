@@ -102,6 +102,19 @@ pub fn dump(bytes: &[u8]) -> Result<String, DecodeError> {
                     pts.join(" ")
                 )
             }
+            Op::Polygon { rgba, points } => {
+                let pairs = points.as_chunks::<2>().0;
+                let pts: Vec<String> = pairs
+                    .iter()
+                    .map(|[x, y]| format!("({},{})", f(*x), f(*y)))
+                    .collect();
+                writeln!(
+                    o,
+                    "Polygon rgba=#{rgba:08X} n={} pts={}",
+                    pairs.len(),
+                    pts.join(" ")
+                )
+            }
             Op::Text {
                 x,
                 y,
@@ -202,5 +215,15 @@ Restore
             let e = decode(&c).unwrap_err();
             assert_eq!(dump(&c), Err(e));
         }
+    }
+
+    #[test]
+    fn dumps_a_polygon() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        b.polygon_runs(&[1.0, 2.0, 3.0, 4.0], &[], 9.0, 0x2C52823F);
+        let text = dump(b.finish().bytes).unwrap();
+        let want = "Polygon rgba=#2C52823F n=4 pts=(1.00,2.00) (3.00,4.00) (3.00,9.00) (1.00,9.00)";
+        assert!(text.contains(want), "{text}");
     }
 }

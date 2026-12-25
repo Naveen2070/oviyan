@@ -76,4 +76,13 @@ describe("player", () => {
     expect(run([rect(4)])).toContainEqual(["roundRect", 1, 2, 3, 4, 4]);
     expect(run([rect(0)])).toContainEqual(["fillRect", 1, 2, 3, 4]);
   });
+
+  it("fills a polygon as one closed path, and nothing under three points", () => {
+    const polygon = (points: number[]): Op => ({ k: "polygon", rgba: 0x2c52823f, points: new Float32Array(points) });
+    const calls = run([polygon([1, 2, 3, 4, 3, 9])]);
+    const path = calls.filter((c) => ["beginPath", "moveTo", "lineTo", "closePath", "fill"].includes(c[0]));
+    expect(path).toEqual([["beginPath"], ["moveTo", 1, 2], ["lineTo", 3, 4], ["lineTo", 3, 9], ["closePath"], ["fill"]]);
+    expect(written(calls, "fillStyle")).toEqual(["#2c52823f"]);
+    expect(names(run([polygon([1, 2, 3, 4])]))).not.toContain("fill");
+  });
 });

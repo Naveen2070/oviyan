@@ -58,4 +58,14 @@ describe("svg export", () => {
   it("refuses an id prefix that could break out of the markup", () => {
     expect(() => writeSvg([], 1, 1, "serif", 'a"><script>')).toThrow(/idPrefix/);
   });
+
+  it("writes a polygon as Rust does", () => {
+    const header = decode(goldenBytes("line_basic")).header;
+    const ops = [
+      { k: "polygon" as const, rgba: 0x2c52823f, points: new Float32Array([1, 2, 3, 4, 3, 9, 1, 9]) },
+      { k: "polygon" as const, rgba: 0x2c52823f, points: new Float32Array([1, 2, 3, 4]) },
+    ];
+    const out = writeSvg([{ list: { header, ops }, x: 0, y: 0 }], 100, 50, "serif", "oviyan");
+    expect(out.match(/<polygon[^>]*>/g)).toEqual(['<polygon fill="#2c5282" fill-opacity="0.247" points="1,2 3,4 3,9 1,9"/>']);
+  });
 });

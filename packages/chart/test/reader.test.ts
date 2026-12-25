@@ -92,3 +92,29 @@ describe("fmt2 rounds like Rust", () => {
     [Math.fround(2.675), Math.fround(2.675).toFixed(2)],
   ])("%s -> %s", (v, want) => expect(fmt2(v)).toBe(want));
 });
+
+/** A list holding one Polygon of `points`. */
+function polygonBytes(points: number[], rgba: number): Uint8Array {
+  const b = new Uint8Array(HEADER + 4 + 4 * points.length + 8);
+  const v = view(b);
+  [0x5949564f, 0, 1, points.length, 2].forEach((w, i) => setWord(b, i, w));
+  b[HEADER] = 28;
+  points.forEach((p, i) => v.setFloat32(HEADER + 4 + 4 * i, p, true));
+  v.setUint32(HEADER + 4 + 4 * points.length, points.length / 2, true);
+  v.setUint32(HEADER + 8 + 4 * points.length, rgba, true);
+  return b;
+}
+
+describe("polygon", () => {
+  it("is read with two floats a point", () => {
+    expect(decode(polygonBytes([1, 2, 3, 4, 3, 9], 0x2c52823f)).ops).toEqual([
+      { k: "polygon", rgba: 0x2c52823f, points: new Float32Array([1, 2, 3, 4, 3, 9]) },
+    ]);
+  });
+
+  it("is refused when its count runs past the floats", () => {
+    const b = polygonBytes([1, 2, 3, 4, 3, 9], 1);
+    view(b).setUint32(b.length - 8, 4, true);
+    expect(reason(b)).toBe("CursorMismatch");
+  });
+});

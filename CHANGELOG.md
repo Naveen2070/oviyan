@@ -2,6 +2,12 @@
 
 All notable changes to Oviyan are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions before 1.0 are experimental: the API and the display-list format may change between minor versions.
 
+## [Unreleased]
+
+### Added
+
+- `toSvg` in the lazy `@oviyan/chart/svg` entry: the drawn chart and legend as an SVG string, byte for byte as `oviyan-export` writes it.
+
 ## [0.1.0] - 2026-12-23
 
 First public release: the Rust core, the web chart with React and Angular components, and SVG export.

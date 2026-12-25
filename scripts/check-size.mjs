@@ -21,6 +21,8 @@ export function sizes() {
   const hover = build({ core: src("index.ts"), hover: src("hover/index.ts") }).outputFiles.filter((f) => path.basename(f.path) === "hover.js");
   // likewise the internal entry the wrappers import (mount glue), beside the core alone
   const internal = build({ core: src("index.ts"), internal: src("internal.ts") }).outputFiles.filter((f) => path.basename(f.path) === "internal.js");
+  // the SVG entry, counted apart like hover
+  const svg = build({ core: src("index.ts"), svg: src("svg/index.ts") }).outputFiles.filter((f) => path.basename(f.path) === "svg.js");
   const gz = (files) => gzipSync(Buffer.concat(files.map((f) => f.contents))).length;
   const isInteract = (f) => path.basename(f.path) === "interact.js";
   const files = bundle.outputFiles;
@@ -31,6 +33,7 @@ export function sizes() {
     interactJsGzip: gz(files.filter(isInteract)),
     hoverJsGzip: gz(hover),
     internalJsGzip: gz(internal),
+    svgJsGzip: gz(svg),
   };
 }
 

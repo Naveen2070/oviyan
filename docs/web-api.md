@@ -420,6 +420,17 @@ Every axis needs its own column, about as wide as its longest label, and a side 
 
 The axes and the legend are part of the chart, so they scroll with it.
 
+## SVG export
+
+```ts
+import { toSvg } from "@oviyan/chart/svg";
+
+await chart.ready;
+const svg = toSvg(chart, { idPrefix: "sales" }); // string, or null before the first draw
+```
+
+The chart and its legend as drawn now, with the zoom window and hidden series. The tooltip is not included, and a scrolled legend shows its first page. Give each chart its own `idPrefix` (letters, digits, `-`, `_`; default `oviyan`) when several SVGs go inline in one page. The output follows [`docs/svg-export.md`](svg-export.md): fonts are not embedded. The components do not expose it yet.
+
 ## Loading the engine
 
 The engine is a `.wasm` file that loads once and is shared by every chart. There are three ways to supply it:

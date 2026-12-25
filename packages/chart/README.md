@@ -53,6 +53,7 @@ await initInline();
 | `@oviyan/chart/inline`   | `initInline`: the engine inside the script       |
 | `@oviyan/chart/interact` | Wheel, drag, pinch, keys, slider (loaded lazily) |
 | `@oviyan/chart/hover`    | Tooltip and overlay (loaded lazily)              |
+| `@oviyan/chart/svg`      | `toSvg`: the drawn chart as an SVG string        |
 
 ## Documentation
 

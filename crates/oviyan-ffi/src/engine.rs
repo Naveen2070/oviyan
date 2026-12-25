@@ -63,6 +63,8 @@ pub(crate) struct Built {
     pub legend: Option<LegendBox>,
     /// One per series, with or without a legend.
     pub items: Vec<LegendItem>,
+    /// The scatter dots drawn, moved into `frame` after the build.
+    pub dots: Vec<(u32, u32)>,
     /// What `hit_test` needs; `None` after a failed build.
     pub frame: Option<HitFrame>,
 }
@@ -183,7 +185,7 @@ impl Engine {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar, 2 area).
+    /// 1 bar, 2 area, 3 scatter).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.built
             .items
@@ -193,6 +195,7 @@ impl Engine {
                     SeriesKind::Line => 0,
                     SeriesKind::Bar => 1,
                     SeriesKind::Area => 2,
+                    SeriesKind::Scatter => 3,
                 };
                 [i.rgba, i.axis.into(), i.visible.into(), kind]
             })
@@ -281,6 +284,7 @@ impl Engine {
                     y: built.view.y.clone(),
                     slot: built.slot,
                     categories: !self.labels.is_empty(),
+                    dots: std::mem::take(&mut built.dots),
                 });
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
@@ -356,6 +360,7 @@ impl Engine {
                     slot: m.slot,
                     legend: m.legend,
                     items: m.items,
+                    dots: m.dots,
                     ..Built::default()
                 },
             },

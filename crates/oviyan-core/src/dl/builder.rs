@@ -83,6 +83,14 @@ impl Builder {
             && self.ints.len().saturating_add(ints) <= MAX_SECTION_LEN
     }
 
+    /// Floats and ints still free in their sections.
+    pub(crate) fn room(&self) -> (usize, usize) {
+        (
+            MAX_SECTION_LEN.saturating_sub(self.floats.len()),
+            MAX_SECTION_LEN.saturating_sub(self.ints.len()),
+        )
+    }
+
     fn drop_op(&mut self) {
         self.flags |= FLAG_DROPPED_OPS;
     }

@@ -7,6 +7,8 @@ pub mod hit;
 pub mod labels;
 pub mod legend;
 pub mod line;
+pub(crate) mod scatter;
+pub use scatter::DOT_SIZE_PX;
 
 use crate::downsample::{LineMode, Pyramid};
 use crate::error::ConfigError;
@@ -45,6 +47,8 @@ pub enum SeriesKind {
     Bar,
     /// A line that is also filled down or up to zero.
     Area,
+    /// A dot at each point; x may be in any order.
+    Scatter,
 }
 
 impl SeriesKind {

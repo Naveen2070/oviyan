@@ -653,6 +653,7 @@ fn lines_frame(l: &oviyan_core::layout::line::LineLayout) -> HitFrame {
         y: l.axes.iter().map(|a| (a.y.d0, a.y.d1)).collect(),
         slot: 0.0,
         categories: false,
+        dots: Vec::new(),
     }
 }
 
@@ -714,6 +715,7 @@ fn mixed_frame(laid: &oviyan_core::layout::chart::Laid) -> HitFrame {
         y: m.axes.iter().map(|a| (a.y.d0, a.y.d1)).collect(),
         slot: m.slot,
         categories: true,
+        dots: Vec::new(),
     }
 }
 
@@ -807,4 +809,48 @@ fn area_gap() {
     let n = f32::NAN;
     let y = vec![1.0, 3.0, n, 4.0, n, 2.0, 5.0];
     assert_golden!("area_gap", area_chart(&[y]));
+}
+
+/// Two scatter series with x in no order, and a line over them.
+#[test]
+fn scatter_basic() {
+    let x: Vec<f64> = (0..20).map(|i| f64::from(i * 7 % 20)).collect();
+    let around =
+        |step: usize| -> Vec<f32> { (0..20).map(|i| ((i * step) % 101) as f32 - 50.0).collect() };
+    let (a, b) = (around(37), around(11));
+    let line_x = [0.0, 19.0];
+    let line_y = [-40.0, 40.0];
+    let series = [
+        Series {
+            x: oviyan_core::Xs::Slice(&x),
+            y: &a,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind: SeriesKind::Scatter,
+            axis: 0,
+        },
+        Series {
+            x: oviyan_core::Xs::Slice(&x),
+            y: &b,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind: SeriesKind::Scatter,
+            axis: 0,
+        },
+        Series {
+            x: oviyan_core::Xs::Slice(&line_x),
+            y: &line_y,
+            pyr: None,
+            rgba: None,
+            name: "",
+            visible: true,
+            kind: SeriesKind::Line,
+            axis: 0,
+        },
+    ];
+    assert_golden!("scatter_basic", mixed_chart(&small(1.0), &series, &[]));
 }

@@ -37,6 +37,8 @@ pub struct HitFrame {
     pub slot: f64,
     /// Category axis: bar i sits at x = i.
     pub categories: bool,
+    /// The scatter dots on screen, as (series, index); only these can be hit.
+    pub dots: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,7 +182,11 @@ impl Ctx<'_> {
 
     /// A line's sample nearest data x `t`; a non-finite sample is a gap.
     fn line_cand(&self, si: usize, s: &Series, t: f64) -> Option<Cand> {
-        let i = nearest_index(s.x, t)?;
+        self.point_cand(si, s, nearest_index(s.x, t)?)
+    }
+
+    /// Sample `i` of a series; a non-finite one is a gap.
+    fn point_cand(&self, si: usize, s: &Series, i: usize) -> Option<Cand> {
         let (x, y) = (s.x.get(i)?, *s.y.get(i)?);
         if !y.is_finite() {
             return None;
@@ -199,6 +205,29 @@ impl Ctx<'_> {
             // not `hypot`: it pulls in a software `fma` that costs over a kilobyte of wasm
             dist: ((px - self.px).powi(2) + (py - self.py).powi(2)).sqrt(),
         })
+    }
+
+    /// The x of the dot nearest the pointer horizontally.
+    fn dot_anchor(&self) -> Option<f64> {
+        let xs = self.frame.dots.iter().filter_map(|&(si, i)| {
+            let s = self.series.get(si as usize).filter(|s| s.visible)?;
+            s.x.get(i as usize)
+        });
+        xs.min_by(|a, b| (a - self.pd).abs().total_cmp(&(b - self.pd).abs()))
+    }
+
+    /// The drawn dot of series `si` nearest the pointer; with `column` (canvas px), only one within
+    /// the grouped reach of it.
+    fn dot_cand(&self, si: usize, s: &Series, column: Option<f64>) -> Option<Cand> {
+        self.frame
+            .dots
+            .iter()
+            .filter(|d| d.0 as usize == si)
+            .filter_map(|d| self.point_cand(si, s, d.1 as usize))
+            .filter(|c| {
+                column.is_none_or(|a| (f64::from(c.hit.px) - a).abs() <= f64::from(GROUP_REACH_PX))
+            })
+            .min_by(|a, b| a.dist.total_cmp(&b.dist))
     }
 
     /// The bar of series `si` (place `k` of `n`) at the position `(bx, i)`.
@@ -274,7 +303,10 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
     let in_slot = place.filter(|&(bx, _)| (cx.pd - bx).abs() <= frame.slot / 2.0);
     let (bars_at, line_at, anchor_px) = match mode {
         HitMode::Grouped => {
-            let anchor = in_slot.map(|b| b.0).or_else(|| cx.line_anchor());
+            let anchor = in_slot
+                .map(|b| b.0)
+                .or_else(|| cx.line_anchor())
+                .or_else(|| cx.dot_anchor());
             (in_slot, anchor, anchor.map(|a| xs.map(a)))
         }
         HitMode::Solo => (place, Some(cx.pd), None),
@@ -297,7 +329,11 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
             SeriesKind::Line | SeriesKind::Area if s.visible => {
                 line_at.and_then(|t| cx.line_cand(si, s, t))
             }
-            SeriesKind::Line | SeriesKind::Area => None,
+            SeriesKind::Scatter if s.visible => {
+                // the anchor is set in grouped mode only
+                cx.dot_cand(si, s, anchor_px)
+            }
+            SeriesKind::Line | SeriesKind::Area | SeriesKind::Scatter => None,
         };
         // grouped lines must lie within reach of the anchor column
         let near_anchor = |c: &Cand| match (mode, anchor_px) {
@@ -403,6 +439,7 @@ mod tests {
             y: vec![(0.0, 10.0)],
             slot: 0.0,
             categories: false,
+            dots: Vec::new(),
         }
     }
     /// Plot 300 wide at x -0.5..2.5: 100 px per unit, x = 0, 1, 2 at px 90, 190, 290.
@@ -880,5 +917,49 @@ mod tests {
             let got = at(&frame(), &area, 140.0, 90.0, mode);
             assert_eq!((idx(&got), got.anchor_px), (idx(&want), want.anchor_px));
         }
+    }
+
+    fn dotted(dots: &[u32]) -> HitFrame {
+        HitFrame {
+            dots: dots.iter().map(|&i| (0, i)).collect(),
+            ..frame()
+        }
+    }
+
+    #[test]
+    fn only_drawn_dots_are_hit_and_keep_their_own_index() {
+        let sr = [ser(SeriesKind::Scatter, &[2.0, 0.0, 1.0], &[5.0, 5.0, 5.0])];
+        let f = dotted(&[0, 2]);
+        assert_eq!(idx(&at(&f, &sr, 141.0, 60.0, HitMode::Solo)), [(0, 2)]);
+        // the point at x = 0 is not drawn, so there is nothing within reach of it
+        assert!(at(&f, &sr, 42.0, 60.0, HitMode::Solo).hits.is_empty());
+    }
+
+    #[test]
+    fn solo_takes_the_dot_nearest_in_both_directions() {
+        let sr = [ser(SeriesKind::Scatter, &[1.0, 1.0], &[2.0, 8.0])];
+        let h = at(&dotted(&[0, 1]), &sr, 142.0, 32.0, HitMode::Solo);
+        assert_eq!(idx(&h), [(0, 1)]);
+    }
+
+    #[test]
+    fn grouped_scatter_joins_a_line_only_near_its_column() {
+        let scatter = |x: &'static [f64]| ser(SeriesKind::Scatter, x, &[5.0, 5.0]);
+        let f = HitFrame {
+            dots: vec![(1, 0), (1, 1)],
+            ..frame()
+        };
+        let near = [line(&[1.0], &[5.0]), scatter(&[1.1, 1.9])];
+        let h = at(&f, &near, 141.0, 60.0, HitMode::Grouped);
+        assert_eq!(idx(&h), [(0, 0), (1, 0)]);
+        let far = [line(&[1.0], &[5.0]), scatter(&[1.8, 1.9])];
+        assert_eq!(idx(&at(&f, &far, 141.0, 60.0, HitMode::Grouped)), [(0, 0)]);
+    }
+
+    #[test]
+    fn grouped_scatter_alone_anchors_on_the_nearest_dot_column() {
+        let sr = [ser(SeriesKind::Scatter, &[0.5, 1.5], &[1.0, 9.0])];
+        let h = at(&dotted(&[0, 1]), &sr, 100.0, 20.0, HitMode::Grouped);
+        assert_eq!((idx(&h), h.anchor_px), (vec![(0, 0)], Some(90.0)));
     }
 }

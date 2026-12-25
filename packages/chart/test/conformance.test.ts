@@ -11,7 +11,7 @@ describe("display list conformance", () => {
     "line_two_series", "line_two_series_gap", "line_zoomed",
     "line_axes_two", "line_axes_four", "line_axes_ends", "line_axes_units",
     "legend_grid", "legend_line", "legend_side", "legend_units",
-    "legend_grid_hidden", "legend_line_hidden", "legend_side_hidden", "mixed_hidden_bar", "area_basic", "area_gap",
+    "legend_grid_hidden", "legend_line_hidden", "legend_side_hidden", "mixed_hidden_bar", "area_basic", "area_gap", "scatter_basic",
   ];
 
   it.each(names)("%s: decode and dump equals the Rust golden", (name) => {

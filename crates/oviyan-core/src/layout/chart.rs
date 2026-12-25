@@ -8,6 +8,7 @@ use super::legend::{
 use super::line::{
     AxisLayout, BarSet, Frame, Framed, LineScratch, draw_lines, frame, validate_lines,
 };
+use super::scatter::draw_scatter;
 use super::{ChartConfig, PALETTE, Rect, Series, SeriesKind, validate_view, widen};
 use crate::dl::Builder;
 use crate::dl::ops::FLAG_HAD_GAPS;
@@ -28,8 +29,7 @@ pub(crate) enum Route {
 
 /// Which layout a chart takes. All series count, hidden ones too.
 pub(crate) fn route(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Route {
-    let bars = series.iter().filter(|s| s.kind == SeriesKind::Bar).count();
-    if series.is_empty() || (bars == 0 && labels.is_empty()) {
+    if series.is_empty() || (labels.is_empty() && series.iter().all(|s| s.kind.is_path())) {
         return Route::PureLine;
     }
     let plain = cfg.y_axes.is_empty() && cfg.legend.is_none() && cfg.x_time.is_none();
@@ -50,6 +50,8 @@ pub struct MixedLayout {
     /// `None` when no legend is asked for or none fits.
     pub legend: Option<LegendBox>,
     pub items: Vec<LegendItem>,
+    /// The scatter dots drawn, as (series, index), in draw order.
+    pub dots: Vec<(u32, u32)>,
 }
 
 #[derive(Debug)]
@@ -102,7 +104,7 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
         if usize::from(s.axis) >= cfg.y_axes.len().max(1) {
             return Err(InvalidAxisIndex);
         }
-        if s.y.len() != want(s) || (s.kind.is_path() && s.x.len() != s.y.len()) {
+        if s.y.len() != want(s) || (s.kind != SeriesKind::Bar && s.x.len() != s.y.len()) {
             return Err(LengthMismatch);
         }
         if s.y.len() > MAX_SERIES_LEN {
@@ -181,7 +183,8 @@ pub fn build(
             if !prevalidated {
                 // x of a category bar is never read; the lines carry the index
                 for s in series {
-                    if labels.is_empty() || s.kind.is_path() {
+                    // scatter x is in any order, and a bad value only skips its point
+                    if s.kind != SeriesKind::Scatter && (labels.is_empty() || s.kind.is_path()) {
                         s.x.validate()?;
                     }
                 }
@@ -222,7 +225,8 @@ pub fn build(
                 .map(|s| match s.kind {
                     SeriesKind::Line => 1,
                     SeriesKind::Area => 2,
-                    SeriesKind::Bar => 0,
+                    // bars are counted below; dots take what is left
+                    SeriesKind::Bar | SeriesKind::Scatter => 0,
                 })
                 .sum();
             let room = MAX_BARS.saturating_sub(lines.saturating_mul(cfg.width as usize));
@@ -241,12 +245,14 @@ pub fn build(
                             // placeholders: `compose` fills the legend and items in below
                             legend: None,
                             items: Vec::new(),
+                            dots: Vec::new(),
                         });
                     }
                     Framed::Ready(f) => f,
                 };
                 draw_bars(series, &set, &f, b);
                 draw_lines(c, series, &f, scratch, b)?;
+                let dots = draw_scatter(series, &f, b);
                 Ok(MixedLayout {
                     plot: f.plot,
                     x: f.x,
@@ -255,6 +261,7 @@ pub fn build(
                     x_ticks: f.x_ticks,
                     legend: None,
                     items: Vec::new(),
+                    dots,
                 })
             })?;
             laid.legend = legend_box;

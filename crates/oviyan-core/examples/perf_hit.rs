@@ -72,6 +72,7 @@ fn main() {
             y: vec![(0.0, 1009.0)],
             slot: 0.0,
             categories: false,
+            dots: Vec::new(),
         };
         for (mode, label) in [(HitMode::Grouped, "grouped"), (HitMode::Solo, "solo")] {
             let (p50, p95, hits) = time(&frame, &s, mode);

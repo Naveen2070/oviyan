@@ -78,6 +78,7 @@ fn svg_goldens() {
         "legend_grid",
         "synthetic",
         "area_basic",
+        "scatter_basic",
     ] {
         assert_svg_golden(name, &export(&golden_bin(name)));
     }

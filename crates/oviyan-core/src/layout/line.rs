@@ -5,7 +5,7 @@ use super::{
     ChartConfig, GRID_STROKE, LABEL_GAP, PAD, PALETTE, Rect, SERIES_STROKE, Series, SeriesKind,
     Side, YAxis, inside, plot_box, tick_step, validate_view, widen, y_label_rows,
 };
-use super::{axes, labels};
+use super::{axes, labels, scatter};
 use crate::dl::Builder;
 use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, HAlign, VAlign};
 use crate::downsample::{Pyramid, Window, query, scan};
@@ -72,7 +72,7 @@ pub fn validate_lines(cfg: &ChartConfig, series: &[Series]) -> Result<(), Config
         return Err(TooManySeries);
     }
     for s in series {
-        if s.kind == SeriesKind::Bar {
+        if !s.kind.is_path() {
             return Err(BarSeriesUnsupported);
         }
         if s.name.len() > MAX_NAME_BYTES {
@@ -270,6 +270,9 @@ pub(crate) fn frame(
     let ends = lines()
         .filter_map(|s| s.x.first().zip(s.x.last()))
         .filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
+        .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+        .into_iter()
+        .chain(scatter::x_extent(series))
         .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
     // the bars add their outer edges, half a slot past the outer bars (only the bars are padded)
     let ends = match bars {
@@ -323,6 +326,7 @@ pub(crate) fn frame(
                         let hi = s.x.count_below(x1, true);
                         s.pyr.unwrap_or(&linear).visible_minmax(s.y, lo, hi)
                     })
+                    .chain(scatter::y_extent(series, i, x0, x1))
                     .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
             };
             // a finite bar of this axis in the window joins the extent and keeps 0 inside; bars that are

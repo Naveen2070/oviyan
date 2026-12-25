@@ -14,6 +14,7 @@ pub const FLAG_DROPPED_OPS: u32 = 1 << 4;
 pub const OP_CLIP_RECT: u8 = 3;
 pub const OP_RESTORE: u8 = 4;
 pub const OP_FILL_RECT: u8 = 10;
+pub const OP_RECT_BATCH: u8 = 12;
 pub const OP_LINE: u8 = 20;
 pub const OP_POLYLINE: u8 = 27;
 pub const OP_POLYGON: u8 = 28;
@@ -76,6 +77,7 @@ pub const OPS: &[OpSpec] = &[
     op(OP_CLIP_RECT, "ClipRect", 4, 0, false),
     op(OP_RESTORE, "Restore", 0, 0, false),
     op(OP_FILL_RECT, "FillRect", 5, 1, false),
+    op(OP_RECT_BATCH, "RectBatch", 1, 1, true),
     op(OP_LINE, "Line", 5, 2, false),
     op(OP_POLYLINE, "Polyline", 1, 4, true),
     op(OP_POLYGON, "Polygon", 0, 2, true),
@@ -87,12 +89,17 @@ pub fn spec(code: u8) -> Option<&'static OpSpec> {
 }
 
 /// `(floats, ints)` consumed by one op. `ints` starts at the op's first int. Polyline consumes
-/// `1 + 2 * ints[0]` floats, Polygon `2 * ints[0]`. `None` for an unknown code, short `ints` or overflow.
+/// `1 + 2 * ints[0]` floats, Polygon `2 * ints[0]`. RectBatch consumes `1 + 4 * ints[0]` floats and
+/// `1 + ints[0]` ints. `None` for an unknown code, short `ints` or overflow.
 pub fn operand_counts(code: u8, ints: &[u32]) -> Option<(usize, usize)> {
     let s = spec(code)?;
     let n_ints = s.ints as usize;
     if ints.len() < n_ints {
         return None;
+    }
+    if code == OP_RECT_BATCH {
+        let count = *ints.first()? as usize;
+        return Some((count.checked_mul(4)?.checked_add(1)?, count.checked_add(1)?));
     }
     let floats = if s.variable {
         let count = *ints.first()? as usize;

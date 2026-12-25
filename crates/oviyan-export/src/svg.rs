@@ -147,6 +147,15 @@ impl Writer<'_> {
                     radius,
                     rgba,
                 } => self.fill_rect(*x, *y, *w, *h, *radius, *rgba),
+                Op::RectBatch {
+                    radius,
+                    rects,
+                    rgba,
+                } => {
+                    for (&[x, y, w, h], &c) in rects.iter().zip(rgba) {
+                        self.fill_rect(x, y, w, h, *radius, c);
+                    }
+                }
                 Op::Line {
                     x0,
                     y0,

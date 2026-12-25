@@ -98,6 +98,12 @@ function element(op: Exclude<Op, { k: "clip" | "restore" }>, family: string): st
       const radius = Math.min(op.radius, r.width / 2, r.height / 2);
       return `<rect${attrs(r)}${op.radius > 0 ? attrs({ rx: radius, ry: radius }) : ""}${paint("fill", op.rgba)}/>\n`;
     }
+    case "rectBatch": {
+      const r = op.rects;
+      return Array.from(op.rgba, (rgba, i) =>
+        element({ k: "fillRect", x: r[4 * i]!, y: r[4 * i + 1]!, w: r[4 * i + 2]!, h: r[4 * i + 3]!, radius: op.radius, rgba }, family),
+      ).join("");
+    }
     case "line":
       if (op.width <= 0) return "";
       return `<line${attrs({ x1: op.x0, y1: op.y0, x2: op.x1, y2: op.y1 })}${paint("stroke", op.rgba)}${attrs({ "stroke-width": op.width })} stroke-linecap="butt"/>\n`;

@@ -60,6 +60,26 @@ pub fn dump(bytes: &[u8]) -> Result<String, DecodeError> {
                 f(*h),
                 f(*radius)
             ),
+            Op::RectBatch {
+                radius,
+                rects,
+                rgba,
+            } => {
+                let items: Vec<String> = rects
+                    .iter()
+                    .zip(rgba)
+                    .map(|([x, y, w, h], c)| {
+                        format!("({},{},{},{})#{c:08X}", f(*x), f(*y), f(*w), f(*h))
+                    })
+                    .collect();
+                writeln!(
+                    o,
+                    "RectBatch r={} n={} {}",
+                    f(*radius),
+                    items.len(),
+                    items.join(" ")
+                )
+            }
             Op::Line {
                 x0,
                 y0,

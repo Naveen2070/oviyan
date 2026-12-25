@@ -112,6 +112,26 @@ impl Builder {
         self.push(OP_FILL_RECT, &[x, y, w, h, non_neg(radius)], &[rgba]);
     }
 
+    /// One RectBatch of `rects` (`x, y, w, h`), all in `rgba` with one corner `radius`; nothing
+    /// for no rectangles. A non-finite value or no room drops the whole batch.
+    pub fn rect_batch(&mut self, radius: f32, rects: &[[f32; 4]], rgba: u32) {
+        if rects.is_empty() {
+            return;
+        }
+        let radius = non_neg(radius);
+        let floats = rects.len().saturating_mul(4).saturating_add(1);
+        let finite = radius.is_finite() && rects.as_flattened().iter().all(|f| f.is_finite());
+        if !finite || !self.fits(floats, rects.len().saturating_add(1)) {
+            return self.drop_op();
+        }
+        self.ops.push(OP_RECT_BATCH);
+        self.floats.push(radius);
+        self.floats.extend_from_slice(rects.as_flattened());
+        // len < MAX_SECTION_LEN, fits in u32
+        self.ints.push(rects.len() as u32);
+        self.ints.resize(self.ints.len() + rects.len(), rgba);
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn line(
         &mut self,

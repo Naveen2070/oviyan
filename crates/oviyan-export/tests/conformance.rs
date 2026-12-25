@@ -49,7 +49,7 @@ fn every_golden_exports_to_well_formed_svg_that_matches_its_ops() {
         let out = export(&bin);
         let doc = roxmltree::Document::parse(&out).unwrap_or_else(|e| panic!("{name}: {e}"));
         let d = decode(&bin).unwrap();
-        let want: Vec<&str> = d.ops.iter().filter_map(tag).collect();
+        let want: Vec<&str> = d.ops.iter().flat_map(tags).collect();
         assert_eq!(drawn(&doc), want, "{name}");
         // structure: one <g> per part and per clip, one <clipPath> and one <rect> per clip
         let clips = d
@@ -403,4 +403,16 @@ fn a_polygon_becomes_a_filled_polygon_element() {
     let out = export(&list);
     let want = "<polygon fill=\"#2c5282\" fill-opacity=\"0.247\" points=\"1,2 3,4 3,9 1,9\"/>";
     assert!(out.contains(want), "{out}");
+}
+
+#[test]
+fn a_rect_batch_writes_what_the_same_rects_one_by_one_write() {
+    let rects = [[1.0, 2.0, 6.0, 6.0], [9.0, 2.0, 6.0, 6.0]];
+    let batch = build(100.0, 50.0, |b| b.rect_batch(3.0, &rects, 0x2C52_82FF));
+    let single = build(100.0, 50.0, |b| {
+        for [x, y, w, h] in rects {
+            b.fill_rect(x, y, w, h, 3.0, 0x2C52_82FF);
+        }
+    });
+    assert_eq!(export(&batch), export(&single));
 }

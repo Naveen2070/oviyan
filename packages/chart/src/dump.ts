@@ -36,6 +36,11 @@ function line(op: Op): string {
       return "Restore";
     case "fillRect":
       return `FillRect x=${fmt2(op.x)} y=${fmt2(op.y)} w=${fmt2(op.w)} h=${fmt2(op.h)} r=${fmt2(op.radius)} rgba=${rgbaText(op.rgba)}`;
+    case "rectBatch": {
+      const r = op.rects;
+      const items = Array.from(op.rgba, (c, i) => `(${fmt2(r[4 * i]!)},${fmt2(r[4 * i + 1]!)},${fmt2(r[4 * i + 2]!)},${fmt2(r[4 * i + 3]!)})${rgbaText(c)}`);
+      return `RectBatch r=${fmt2(op.radius)} n=${items.length} ${items.join(" ")}`;
+    }
     case "line":
       return `Line x0=${fmt2(op.x0)} y0=${fmt2(op.y0)} x1=${fmt2(op.x1)} y1=${fmt2(op.y1)} w=${fmt2(op.width)} rgba=${rgbaText(op.rgba)} dash=${op.dash}`;
     case "polyline": {

@@ -59,6 +59,14 @@ describe("svg export", () => {
     expect(() => writeSvg([], 1, 1, "serif", 'a"><script>')).toThrow(/idPrefix/);
   });
 
+  it("writes a batch as the same rectangles one by one", () => {
+    const header = decode(goldenBytes("line_basic")).header;
+    const svgOf = (ops: Parameters<typeof writeSvg>[0][number]["list"]["ops"]) => writeSvg([{ list: { header, ops }, x: 0, y: 0 }], 100, 50, "serif", "oviyan");
+    const rect = (x: number) => ({ k: "fillRect" as const, x, y: 2, w: 6, h: 6, radius: 3, rgba: 0x2c5282ff });
+    const batch = { k: "rectBatch" as const, radius: 3, rects: new Float32Array([1, 2, 6, 6, 9, 2, 6, 6]), rgba: new Uint32Array([0x2c5282ff, 0x2c5282ff]) };
+    expect(svgOf([batch])).toBe(svgOf([rect(1), rect(9)]));
+  });
+
   it("writes a polygon as Rust does", () => {
     const header = decode(goldenBytes("line_basic")).header;
     const ops = [

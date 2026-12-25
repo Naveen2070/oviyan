@@ -68,9 +68,17 @@ pub fn assert_svg_golden(name: &str, svg: &str) {
     );
 }
 
-/// The tag a drawable op becomes, `None` when the exporter draws nothing for it.
-pub fn tag(op: &Op) -> Option<&'static str> {
+/// The elements a drawable op becomes; none when the exporter draws nothing for it.
+pub fn tags(op: &Op) -> Vec<&'static str> {
     match op {
+        Op::RectBatch { rects, .. } => vec!["rect"; rects.len()],
+        other => tag(other).into_iter().collect(),
+    }
+}
+
+fn tag(op: &Op) -> Option<&'static str> {
+    match op {
+        Op::RectBatch { .. } => None, // several elements, see `tags`
         Op::FillRect { w, h, .. } => (*w != 0.0 && *h != 0.0).then_some("rect"),
         Op::Line { stroke_w, .. } => (*stroke_w > 0.0).then_some("line"),
         Op::Polyline {

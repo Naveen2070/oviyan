@@ -27,6 +27,11 @@ pub enum Op {
         h: f32,
     },
     Restore,
+    RectBatch {
+        radius: f32,
+        rects: Vec<[f32; 4]>,
+        rgba: Vec<u32>,
+    },
     FillRect {
         x: f32,
         y: f32,
@@ -188,6 +193,11 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, DecodeError> {
                 h,
                 radius,
                 rgba,
+            },
+            (OP_RECT_BATCH, &[radius, ref rects @ ..], &[_, ref rgba @ ..]) => Op::RectBatch {
+                radius,
+                rects: rects.as_chunks::<4>().0.to_vec(),
+                rgba: rgba.to_vec(),
             },
             (OP_LINE, &[x0, y0, x1, y1, stroke_w], &[rgba, dash_id]) => Op::Line {
                 x0,
@@ -740,5 +750,38 @@ mod tests {
         let d = decode(b.finish().bytes).unwrap();
         assert!(d.ops.is_empty());
         assert_ne!(d.header.flags & FLAG_DROPPED_OPS, 0);
+    }
+
+    #[test]
+    fn rect_batch_round_trips() {
+        let rects = [[1.0, 2.0, 6.0, 6.0], [7.0, 8.0, 6.0, 6.0]];
+        let d = decode(&build(|b| b.rect_batch(3.0, &rects, 0x2C52_82FF))).unwrap();
+        let op = Op::RectBatch {
+            radius: 3.0,
+            rects: rects.to_vec(),
+            rgba: vec![0x2C52_82FF; 2],
+        };
+        assert_eq!(d.ops, vec![op]);
+        assert_eq!(operand_counts(OP_RECT_BATCH, &[2]), Some((9, 3)));
+    }
+
+    #[test]
+    fn empty_and_bad_rect_batches_write_nothing() {
+        let d = decode(&build(|b| b.rect_batch(3.0, &[], 1))).unwrap();
+        assert!(d.ops.is_empty() && d.header.flags == 0);
+        let nan = [[0.0, 0.0, f32::NAN, 1.0]];
+        let d = decode(&build(|b| b.rect_batch(3.0, &nan, 1))).unwrap();
+        assert!(d.ops.is_empty());
+        assert_eq!(d.header.flags, FLAG_DROPPED_OPS);
+    }
+
+    #[test]
+    fn rect_batch_count_past_its_section_is_rejected() {
+        let mut bytes = build(|b| b.rect_batch(3.0, &[[0.0; 4]], 1));
+        let (_, i0, _) = offsets(&bytes);
+        set_word(&mut bytes, i0, 2);
+        assert_eq!(decode(&bytes), Err(DecodeError::CursorMismatch));
+        set_word(&mut bytes, i0, u32::MAX);
+        assert_eq!(decode(&bytes), Err(DecodeError::CursorMismatch));
     }
 }

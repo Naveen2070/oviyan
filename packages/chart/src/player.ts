@@ -40,6 +40,22 @@ export function draw(ctx: CanvasRenderingContext2D, list: DisplayList, dpr: numb
           ctx.fillRect(op.x, op.y, op.w, op.h);
         }
         break;
+      case "rectBatch": {
+        const { rects: r, rgba, radius } = op;
+        // one path for each run of one colour
+        for (let i = 0; i < rgba.length; ) {
+          const colour = rgba[i]!;
+          ctx.fillStyle = css(colour);
+          ctx.beginPath();
+          for (; i < rgba.length && rgba[i] === colour; i++) {
+            const [x, y, w, h] = [r[4 * i]!, r[4 * i + 1]!, r[4 * i + 2]!, r[4 * i + 3]!];
+            if (radius > 0) ctx.roundRect(x, y, w, h, radius);
+            else ctx.rect(x, y, w, h);
+          }
+          ctx.fill();
+        }
+        break;
+      }
       case "line":
         // canvas ignores a zero width and would keep the previous one
         if (op.width <= 0) break;

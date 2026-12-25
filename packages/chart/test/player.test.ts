@@ -85,4 +85,12 @@ describe("player", () => {
     expect(written(calls, "fillStyle")).toEqual(["#2c52823f"]);
     expect(names(run([polygon([1, 2, 3, 4])]))).not.toContain("fill");
   });
+
+  it("fills a batch with one path a colour", () => {
+    const batch: Op = { k: "rectBatch", radius: 3, rects: new Float32Array([1, 2, 6, 6, 9, 2, 6, 6, 20, 2, 6, 6]), rgba: new Uint32Array([255, 255, 0xff0000ff]) };
+    const calls = run([batch]);
+    expect(count(calls, "roundRect")).toBe(3);
+    expect(count(calls, "fill")).toBe(2);
+    expect(written(calls, "fillStyle")).toEqual(["#000000ff", "#ff0000ff"]);
+  });
 });

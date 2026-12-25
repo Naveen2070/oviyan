@@ -118,3 +118,30 @@ describe("polygon", () => {
     expect(reason(b)).toBe("CursorMismatch");
   });
 });
+
+/** A list holding one RectBatch of `rects` (x, y, w, h each), radius 3. */
+function batchBytes(rects: number[], rgba: number): Uint8Array {
+  const n = rects.length / 4;
+  const floats = [3, ...rects];
+  const b = new Uint8Array(HEADER + 4 + 4 * floats.length + 4 * (1 + n));
+  const v = view(b);
+  [0x5949564f, 0, 1, floats.length, 1 + n].forEach((w, i) => setWord(b, i, w));
+  b[HEADER] = 12;
+  floats.forEach((f, i) => v.setFloat32(HEADER + 4 + 4 * i, f, true));
+  [n, ...Array<number>(n).fill(rgba)].forEach((w, i) => v.setUint32(HEADER + 4 + 4 * floats.length + 4 * i, w, true));
+  return b;
+}
+
+describe("rect batch", () => {
+  it("is read with four floats and a colour a rectangle", () => {
+    expect(decode(batchBytes([1, 2, 6, 6, 9, 2, 6, 6], 0x2c5282ff)).ops).toEqual([
+      { k: "rectBatch", radius: 3, rects: new Float32Array([1, 2, 6, 6, 9, 2, 6, 6]), rgba: new Uint32Array([0x2c5282ff, 0x2c5282ff]) },
+    ]);
+  });
+
+  it("is refused when its count runs past the ints", () => {
+    const b = batchBytes([1, 2, 6, 6], 1);
+    view(b).setUint32(b.length - 8, 2, true);
+    expect(reason(b)).toBe("CursorMismatch");
+  });
+});

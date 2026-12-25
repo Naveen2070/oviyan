@@ -42,7 +42,7 @@ function attachHover(
 
 | Field                  | Type                                      | Default                    | Meaning                                                                   |
 | ---------------------- | ----------------------------------------- | -------------------------- | ------------------------------------------------------------------------- |
-| `series`               | `Series[]`                                | required                   | 1 to 32 series, any mix of lines, areas and bars.                         |
+| `series`               | `Series[]`                                | required                   | 1 to 32 series, any mix of line, area, bar, scatter.                      |
 | `xAxis`                | `XAxis`                                   | see below                  | The x axis.                                                               |
 | `yAxis`                | `YAxis[]`                                 | one left axis              | 1 to 4 axes.                                                              |
 | `colorAxisUnits`       | `boolean`                                 | `false`                    | Writes each unit in the colour of the first visible series on its axis.   |

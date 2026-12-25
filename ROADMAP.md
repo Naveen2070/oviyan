@@ -87,4 +87,4 @@ Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Key
 
 ## Not started
 
-C ABI, native players, React Native, PNG/PDF export logic, scatter charts, dash and gradient tables. Area charts are built and not yet released.
+C ABI, native players, React Native, PNG/PDF export logic, dash and gradient tables. Area and scatter charts are built and not yet released.

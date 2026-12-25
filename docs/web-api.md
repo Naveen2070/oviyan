@@ -24,7 +24,7 @@ Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0019.
 export type CreationMode = 'deferred' | 'async' | 'sync';
 
 export interface Series {
-  type: 'line' | 'area' | 'bar';
+  type: 'line' | 'area' | 'bar' | 'scatter';
   id?: string; // the series key for hiddenSeries; 1 to 256 UTF-16 units, not starting with '#', unique; default '#' and the 0-based index
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
@@ -80,11 +80,11 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: 'line' | 'area' | 'bar'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for a bar or an area
+  kind: 'line' | 'area' | 'bar' | 'scatter'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
 }
 
 export interface ChartOptions {
-  series: Series[]; // up to 32 series, any mix of line, area and bar; bar series share one x
+  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x
   xAxis?: XAxis;
   yAxis?: YAxis[]; // 1 to 4
   colorAxisUnits?: boolean; // default false
@@ -135,7 +135,7 @@ A line series whose points are evenly spaced can declare that instead of sending
 
 - A chart with a bar takes a category axis (`xAxis.type` omitted or `category`, with `xAxis.categories`; every series, lines too, then uses the index of the category as x and ignores its own `x`), a value axis (`xAxis.type: 'value'`, bars with a numeric `x` and no `categories`) or a time axis (`xAxis.type: 'time'`, x in epoch milliseconds). See the table below. A chart of lines only takes `xAxis.type` omitted or `value` (or `time`), and no `categories`.
 - A series without `x` uses 0, 1, 2 and so on, except a bar on a value or time axis and any series on a time axis, which need an `x`.
-- A chart holds up to 32 series, any mix of `line`, `area` and `bar`, on shared axes. An area follows every rule for a line in this section. Lines each have their own `x` and length; bar series share one x (see below). A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
+- A chart holds up to 32 series, any mix of `line`, `area`, `bar` and `scatter`, on shared axes. An area follows every rule for a line in this section. Lines each have their own `x` and length; bar series share one x (see below). A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
 - A series `name` is at most 256 bytes of UTF-8.
 - A chart with bars on a category axis has at most 512 categories (error 10). On a value or time axis there is no such cap: the chart draws the bars in its window, and when the bars in the window times the bar series, plus about the chart's width in pixels for each line, exceed 524,288, it is error 10 (zoom in, or thin the data). More than 10,000 bars in total is not recommended: the chart logs one `console.warn` for its lifetime, since drawing and zooming get slower (see [BASELINE](BASELINE.md)).
 
@@ -153,6 +153,8 @@ A line series whose points are evenly spaced can declare that instead of sending
 - A line keeps its own `x` on a value or time axis, drawn at its true position; it may differ from the bars' x and from other lines.
 
 An `area` series is a line that is also filled, in its colour at a quarter of the alpha, down or up to zero; when the y range does not include zero, to the plot edge nearest to it. A gap in the data is a gap in the fill, and a single point between gaps has its dot and no fill. Areas are not stacked: each is drawn over the ones before it. In the 524,288 limit on bars, each area takes about twice the chart's width.
+
+A `scatter` series is a round dot 6 pixels across at each point, and its x may be in any order. Each series draws at most one dot in each 6 pixel cell of the plot, the first such point in your data; when a very large chart could not hold the dots, the cell grows. A point whose x or y is not a finite number is skipped. Hover reports only dots that are drawn, with the `index` of the point in your data. Layout looks at every point each time, so a million points draw much more slowly than a million-point line.
 
 Bars sit on the numeric x scale. The slot is the closest gap between distinct x of the bars (1 on a category axis, and for a single bar). The bars of one slot, one for each bar series, stand side by side with no gap between them: the slot is 80% filled, the padding lying inside the slot, and each bar is the slot width times 0.8 divided by the number of bar series. A bar series keeps its place in the group even when it is hidden (the core does this; see `hiddenSeries`). The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
 

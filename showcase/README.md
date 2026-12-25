@@ -5,7 +5,7 @@ React and Angular. All values are generated sample data (`shared/data.js`), not 
 
 | Dashboard          | What it shows                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------------- |
-| Plant monitor      | Time axis in India time, three y axes, zoom, pan, slider, grouped tooltip, legend toggle |
+| Plant monitor      | Filled power area under two lines, time axis in India time, three y axes, zoom, pan, slider, grouped tooltip, legend toggle |
 | Energy report      | Bars and a line on one chart, category axis, legend toggle kept in step with checkboxes  |
 | High-rate explorer | Three linked charts of 1,000,000 points each, wheel zoom, drag pan, slider               |
 

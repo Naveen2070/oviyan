@@ -18,7 +18,7 @@ const end = week.t[week.t.length - 1];
 
 // Chart inputs are compared by reference: constants mean the data is copied into the engine once.
 const SERIES: Series[] = [
-  { type: "line", id: "power", name: "AC power", x: week.t, y: week.power, color: COLORS.power },
+  { type: "area", id: "power", name: "AC power", x: week.t, y: week.power, color: COLORS.power },
   { type: "line", id: "irradiance", name: "Irradiance", x: week.t, y: week.irradiance, color: COLORS.irradiance, yAxis: 1 },
   { type: "line", id: "temp", name: "Module temperature", x: week.t, y: week.moduleTemp, color: COLORS.temperature, yAxis: 2 },
 ];

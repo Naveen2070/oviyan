@@ -13,7 +13,7 @@ const end = week.t[n - 1];
 const DAY = 86_400_000;
 
 const series: Series[] = [
-  { type: "line", id: "power", name: "AC power", color: COLORS.power, x: week.t, y: week.power },
+  { type: "area", id: "power", name: "AC power", color: COLORS.power, x: week.t, y: week.power },
   {
     type: "line",
     id: "irradiance",
@@ -114,7 +114,7 @@ export function PlantView() {
             ref={chart}
             className="chart-box"
             style={{ "--chart-h": "420px" } as CSSProperties}
-            aria-label="Line chart of AC power, irradiance and module temperature over seven days"
+            aria-label="Chart of AC power, irradiance and module temperature over seven days"
             series={series}
             xAxis={xAxis}
             yAxis={yAxis}

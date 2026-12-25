@@ -28,7 +28,7 @@ export function initPlant(root) {
     colorAxisUnits: true,
     legend: { position: "bottom", layout: "line" }, // toggling is on by default with two or more series
     series: [
-      { type: "line", id: "power", name: "AC power", color: COLORS.power, x: t, y: week.power },
+      { type: "area", id: "power", name: "AC power", color: COLORS.power, x: t, y: week.power },
       { type: "line", id: "irradiance", name: "Irradiance", color: COLORS.irradiance, x: t, y: week.irradiance, yAxis: 1 },
       { type: "line", id: "temp", name: "Module temperature", color: COLORS.temperature, x: t, y: week.moduleTemp, yAxis: 2 },
     ],

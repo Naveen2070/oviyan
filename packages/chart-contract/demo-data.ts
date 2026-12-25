@@ -84,3 +84,9 @@ export const years = [
   { type: "bar" as const, name: "2025", y: [30, 45, 38, 52] },
   { type: "bar" as const, name: "2026", y: [36, 41, 47, 60] },
 ];
+
+/** Two filled areas on one value scale: the fill is see-through, so the one behind still shows. */
+export const areas = [
+  { type: "area" as const, name: "Generation", y: [0, 6, 11, 14, 12, 7, 0] },
+  { type: "area" as const, name: "Consumption", y: [5, 6, 7, 8, 9, 9, 6] },
+];

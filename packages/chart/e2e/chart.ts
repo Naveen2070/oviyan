@@ -31,6 +31,13 @@ const zoomed = createChart(box("wave-zoom"), { series: [wave], viewport: { min: 
 const charts = [
   zoomed,
   createChart(box("wave"), { series: [wave], onError }),
+  createChart(box("area"), {
+    series: [
+      { type: "area", name: "Generation", y: [0, 6, 11, 14, 12, 7, 0] },
+      { type: "area", name: "Consumption", y: [5, 6, 7, 8, 9, 9, 6] },
+    ],
+    onError,
+  }),
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
   createChart(box("bar-value"), { series: [{ type: "bar", x: [0, 1, 4, 5, 9], y: [3, 7, 5, 9, 1] }], xAxis: { type: "value" }, onError }),

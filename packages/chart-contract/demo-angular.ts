@@ -5,6 +5,7 @@ import { Component, computed, signal } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { OviyanChartComponent, type Series } from "@oviyan/angular";
 import {
+  areas,
   hoverTip,
   istAxis,
   middle,
@@ -60,6 +61,7 @@ class Demo {
   readonly revenue = revenue;
   readonly revenueAxes = revenueAxes;
   readonly years = years;
+  readonly areas = areas;
   private readonly values = signal(randomValues());
   // computed: a new series object copies the data into the engine again
   readonly line = computed<Series[]>(() => [{ type: "line", y: this.values() }]);
@@ -110,6 +112,8 @@ Component({
     <oviyan-chart [series]="revenue" [xAxis]="quarterAxis" [yAxis]="revenueAxes" [width]="600" [height]="220" />
     <h2>Two bar series side by side</h2>
     <oviyan-chart [series]="years" [xAxis]="quarterAxis" [width]="600" [height]="220" />
+    <h2>Filled areas</h2>
+    <oviyan-chart [series]="areas" [tooltip]="hoverTip" [width]="600" [height]="220" />
     <h2>Everything together: bars and a line, zoom, tooltip, slider and legend toggling</h2>
     <oviyan-chart [series]="zoomMixed" [xAxis]="valueAxis" [width]="600" [height]="260" [interactive]="true" [slider]="true" [tooltip]="hoverTip" />
     <h2>Window set by the host</h2>

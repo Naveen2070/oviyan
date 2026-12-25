@@ -90,3 +90,13 @@ export const areas = [
   { type: "area" as const, name: "Generation", y: [0, 6, 11, 14, 12, 7, 0] },
   { type: "area" as const, name: "Consumption", y: [5, 6, 7, 8, 9, 9, 6] },
 ];
+
+/** Two clouds of dots, x in no order: output against irradiance, with made-up values. */
+const cloud = (gain: number, seed: number) => {
+  const x = Array.from({ length: 120 }, (_, i) => (i * seed) % 1000);
+  return { x, y: x.map((v, i) => Math.round((gain * v) / 10 + ((i * 37) % 17))) };
+};
+export const dotClouds = [
+  { type: "scatter" as const, name: "Array A", ...cloud(1, 373) },
+  { type: "scatter" as const, name: "Array B", ...cloud(0.7, 619) },
+];

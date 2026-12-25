@@ -18,7 +18,7 @@ use oviyan_core::{ConfigError, Xs};
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 11;
+pub(crate) const WASM_API_VERSION: u32 = 12;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x. Bit `i` of
@@ -325,7 +325,12 @@ impl Engine {
         // refused before any pyramid is built: they are most of the memory
         let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
         validate(cfg, &lines, &labels)?;
-        let prevalidated = self.series.iter().all(Series::x_valid);
+        // scatter x is in any order, so it does not count against the lines
+        let prevalidated = self
+            .series
+            .iter()
+            .zip(meta)
+            .all(|(s, m)| m.kind == SeriesKind::Scatter || s.x_valid());
         if prevalidated {
             // a broken x fails the build, so no pyramid is built for it; bars have none
             for (s, m) in self.series.iter_mut().zip(meta) {
@@ -415,8 +420,8 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_10() {
-        assert_eq!(WASM_API_VERSION, 11);
+    fn api_version_is_12() {
+        assert_eq!(WASM_API_VERSION, 12);
     }
 
     /// Three line series, each rising one unit, the legend on at the bottom.
@@ -646,6 +651,37 @@ mod tests {
         e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
         assert_eq!(build_it(&mut e), 0);
         assert_eq!(e.legend_meta()[3], 2);
+    }
+
+    /// A line (series 0) and a scatter (series 1) whose x is in no order.
+    fn line_and_scatter() -> Engine {
+        let mut e = Engine::default();
+        let mut blob = record(2, &[0, 0, 0, 0, 0]);
+        blob.extend(record(2, &[16, 0, 0, 0, 0]));
+        assert_eq!(e.set_options(&blob), 0);
+        e.add_slices(&[0.0, 1.0, 2.0], &[1.0, 1.0, 1.0]);
+        e.add_slices(&[2.0, 0.0, 1.0], &[9.0, 5.0, 7.0]);
+        assert_eq!(build_it(&mut e), 0);
+        e
+    }
+
+    #[test]
+    fn an_unsorted_scatter_leaves_the_line_its_pyramid() {
+        let e = line_and_scatter();
+        assert!(e.series[0].pyramid().is_some());
+        assert!(e.series[1].pyramid().is_none());
+        assert_eq!(e.legend_meta()[7], 3);
+    }
+
+    #[test]
+    fn hit_test_finds_a_scatter_dot_after_a_build() {
+        let mut e = line_and_scatter();
+        let frame = e.built.frame.as_ref().unwrap();
+        assert_eq!(frame.dots, [(1, 0), (1, 1), (1, 2)]);
+        // the point (2, 9) is the top right corner of the plot's data
+        let p = frame.plot;
+        e.hit_test(p.x + p.w - 1.0, p.y + 20.0, 1);
+        assert_eq!(&e.hits_flat()[..2], [1.0, 0.0]);
     }
 
     // the shared vectors of the extent rule (packages/chart/test/fixtures/mixed-extent.json)

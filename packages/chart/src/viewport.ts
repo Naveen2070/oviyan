@@ -48,7 +48,7 @@ function slotOf(x: ArrayLike<number> | undefined): number {
 
 /** A series as the extent rule sees it; `type` is absent for a line; an area counts as one. */
 export interface ShapeSeries {
-  type?: "line" | "area" | "bar";
+  type?: "line" | "area" | "bar" | "scatter";
   x?: ArrayLike<number> | { start: number; step: number };
   y: ArrayLike<number>;
 }

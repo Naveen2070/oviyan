@@ -11,7 +11,7 @@ export interface RegularX {
 
 export interface Series {
   id?: string; // names the series in hiddenSeries; 1 to 256 UTF-16 code units, unique, not starting with #
-  type: "line" | "area" | "bar";
+  type: "line" | "area" | "bar" | "scatter";
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
   x?: Float64Array | number[] | RegularX; // RegularX: nothing to read or copy; omitted: 0 to n-1
@@ -76,7 +76,7 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: "area" | "bar" | "line";
+  kind: "area" | "bar" | "line" | "scatter";
 }
 
 /** What a formatter is told about the x it formats. */
@@ -97,7 +97,7 @@ export interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar";
+  kind: "line" | "area" | "bar" | "scatter";
   index: number;
   x: number;
   y: number;
@@ -176,12 +176,12 @@ export function isCategory({ series, xAxis }: Partial<ChartOptions>): boolean {
 /** What is wrong with one series, as the rest of a message that starts with its name. */
 function checkSeries(s: Series): string | null {
   if (!s || typeof s !== "object") return " must be an object";
-  if (s.type !== "line" && s.type !== "area" && s.type !== "bar") return ".type must be 'line', 'area' or 'bar'";
+  if (s.type !== "line" && s.type !== "area" && s.type !== "bar" && s.type !== "scatter") return ".type must be 'line', 'area', 'bar' or 'scatter'";
   if (!isNumbers(s.y)) return ".y must be an array of numbers";
   if (s.x !== undefined && !isNumbers(s.x)) {
     const { start, step } = (s.x ?? {}) as Partial<RegularX>;
     if (s.type === "bar" || !Number.isFinite(start) || !(Number.isFinite(step) && step! > 0)) {
-      return ".x must be an array of numbers, or on a line or area { start, step } (finite, step > 0)";
+      return ".x must be an array of numbers, or on a line, area or scatter { start, step } (finite, step > 0)";
     }
   }
   if (s.name !== undefined && typeof s.name !== "string") return ".name must be a string";
@@ -421,7 +421,7 @@ export function encodeOptions(
     // axis 0 is not written, so a chart without axes encodes as it always has
     const head = axis ? 6 : 5;
     const value = record(2, head + names[i].length);
-    view.setUint8(value, (rgba === null ? 0 : 1) | (s.type === "bar" ? 2 : 0) | (axis ? 4 : 0) | (s.type === "area" ? 8 : 0));
+    view.setUint8(value, (rgba === null ? 0 : 1) | (s.type === "bar" ? 2 : 0) | (axis ? 4 : 0) | (s.type === "area" ? 8 : 0) | (s.type === "scatter" ? 16 : 0));
     view.setUint32(value + 1, rgba ?? 0, true);
     if (axis) view.setUint8(value + 5, axis);
     bytes.set(names[i], value + head);

@@ -252,3 +252,14 @@ test.describe("touch", () => {
     await expect(tip(page, id)).toBeHidden();
   });
 });
+
+test("hovering a scatter dot reports its own point, though x is unsorted", async ({ page }) => {
+  const id = await make(page, { series: [{ type: "scatter", name: "Gamma", x: [5, 1, 3], y: [2, 9, 4] }] }, { mode: "solo" });
+  // x = 1 is the leftmost dot and, at y = 9, the highest
+  await move(page, id, 0.12, 0.12);
+  await expect.poll(() => last(page, id)).not.toBeNull();
+  await expect(tip(page, id)).toContainText("9");
+  const ev = (await last(page, id))!;
+  expect(ev.x).toBe(1);
+  expect(ev.hits.map((h) => h.kind)).toEqual(["scatter"]);
+});

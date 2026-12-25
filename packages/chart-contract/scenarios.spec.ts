@@ -759,3 +759,11 @@ test("draws an area series filled", async ({ page }) => {
   expect(svg).toContain("<polyline");
   expect(await errors(page)).toEqual([]);
 });
+
+test("draws a scatter series as dots", async ({ page }) => {
+  await drawn(page, { series: [{ type: "scatter", x: [3, 1, 2], y: [3, 9, 4] }] });
+  const svg = await page.evaluate(() => window.contract.toSvg("probe"));
+  expect(svg).toContain('rx="3"');
+  expect(svg).not.toContain("<polyline");
+  expect(await errors(page)).toEqual([]);
+});

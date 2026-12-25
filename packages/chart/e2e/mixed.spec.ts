@@ -211,3 +211,26 @@ test("an area chart fills under its line, inside the plot, until it is hidden", 
   await frames(page);
   expect((await fill(page, "a1")).count).toBe(0);
 });
+
+test("a scatter chart draws a dot per point, zooms and hides", async ({ page }) => {
+  // ten points, x in no order (fewer than six cannot be zoomed)
+  await make(page, "s1", {
+    series: [{ type: "scatter", name: "a", x: [9, 1, 5, 3, 7, 0, 2, 4, 6, 8], y: [2, 4, 3, 5, 2, 3, 4, 2, 5, 3] }, { type: "line", name: "b", x: [0, 9], y: [1, 1] }],
+  });
+  const blue = async () => (await scan(page, "s1", [BLUE])).out[0]!.runs;
+  // the legend mark is outside the plot canvas: only the dots are blue, nothing between them
+  const dots = await blue();
+  expect(dots.length).toBe(10);
+  for (const [from, to] of dots) expect(to - from).toBeLessThanOrEqual(7);
+
+  const { axis } = await scan(page, "s1");
+  await page.evaluate(() => window.__h.s1.setViewport({ min: 3.5, max: 9 }));
+  await frames(page);
+  const zoomed = await blue();
+  expect(zoomed.length).toBe(6);
+  expect(zoomed[0]![0]).toBeGreaterThanOrEqual(axis - 4);
+
+  await page.locator('#s1 [aria-label=legend] button:not([aria-label^="Scroll legend"])').first().click();
+  await frames(page);
+  expect(await blue()).toEqual([]);
+});

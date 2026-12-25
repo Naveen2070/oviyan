@@ -413,10 +413,23 @@ describe("area series", () => {
 
   it("is named when the type is wrong", () => {
     const wrong = { series: [{ type: "pie", y: [1] }] } as unknown as ChartOptions;
-    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area' or 'bar'");
+    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar' or 'scatter'");
   });
 
   it("sets flag 8", () => {
     expect(Array.from(encodeOptions(area.series))).toEqual([2, 0, 5, 0, 0, 0, 8, 0, 0, 0, 0]);
+  });
+});
+
+describe("scatter series", () => {
+  const scatter: ChartOptions = { series: [{ type: "scatter", x: [2, 1], y: [1, 2] }] };
+
+  it("is accepted, with x in any order or declared as start and step", () => {
+    expect(checkOptions(scatter)).toBeNull();
+    expect(checkOptions({ series: [{ type: "scatter", x: { start: 0, step: 1 }, y: [1, 2] }] })).toBeNull();
+  });
+
+  it("sets flag 16", () => {
+    expect(Array.from(encodeOptions(scatter.series))).toEqual([2, 0, 5, 0, 0, 0, 16, 0, 0, 0, 0]);
   });
 });

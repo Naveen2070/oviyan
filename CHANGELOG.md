@@ -6,6 +6,8 @@ All notable changes to Oviyan are listed here. The format follows [Keep a Change
 
 ### Added
 
+- Area charts: `type: 'area'`, a line filled down or up to zero. Legend items and hover hits report `kind: 'area'`.
+- `Polygon` (opcode 28) in the display list, so a list with an area needs a reader of the same version ([ADR 0022](docs/adr/0022-polygon-opcode.md)).
 - `toSvg` in the lazy `@oviyan/chart/svg` entry: the drawn chart and legend as an SVG string, byte for byte as `oviyan-export` writes it.
 - `toSvg()` on the React ref and the Angular component; it returns a `Promise`.
 

@@ -27,7 +27,7 @@ oviyan/
 │   │   │   └── layout/{mod,axes,labels,line,bar,legend,chart,hit}.rs   chart layout into the builder; legend.rs also gives each item's rectangle and dims hidden ones; chart.rs routes lines, bars and mixed charts; hit.rs finds the hover hits and builds the overlay list
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs, perf_hit.rs      5M-point layout and hover hit-test perf guards (release)
-│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 10 (adds add_series_regular: evenly spaced x is sent as x0, step and y; 9 added hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
+│   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 11 (11 added the area series; adds add_series_regular: evenly spaced x is sent as x0, step and y; 9 added hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
 │   └── oviyan-export/            SVG exporter: svg(parts, options); src/{lib,svg,options,error,escape}.rs, examples/svg.rs, tests/conformance.rs and golden/*.svg (PNG/PDF later)
 ├── bench-compare/                standalone (not a workspace member): Oviyan vs uPlot, Chart.js, ECharts, Highcharts; npm install, npm run build, npm run bench, node render.mjs writes docs/COMPARISON.md
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
@@ -70,6 +70,7 @@ oviyan/
               0002 to 0019              decisions for the web layer (0018: hover overlay, 0019: legend toggle)
               0020                      SVG export
               0021                      SIMD build beside the scalar one
+              0022                      the filled polygon opcode
 └── website/                      Astro + Starlight landing page & docs site at https://oviyan.naveenr.in (demos/angular/ builds the Angular demo; fonts in public/fonts; .github/workflows/site.yml builds it with the wasm engine and deploys the static output to Vercel, DNS on Cloudflare)
 ```
 
@@ -91,8 +92,8 @@ oviyan/
 - **Rust is for cross-platform consistency, not web speed.** A Rust/WASM port of the O(n) scan was slower than the TS scan on both PC and phone. The speedup comes from the algorithm.
 - **Min/max pyramid is the default downsampler** (~1 ms at 5M points vs 4-6 ms for the scan on weak hardware). It has 16 children per node: a 5M-point build takes about 21 ms in the scalar WASM build and about 11 ms in the SIMD build (a binary tree took 72 ms and 40 MB) and a per-frame query about 1 ms. The linear scan costs about 35 ms at 5M in WASM, so it is not a cheaper first frame than building the pyramid. **M4 is opt-in** (`LineMode::M4`, `?m4` in the bench): its extra vertices dropped 22-33% of frames on a 20-sparkline dashboard; min/max dropped 0-3%.
 - **GPU backend stays deferred:** draw cost is <= 0.5 ms everywhere measured.
-- **Display list v0:** one little-endian arena, 12-word header, six opcodes (ClipRect, Restore, FillRect, Line, Polyline, Text), logical CSS pixels, y down. Version mismatch or unknown opcode rejects the whole list. Goldens are rounded text dumps. Layout is separate from the builder. Bad data becomes gaps; only invalid config returns `ConfigError`.
-- **Mixed charts:** up to 32 series, any mix of lines and bars (`layout/chart.rs` routes; bar series share one x and stand side by side in a slot; error 21 `BarXMismatch`; error 16 is reserved). Pure line and single plain bar charts keep their old layouts.
+- **Display list v0:** one little-endian arena, 12-word header, seven opcodes (ClipRect, Restore, FillRect, Line, Polyline, Polygon, Text), logical CSS pixels, y down. Version mismatch or unknown opcode rejects the whole list. Goldens are rounded text dumps. Layout is separate from the builder. Bad data becomes gaps; only invalid config returns `ConfigError`.
+- **Mixed charts:** up to 32 series, any mix of lines, areas and bars (`layout/chart.rs` routes; bar series share one x and stand side by side in a slot; error 21 `BarXMismatch`; error 16 is reserved). Pure line and single plain bar charts keep their old layouts.
 - Single-level "mip" scan was rejected (breaks x order or drops edge spikes). The crate has no `lttb` (ADR 0001).
 
 ## Commands

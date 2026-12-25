@@ -7,6 +7,7 @@ All notable changes to Oviyan are listed here. The format follows [Keep a Change
 ### Added
 
 - `toSvg` in the lazy `@oviyan/chart/svg` entry: the drawn chart and legend as an SVG string, byte for byte as `oviyan-export` writes it.
+- `toSvg()` on the React ref and the Angular component; it returns a `Promise`.
 
 ## [0.1.0] - 2026-12-23
 

@@ -36,6 +36,7 @@ export interface Handle {
   setViewport(v: { min: number; max: number }): void;
   clearViewport(): void;
   subscribe(fn: (event: Event) => void): () => void;
+  toSvg(options?: { idPrefix?: string }): Promise<string | null>;
 }
 
 export interface Framework {
@@ -65,6 +66,7 @@ export interface Contract {
   getViewport(): View;
   setViewport(v: { min: number; max: number }): void;
   clearViewport(): void;
+  toSvg(idPrefix: string): Promise<string | null>;
   /** Starts recording events into `events`; returns an id for `unlisten`. */
   listen(): number;
   unlisten(id: number): void;
@@ -132,6 +134,7 @@ export function install(framework: Framework): void {
     getViewport: () => framework.handle().getViewport(),
     setViewport: (v) => framework.handle().setViewport(v),
     clearViewport: () => framework.handle().clearViewport(),
+    toSvg: (idPrefix) => framework.handle().toSvg({ idPrefix }),
     listen() {
       const id = ++listenerId;
       listeners.set(id, framework.handle().subscribe((e) => events.push({ id, ...e })));

@@ -40,6 +40,8 @@ const view = useViewport(chart); // { min, max, seq } or undefined
 // <Chart ref={chart} series={series} /> ... chart.current?.setViewport({ min: 100, max: 200 });
 ```
 
+`await chart.current?.toSvg()` returns the drawn chart as an SVG string.
+
 ## Documentation
 
 - Docs site: <https://oviyan.naveenr.in> ([React guide](https://oviyan.naveenr.in/frameworks/react/))

@@ -13,7 +13,7 @@ import {
   PLATFORM_ID,
 } from "@angular/core";
 import type { HoverEvent, Legend, LegendItem, Series, TooltipOptions, ViewportEvent, ViewportRange, XAxis, YAxis } from "@oviyan/chart";
-import { mountChart, type ComponentOptions, type Mounted } from "@oviyan/chart/internal";
+import { mountChart, type ComponentOptions, type Mounted, type SvgOptions } from "@oviyan/chart/internal";
 import { Subject, type Observable } from "rxjs";
 
 export interface ChartError {
@@ -122,6 +122,11 @@ export class OviyanChartComponent implements OnDestroy {
   /** The legend items of the last drawn chart; empty before the first draw. */
   getLegendItems(): LegendItem[] {
     return this.chart?.getLegendItems() ?? [];
+  }
+
+  /** The drawn chart as SVG; null before the first draw. */
+  toSvg(options?: SvgOptions): Promise<string | null> {
+    return this.chart?.toSvg(options) ?? Promise.resolve(null);
   }
 
   setViewport(viewport: ViewportRange): void {

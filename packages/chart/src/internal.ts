@@ -2,4 +2,5 @@
 export { memoryBytes } from "./bridge.ts";
 export { debugViewport, invalidate, recordTimings, setDefaultHeight, viewportControl } from "./chart.ts";
 export type { View } from "./bridge.ts";
+export type { SvgOptions } from "./svg/index.ts";
 export { mountChart, type ComponentOptions, type Mounted } from "./mount.ts";

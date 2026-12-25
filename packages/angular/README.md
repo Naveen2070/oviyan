@@ -36,6 +36,8 @@ A standalone component; on a server it renders an empty element with the chart's
 
 Outputs: `chartError`, `hiddenSeriesChange`, `viewportChange` and `hover`. The instance also has `getViewport()`, `setViewport()`, `clearViewport()`, `subscribe()` and `viewport$` (an RxJS `Observable`).
 
+`await chart.toSvg()` returns the drawn chart as an SVG string.
+
 ## Documentation
 
 - Docs site: <https://oviyan.naveenr.in> ([Angular guide](https://oviyan.naveenr.in/frameworks/angular/))

@@ -2,6 +2,7 @@
 import { createChart, setDefaultHeight } from "./chart.ts";
 import { ERRORS } from "./errors.ts";
 import type { ChartOptions, Legend, LegendItem, TooltipOptions, ViewportEvent, ViewportRange } from "./options.ts";
+import type { SvgOptions } from "./svg/index.ts";
 
 /** What a component takes: every option except the creation mode, which is always 'deferred'. */
 export type ComponentOptions = Omit<ChartOptions, "mode">;
@@ -15,6 +16,8 @@ export interface Mounted {
   clearViewport(): void;
   /** The legend items of the last drawn chart; empty before the first draw. */
   getLegendItems(): LegendItem[];
+  /** The drawn chart as SVG (the code loads on first use); null before the first draw and after `destroy`. */
+  toSvg(options?: SvgOptions): Promise<string | null>;
   /** Returns the unsubscribe function; after `destroy` it does nothing. */
   subscribe(fn: (event: ViewportEvent) => void): () => void;
   destroy(): void;
@@ -151,6 +154,7 @@ export function mountChart(container: HTMLElement, options: ComponentOptions): M
     },
     getViewport: () => chart.getViewport(),
     getLegendItems: () => chart.getLegendItems(),
+    toSvg: (svg) => import("./svg/index.ts").then(({ toSvg }) => (destroyed ? null : toSvg(chart, svg))),
     setViewport: (viewport) => chart.setViewport(viewport),
     clearViewport: () => chart.clearViewport(),
     subscribe: (fn) => chart.subscribe(fn),

@@ -17,8 +17,8 @@ export interface ChartProps
   extends ComponentOptions,
     Omit<HTMLAttributes<HTMLDivElement>, keyof ComponentOptions | "children"> {}
 
-/** What a ref to a `Chart` gives: the viewport calls of the chart (see `useViewport`) and its legend items. */
-export type ChartViewportHandle = Pick<Mounted, "getViewport" | "setViewport" | "clearViewport" | "subscribe" | "getLegendItems">;
+/** What a ref to a `Chart` gives: the viewport calls of the chart (see `useViewport`), its legend items and `toSvg()`. */
+export type ChartViewportHandle = Pick<Mounted, "getViewport" | "setViewport" | "clearViewport" | "subscribe" | "getLegendItems" | "toSvg">;
 
 /**
  * An Oviyan chart. It fills its element: give it `width` and `height`, or size it with CSS. With
@@ -26,7 +26,7 @@ export type ChartViewportHandle = Pick<Mounted, "getViewport" | "setViewport" | 
  * Keep `series`, `xAxis` and `yAxis` stable (state or `useMemo`): a new object copies the data
  * again. `legend` is compared by its values; `hiddenSeries` and `defaultHiddenSeries` by their keys, in any order. `viewport` and `defaultViewport` are compared by value.
  * `tooltip` may be an inline object: only a change of its `mode` re-attaches the hover. `onHover` gets
- * the hit under the pointer, or `null`. A ref gives the viewport calls and `getLegendItems()`.
+ * the hit under the pointer, or `null`. A ref gives the viewport calls, `getLegendItems()` and `toSvg()`.
  */
 export const Chart = forwardRef<ChartViewportHandle, ChartProps>(function Chart(props, ref) {
   const {
@@ -91,6 +91,7 @@ export const Chart = forwardRef<ChartViewportHandle, ChartProps>(function Chart(
     () => ({
       getViewport: () => chart.current?.getViewport() ?? { min: 0, max: 1, seq: 0 },
       getLegendItems: () => chart.current?.getLegendItems() ?? [],
+      toSvg: (svg) => chart.current?.toSvg(svg) ?? Promise.resolve(null),
       setViewport: (v) => (chart.current ? chart.current.setViewport(v) : void (pending.current = v)),
       clearViewport: () => (chart.current ? chart.current.clearViewport() : void (pending.current = null)),
       subscribe: (fn) => {

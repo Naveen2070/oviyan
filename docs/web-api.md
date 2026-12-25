@@ -429,7 +429,7 @@ await chart.ready;
 const svg = toSvg(chart, { idPrefix: "sales" }); // string, or null before the first draw
 ```
 
-The chart and its legend as drawn now, with the zoom window and hidden series. The tooltip is not included, and a scrolled legend shows its first page. Give each chart its own `idPrefix` (letters, digits, `-`, `_`; default `oviyan`) when several SVGs go inline in one page. The output follows [`docs/svg-export.md`](svg-export.md): fonts are not embedded. The components do not expose it yet.
+The chart and its legend as drawn now, with the zoom window and hidden series. The tooltip is not included, and a scrolled legend shows its first page. Give each chart its own `idPrefix` (letters, digits, `-`, `_`; default `oviyan`) when several SVGs go inline in one page. The output follows [`docs/svg-export.md`](svg-export.md): fonts are not embedded. The React ref and the Angular component have `toSvg(options?)` too; it returns a `Promise`, because the export code loads on first use.
 
 ## Loading the engine
 
@@ -556,6 +556,7 @@ Without the entry the build still succeeds, but the chart stays blank and report
 - Changes are detected by reference. A new `series`, `xAxis` or `yAxis` object copies the data into the engine again, so keep them in state, a signal or a constant. `legend` is compared by its values, `hiddenSeries` and `defaultHiddenSeries` as sets of keys in any order (an inline array is no change). Changing an array in place is not seen.
 - `viewport` and `defaultViewport` are compared by value: a new object with equal numbers does not re-apply. `onViewportChange` and `onHiddenSeriesChange` are attached once and never cause an update. `tooltip` may be an inline object: only turning it on or off, or changing its `mode`, re-attaches the hover; the formatters and `render` are read from the latest object. `onHover` never causes an update.
 - `getLegendItems()` is on the React ref and the Angular component. It is empty before the first draw, and there is no ready event yet.
+- `await toSvg()` on the same two gives the [SVG export](#svg-export), or `null` before the first draw.
 
 ## Errors
 

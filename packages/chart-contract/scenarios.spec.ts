@@ -744,3 +744,10 @@ test("a formatX that throws is contained: the chart keeps drawing and a warning 
   expect(thrown).toEqual([]);
   expect(await errors(page)).toEqual([]);
 });
+
+test("the component's handle exports the drawn chart as SVG", async ({ page }) => {
+  await drawn(page, line);
+  const svg = await page.evaluate(() => window.contract.toSvg("probe"));
+  expect(svg).toContain("<polyline");
+  expect(svg).toContain('id="probe-clip-0"');
+});

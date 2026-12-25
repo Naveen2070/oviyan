@@ -3,7 +3,7 @@
 //! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
 //!     [--font-family <name>] -o <file.svg>
 //!
-//! Demos: line, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
+//! Demos: line, area, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
 //! `FixedWidth` measurer, so they match no real font; a real consumer lays its lists out with its
 //! own measurer and passes the family it used.
 
@@ -24,7 +24,7 @@ const REVENUE: [f32; 5] = [30.0, 70.0, 50.0, 90.0, 10.0];
 const TREND: [f32; 5] = [40.0, 45.0, 60.0, 55.0, 80.0];
 
 fn usage() -> String {
-    "usage: svg --demo <line|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
+    "usage: svg --demo <line|area|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
      [--font-family <name>] -o <file.svg>"
         .into()
 }
@@ -103,6 +103,17 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
         "mixed" => (
             vec![bar(&REVENUE), line(&TREND, "Trend")],
             &MONTHS,
+            legend(LegendLayout::Grid),
+        ),
+        "area" => (
+            named(&["Load", "Solar"])
+                .into_iter()
+                .map(|s| Series {
+                    kind: SeriesKind::Area,
+                    ..s
+                })
+                .collect(),
+            &[],
             legend(LegendLayout::Grid),
         ),
         "legend-line" => (

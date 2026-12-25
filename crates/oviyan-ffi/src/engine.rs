@@ -18,7 +18,7 @@ use oviyan_core::{ConfigError, Xs};
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 10;
+pub(crate) const WASM_API_VERSION: u32 = 11;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x. Bit `i` of
@@ -47,11 +47,7 @@ fn line_series<'a>(
             visible: hidden
                 .checked_shr(i as u32)
                 .is_none_or(|bits| bits & 1 == 0),
-            kind: if m.bar {
-                SeriesKind::Bar
-            } else {
-                SeriesKind::Line
-            },
+            kind: m.kind,
             axis: m.axis,
         })
         .collect()
@@ -187,14 +183,18 @@ impl Engine {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar).
+    /// 1 bar, 2 area).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.built
             .items
             .iter()
             .flat_map(|i| {
-                let bar = i.kind == SeriesKind::Bar;
-                [i.rgba, i.axis.into(), i.visible.into(), bar.into()]
+                let kind = match i.kind {
+                    SeriesKind::Line => 0,
+                    SeriesKind::Bar => 1,
+                    SeriesKind::Area => 2,
+                };
+                [i.rgba, i.axis.into(), i.visible.into(), kind]
             })
             .collect()
     }
@@ -314,7 +314,7 @@ impl Engine {
         let meta = &self.options.series;
         // bars read x as a slice
         for (s, m) in self.series.iter_mut().zip(meta) {
-            if m.bar {
+            if m.kind == SeriesKind::Bar {
                 s.materialize_x();
             }
         }
@@ -325,7 +325,7 @@ impl Engine {
         if prevalidated {
             // a broken x fails the build, so no pyramid is built for it; bars have none
             for (s, m) in self.series.iter_mut().zip(meta) {
-                if !m.bar {
+                if m.kind.is_path() {
                     s.ensure_pyramid();
                 }
             }
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn api_version_is_10() {
-        assert_eq!(WASM_API_VERSION, 10);
+        assert_eq!(WASM_API_VERSION, 11);
     }
 
     /// Three line series, each rising one unit, the legend on at the bottom.
@@ -632,6 +632,15 @@ mod tests {
         assert_eq!(m.len(), 8);
         assert_eq!((m[3], m[7]), (1, 0));
         assert_eq!((m[1], m[2]), (0, 1));
+    }
+
+    #[test]
+    fn legend_meta_marks_an_area() {
+        let mut e = Engine::default();
+        assert_eq!(e.set_options(&record(2, &[8, 0, 0, 0, 0])), 0);
+        e.add_slices(&[0.0, 1.0], &[1.0, 2.0]);
+        assert_eq!(build_it(&mut e), 0);
+        assert_eq!(e.legend_meta()[3], 2);
     }
 
     // the shared vectors of the extent rule (packages/chart/test/fixtures/mixed-extent.json)

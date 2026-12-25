@@ -2,8 +2,10 @@
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem, RegularX } from "./options.ts";
 
+const KINDS = ["line", "bar", "area"] as const;
+
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 10;
+export const WASM_API_VERSION = 11;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -240,14 +242,14 @@ export class Bridge {
 
   #readItems(): BridgeItem[] {
     const [units, meta] = [this.#chart.legend_units(), this.#chart.legend_meta()];
-    // four words per item: colour, axis, visible, kind (0 line, 1 bar)
+    // four words per item: colour, axis, visible, kind (0 line, 1 bar, 2 area)
     return this.#chart.legend_names().map((name, i) => ({
       name,
       color: `#${meta[4 * i].toString(16).padStart(8, "0")}`,
       unit: units[i],
       axis: meta[4 * i + 1],
       visible: meta[4 * i + 2] === 1,
-      kind: meta[4 * i + 3] === 1 ? ("bar" as const) : ("line" as const),
+      kind: KINDS[meta[4 * i + 3]!] ?? "line",
     }));
   }
 

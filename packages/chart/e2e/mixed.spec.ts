@@ -168,3 +168,46 @@ test("a single bar with a legend shows the legend", async ({ page }) => {
   });
   expect(blue).toBeGreaterThan(60); // 12 x 8 = 96 px
 });
+
+/** Pixels of the chart canvas by column: see-through series blue (the fill) and solid series blue (the line). */
+const fill = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const c = document.querySelector<HTMLCanvasElement>(`#${id} canvas`)!;
+    const { data } = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
+    const blue = (i: number) => Math.abs(data[i] - 0x2c) < 12 && Math.abs(data[i + 1] - 0x52) < 12 && Math.abs(data[i + 2] - 0x82) < 12;
+    let count = 0;
+    let left = c.width;
+    for (let i = 0; i < data.length; i += 4)
+      if (blue(i) && data[i + 3] > 40 && data[i + 3] < 90) {
+        count++;
+        left = Math.min(left, (i / 4) % c.width);
+      }
+    // the middle column, top to bottom: f fill, l line
+    const x = Math.floor(c.width / 2);
+    let middle = "";
+    for (let y = 0; y < c.height; y++) {
+      const i = 4 * (y * c.width + x);
+      if (blue(i)) middle += data[i + 3] > 200 ? "l" : data[i + 3] > 40 && data[i + 3] < 90 ? "f" : "";
+    }
+    return { count, left: left / devicePixelRatio, middle };
+  }, id);
+
+test("an area chart fills under its line, inside the plot, until it is hidden", async ({ page }) => {
+  await make(page, "a1", { series: [{ type: "area", name: "a", y: [2, 4, 3] }, { type: "line", name: "b", y: [1, 1.5, 1] }] });
+  const drawn = await fill(page, "a1");
+  expect(drawn.count).toBeGreaterThan(1000);
+  // nothing filled above the line, the fill below it
+  expect(drawn.middle).toMatch(/^l+f+$/);
+  expect(await page.evaluate(() => (window.__h.a1 as unknown as { getLegendItems(): { kind: string }[] }).getLegendItems()[0]!.kind)).toBe("area");
+
+  const { axis } = await scan(page, "a1");
+  await page.evaluate(() => window.__h.a1.setViewport({ min: 0.5, max: 1.5 }));
+  await frames(page);
+  const zoomed = await fill(page, "a1");
+  expect(zoomed.count).toBeGreaterThan(1000);
+  expect(zoomed.left).toBeGreaterThanOrEqual(axis);
+
+  await page.locator('#a1 [aria-label=legend] button:not([aria-label^="Scroll legend"])').first().click();
+  await frames(page);
+  expect((await fill(page, "a1")).count).toBe(0);
+});

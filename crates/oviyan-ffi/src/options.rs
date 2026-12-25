@@ -4,7 +4,9 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use oviyan_core::ConfigError;
-use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Side, YAxis};
+use oviyan_core::layout::{
+    ChartConfig, Legend, LegendLayout, LegendPosition, SeriesKind, Side, YAxis,
+};
 
 /// Series colour, `u32` as `0xRRGGBBAA`. Tags are never reused or renumbered.
 const TAG_SERIES_COLOR: u16 = 1;
@@ -27,6 +29,7 @@ const TAG_X_AXIS: u16 = 7;
 const FLAG_HAS_COLOR: u8 = 1;
 const FLAG_BAR: u8 = 2;
 const FLAG_HAS_AXIS: u8 = 4;
+const FLAG_AREA: u8 = 8;
 
 const AXIS_HAS_MIN: u8 = 1;
 const AXIS_HAS_MAX: u8 = 2;
@@ -37,7 +40,7 @@ const AXIS_HAS_LABEL_WIDTH: u8 = 8;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SeriesMeta {
     pub rgba: Option<u32>,
-    pub bar: bool,
+    pub kind: SeriesKind,
     pub axis: u8,
     pub name: String,
 }
@@ -53,9 +56,15 @@ pub(crate) struct Options {
 fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     let (&flags, rest) = value.split_first()?;
     let (rgba, name) = rest.split_first_chunk::<4>()?;
-    if flags & !(FLAG_HAS_COLOR | FLAG_BAR | FLAG_HAS_AXIS) != 0 {
+    if flags & !(FLAG_HAS_COLOR | FLAG_BAR | FLAG_HAS_AXIS | FLAG_AREA) != 0 {
         return None;
     }
+    let kind = match (flags & FLAG_BAR != 0, flags & FLAG_AREA != 0) {
+        (false, false) => SeriesKind::Line,
+        (true, false) => SeriesKind::Bar,
+        (false, true) => SeriesKind::Area,
+        (true, true) => return None,
+    };
     let (axis, name) = if flags & FLAG_HAS_AXIS != 0 {
         let (&axis, name) = name.split_first()?;
         (axis, name)
@@ -64,7 +73,7 @@ fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     };
     Some(SeriesMeta {
         rgba: (flags & FLAG_HAS_COLOR != 0).then(|| u32::from_le_bytes(*rgba)),
-        bar: flags & FLAG_BAR != 0,
+        kind,
         axis,
         name: std::str::from_utf8(name).ok()?.to_owned(),
     })
@@ -212,13 +221,13 @@ mod tests {
         let want = [
             SeriesMeta {
                 rgba: Some(0x2C5282FF),
-                bar: false,
+                kind: SeriesKind::Line,
                 axis: 0,
                 name: "a".into(),
             },
             SeriesMeta {
                 rgba: None,
-                bar: true,
+                kind: SeriesKind::Bar,
                 axis: 0,
                 name: "ஓ".into(),
             },
@@ -227,11 +236,19 @@ mod tests {
     }
 
     #[test]
+    fn flag_eight_is_an_area() {
+        let (r, out) = decoded(&series(8, 0, b""));
+        assert_eq!(r, Ok(()));
+        assert_eq!(out.series[0].kind, SeriesKind::Area);
+    }
+
+    #[test]
     fn bad_series_record_is_refused() {
         let short = record(2, &[0; 4]);
-        let flags = series(0b1000, 0, b"");
+        let flags = series(0b1_0000, 0, b"");
+        let bar_and_area = series(0b1010, 0, b"");
         let text = series(0, 0, &[0xFF, 0xFE]);
-        for bad in [short, flags, text] {
+        for bad in [short, flags, bar_and_area, text] {
             let b = [color(0x11223344), series(0, 0, b"ok"), bad].concat();
             let (r, out) = decoded(&b);
             assert_eq!(r, Err(ConfigError::OptionsBadValue), "{b:?}");

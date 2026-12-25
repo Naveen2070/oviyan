@@ -1495,7 +1495,7 @@ describe("hover access", () => {
 
   it("speaks wasm API 10", async () => {
     const { bridge } = await setup();
-    expect(bridge.WASM_API_VERSION).toBe(10);
+    expect(bridge.WASM_API_VERSION).toBe(11);
   });
 
   it("hitTest has no hit before a build", async () => {

@@ -401,3 +401,22 @@ describe("hidden series options", () => {
     expect(checkOptions(two({ legend: { toggle: "yes" as unknown as boolean } }))).toMatch(/legend\.toggle/);
   });
 });
+
+describe("area series", () => {
+  const area: ChartOptions = { series: [{ type: "area", y: [1, 2] }] };
+
+  it("is accepted, with x declared as start and step like a line", () => {
+    expect(checkOptions(area)).toBeNull();
+    expect(checkOptions({ series: [{ type: "area", x: { start: 0, step: 1 }, y: [1, 2] }] })).toBeNull();
+    expect(checkOptions({ series: [{ type: "area", x: [0, 1], y: [1, 2] }] })).toBeNull();
+  });
+
+  it("is named when the type is wrong", () => {
+    const wrong = { series: [{ type: "pie", y: [1] }] } as unknown as ChartOptions;
+    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area' or 'bar'");
+  });
+
+  it("sets flag 8", () => {
+    expect(Array.from(encodeOptions(area.series))).toEqual([2, 0, 5, 0, 0, 0, 8, 0, 0, 0, 0]);
+  });
+});

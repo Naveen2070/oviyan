@@ -751,3 +751,11 @@ test("the component's handle exports the drawn chart as SVG", async ({ page }) =
   expect(svg).toContain("<polyline");
   expect(svg).toContain('id="probe-clip-0"');
 });
+
+test("draws an area series filled", async ({ page }) => {
+  await drawn(page, { series: [{ type: "area", y: [3, 9, 4, 12, 7] }] });
+  const svg = await page.evaluate(() => window.contract.toSvg("probe"));
+  expect(svg).toContain("<polygon");
+  expect(svg).toContain("<polyline");
+  expect(await errors(page)).toEqual([]);
+});

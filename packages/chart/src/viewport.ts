@@ -46,9 +46,9 @@ function slotOf(x: ArrayLike<number> | undefined): number {
   return Number.isFinite(gap) ? gap : 1;
 }
 
-/** A series as the extent rule sees it; `type` is absent for a line. */
+/** A series as the extent rule sees it; `type` is absent for a line; an area counts as one. */
 export interface ShapeSeries {
-  type?: "line" | "bar";
+  type?: "line" | "area" | "bar";
   x?: ArrayLike<number> | { start: number; step: number };
   y: ArrayLike<number>;
 }

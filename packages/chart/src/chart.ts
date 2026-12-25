@@ -113,7 +113,7 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
           ? s.x
           : Float64Array.from(s.x);
     // found here so that the extent below is read from two numbers; a bar keeps its array
-    const dx = s.type === "line" && "length" in x && x.length > 1 && x.length === y.length ? step(x) : 0;
+    const dx = s.type !== "bar" && "length" in x && x.length > 1 && x.length === y.length ? step(x) : 0;
     return { x: dx ? { start: (x as Float64Array)[0]!, step: dx } : x, y };
   });
   const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options), time);

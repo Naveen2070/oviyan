@@ -2,6 +2,7 @@
 
 pub(crate) mod axes;
 pub mod bar;
+pub mod candle;
 pub mod chart;
 pub mod hit;
 pub mod labels;
@@ -49,6 +50,8 @@ pub enum SeriesKind {
     Area,
     /// A dot at each point; x may be in any order.
     Scatter,
+    /// Open, high, low and close at each x; `Series::y` is the close and `Series::candles` the rest.
+    Candlestick,
 }
 
 impl SeriesKind {
@@ -126,6 +129,17 @@ pub struct Series<'a> {
     pub kind: SeriesKind,
     /// Index into `ChartConfig::y_axes`; 0 when no axes are listed.
     pub axis: u8,
+    /// Set for a candlestick series.
+    pub candles: Option<candle::Candles<'a>>,
+}
+
+/// The colour series `i` is drawn in (its rising colour for a candlestick).
+pub(crate) fn series_rgba(s: &Series, i: usize) -> u32 {
+    s.rgba.unwrap_or(if s.kind == SeriesKind::Candlestick {
+        candle::CANDLE_UP_RGBA
+    } else {
+        PALETTE[i % PALETTE.len()]
+    })
 }
 
 /// A time x axis: x is epoch milliseconds, ticks fall on calendar boundaries of the local time

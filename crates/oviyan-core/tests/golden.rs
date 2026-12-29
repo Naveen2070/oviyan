@@ -1,6 +1,7 @@
 #[macro_use]
 mod common;
 
+use oviyan_core::Xs;
 use oviyan_core::dl::Builder;
 use oviyan_core::dl::ops::{FLAG_CLAMPED, HAlign, VAlign};
 use oviyan_core::downsample::{LineMode, Pyramid};
@@ -10,6 +11,7 @@ use oviyan_core::layout::legend::build_chart;
 use oviyan_core::layout::line::{LineScratch, build_line, build_lines};
 use oviyan_core::layout::{
     ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind, Side, TimeAxis, YAxis,
+    candle::{CandleData, Candles},
 };
 use oviyan_core::text::FixedWidth;
 use std::rc::Rc;
@@ -186,6 +188,7 @@ fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         visible: true,
         kind: SeriesKind::Line,
         axis: 0,
+        candles: None,
     }
 }
 
@@ -491,6 +494,7 @@ fn part<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         visible: true,
         kind,
         axis: 0,
+        candles: None,
     }
 }
 
@@ -788,6 +792,7 @@ fn area_chart(ys: &[Vec<f32>]) -> Vec<u8> {
             visible: true,
             kind: SeriesKind::Area,
             axis: 0,
+            candles: None,
         })
         .collect();
     let (mut b, mut s) = (Builder::new(), LineScratch::default());
@@ -830,6 +835,7 @@ fn scatter_basic() {
             visible: true,
             kind: SeriesKind::Scatter,
             axis: 0,
+            candles: None,
         },
         Series {
             x: oviyan_core::Xs::Slice(&x),
@@ -840,6 +846,7 @@ fn scatter_basic() {
             visible: true,
             kind: SeriesKind::Scatter,
             axis: 0,
+            candles: None,
         },
         Series {
             x: oviyan_core::Xs::Slice(&line_x),
@@ -850,7 +857,59 @@ fn scatter_basic() {
             visible: true,
             kind: SeriesKind::Line,
             axis: 0,
+            candles: None,
         },
     ];
     assert_golden!("scatter_basic", mixed_chart(&small(1.0), &series, &[]));
+}
+
+#[test]
+fn candlestick_basic() {
+    // open, high, low, close; the fourth row has no close, so it is a gap
+    let rows: [(f32, f32, f32, f32); 6] = [
+        (20.0, 26.0, 18.0, 24.0),
+        (24.0, 27.0, 21.0, 22.0),
+        (22.0, 30.0, 22.0, 29.0),
+        (29.0, 31.0, 25.0, f32::NAN),
+        (28.0, 29.0, 19.0, 21.0),
+        (21.0, 25.0, 20.0, 21.0),
+    ];
+    let data = CandleData::new(
+        rows.iter().map(|r| r.0).collect(),
+        rows.iter().map(|r| r.1).collect(),
+        rows.iter().map(|r| r.2).collect(),
+        rows.iter().map(|r| r.3).collect(),
+    )
+    .unwrap();
+    let x: Vec<f64> = (0..6).map(f64::from).collect();
+    let average = [22.0, 23.0, 25.0, 26.0, 24.0, 22.0];
+    let series = [
+        Series {
+            x: Xs::Slice(&x),
+            y: data.close(),
+            pyr: None,
+            rgba: None,
+            name: "price",
+            visible: true,
+            kind: SeriesKind::Candlestick,
+            axis: 0,
+            candles: Some(Candles {
+                data: &data,
+                down_rgba: None,
+                ohlc: false,
+            }),
+        },
+        Series {
+            x: Xs::Slice(&x),
+            y: &average,
+            pyr: None,
+            rgba: None,
+            name: "average",
+            visible: true,
+            kind: SeriesKind::Line,
+            axis: 0,
+            candles: None,
+        },
+    ];
+    assert_golden!("candlestick_basic", mixed_chart(&small(1.0), &series, &[]));
 }

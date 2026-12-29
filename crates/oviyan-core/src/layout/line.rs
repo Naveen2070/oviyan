@@ -3,9 +3,9 @@
 use super::bar::BAR_PADDING;
 use super::{
     ChartConfig, GRID_STROKE, LABEL_GAP, PAD, PALETTE, Rect, SERIES_STROKE, Series, SeriesKind,
-    Side, YAxis, inside, plot_box, tick_step, validate_view, widen, y_label_rows,
+    Side, YAxis, inside, plot_box, series_rgba, tick_step, validate_view, widen, y_label_rows,
 };
-use super::{axes, labels, scatter};
+use super::{axes, candle, labels, scatter};
 use crate::dl::Builder;
 use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, HAlign, VAlign};
 use crate::downsample::{Pyramid, Window, query, scan};
@@ -140,6 +140,7 @@ fn single<'a>(
         visible: true,
         kind: SeriesKind::Line,
         axis: 0,
+        candles: None,
     }
 }
 
@@ -286,6 +287,17 @@ pub(crate) fn frame(
             .reduce(|(a, b), (c, d)| (a.min(c), b.max(d))),
         _ => ends,
     };
+    // candles add half a spacing past their first and last rows
+    let categories = bars.is_some_and(|bs| !bs.labels.is_empty());
+    let ends = shown()
+        .filter(|s| s.kind == SeriesKind::Candlestick)
+        .filter_map(|s| {
+            let pad = candle::spacing(s, categories) / 2.0;
+            Some((s.x.first()? - pad, s.x.last()? + pad))
+        })
+        .filter(|&(a, b)| a.is_finite() && b.is_finite() && a <= b)
+        .chain(ends)
+        .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
     let (x0, x1) = widen(cfg.x_domain.or(ends).unwrap_or((0.0, 1.0)), f64::MAX);
 
     // no axes listed: one left axis, taking the config's y domain
@@ -327,6 +339,13 @@ pub(crate) fn frame(
                         s.pyr.unwrap_or(&linear).visible_minmax(s.y, lo, hi)
                     })
                     .chain(scatter::y_extent(series, i, x0, x1))
+                    .chain(
+                        shown()
+                            .filter(|s| {
+                                s.kind == SeriesKind::Candlestick && usize::from(s.axis) == i
+                            })
+                            .filter_map(|s| candle::extent(s, categories, x0, x1)),
+                    )
                     .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
             };
             // a finite bar of this axis in the window joins the extent and keeps 0 inside; bars that are
@@ -558,7 +577,7 @@ pub(crate) fn frame(
                 .enumerate()
                 .find(|(_, s)| s.visible && usize::from(s.axis) == i);
             let rgba = match first {
-                Some((k, s)) if cfg.color_units => s.rgba.unwrap_or(PALETTE[k % PALETTE.len()]),
+                Some((k, s)) if cfg.color_units => series_rgba(s, k),
                 _ => cfg.text_rgba,
             };
             b.text(tx, PAD, font, rgba, 0, h, VAlign::Top, &a.axis.unit);
@@ -1244,6 +1263,7 @@ mod tests {
             visible: true,
             kind: SeriesKind::Line,
             axis: 0,
+            candles: None,
         }
     }
 

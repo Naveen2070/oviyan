@@ -35,6 +35,7 @@ fn main() {
         visible: true,
         kind: SeriesKind::Scatter,
         axis: 0,
+        candles: None,
     }];
     let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
     let m = FixedWidth::default();

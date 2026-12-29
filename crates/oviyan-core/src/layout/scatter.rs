@@ -183,6 +183,7 @@ mod tests {
             visible: true,
             kind: SeriesKind::Scatter,
             axis: 0,
+            candles: None,
         }
     }
 

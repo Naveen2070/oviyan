@@ -337,7 +337,9 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
                 // the anchor is set in grouped mode only
                 cx.dot_cand(si, s, anchor_px)
             }
-            SeriesKind::Line | SeriesKind::Area | SeriesKind::Scatter => None,
+            SeriesKind::Line | SeriesKind::Area | SeriesKind::Scatter | SeriesKind::Candlestick => {
+                None
+            }
         };
         // grouped lines must lie within reach of the anchor column
         let near_anchor = |c: &Cand| match (mode, anchor_px) {
@@ -421,6 +423,7 @@ mod tests {
             visible: true,
             kind,
             axis: 0,
+            candles: None,
         }
     }
     fn line<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {

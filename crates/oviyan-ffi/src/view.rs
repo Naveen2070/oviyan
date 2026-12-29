@@ -104,6 +104,7 @@ mod tests {
                 visible: true,
                 kind: SeriesKind::Line,
                 axis,
+                candles: None,
             })
             .collect();
         let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
@@ -200,6 +201,7 @@ mod tests {
             visible: true,
             kind,
             axis,
+            candles: None,
         };
         let series = [mk(SeriesKind::Bar, 0), mk(SeriesKind::Line, 1)];
         let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());

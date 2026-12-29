@@ -2,6 +2,7 @@
 //! everything else to the mixed path.
 
 use super::bar::{BarLayout, Bars, build_bar, group_rect, spread};
+use super::candle::{CandleMark, draw_candles};
 use super::legend::{
     ChartLayout, LegendBox, LegendItem, build_chart, build_chart_prevalidated, compose,
 };
@@ -52,6 +53,8 @@ pub struct MixedLayout {
     pub items: Vec<LegendItem>,
     /// The scatter dots drawn, as (series, index), in draw order.
     pub dots: Vec<(u32, u32)>,
+    /// The candles drawn, in draw order.
+    pub candles: Vec<CandleMark>,
 }
 
 #[derive(Debug)]
@@ -109,6 +112,20 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
         }
         if s.y.len() > MAX_SERIES_LEN {
             return Err(TooManyItems);
+        }
+    }
+    let candlestick = |s: &Series| s.kind == SeriesKind::Candlestick;
+    if series.iter().any(candlestick) {
+        use SeriesKind::{Area, Bar, Scatter};
+        if series
+            .iter()
+            .any(|s| matches!(s.kind, Bar | Area | Scatter))
+        {
+            return Err(CandlestickMix);
+        }
+        let short = |s: &Series| s.candles.is_none_or(|c| c.data.close().len() != s.y.len());
+        if series.iter().any(|s| candlestick(s) && short(s)) {
+            return Err(LengthMismatch);
         }
     }
     // grouped bars share one length (and, checked in `build`, one x)
@@ -184,7 +201,9 @@ pub fn build(
                 // x of a category bar is never read; the lines carry the index
                 for s in series {
                     // scatter x is in any order, and a bad value only skips its point
-                    if s.kind != SeriesKind::Scatter && (labels.is_empty() || s.kind.is_path()) {
+                    let read =
+                        labels.is_empty() || s.kind.is_path() || s.kind == SeriesKind::Candlestick;
+                    if s.kind != SeriesKind::Scatter && read {
                         s.x.validate()?;
                     }
                 }
@@ -226,7 +245,8 @@ pub fn build(
                     SeriesKind::Line => 1,
                     SeriesKind::Area => 2,
                     // bars are counted below; dots take what is left
-                    SeriesKind::Bar | SeriesKind::Scatter => 0,
+                    // candles cannot stand beside bars, so they are not counted against them
+                    SeriesKind::Bar | SeriesKind::Scatter | SeriesKind::Candlestick => 0,
                 })
                 .sum();
             let room = MAX_BARS.saturating_sub(lines.saturating_mul(cfg.width as usize));
@@ -246,11 +266,13 @@ pub fn build(
                             legend: None,
                             items: Vec::new(),
                             dots: Vec::new(),
+                            candles: Vec::new(),
                         });
                     }
                     Framed::Ready(f) => f,
                 };
                 draw_bars(series, &set, &f, b);
+                let candles = draw_candles(series, &f, !labels.is_empty(), b);
                 draw_lines(c, series, &f, scratch, b)?;
                 let dots = draw_scatter(series, &f, b);
                 Ok(MixedLayout {
@@ -262,6 +284,7 @@ pub fn build(
                     legend: None,
                     items: Vec::new(),
                     dots,
+                    candles,
                 })
             })?;
             laid.legend = legend_box;
@@ -325,6 +348,7 @@ mod tests {
             visible: true,
             kind,
             axis: 0,
+            candles: None,
         }
     }
 

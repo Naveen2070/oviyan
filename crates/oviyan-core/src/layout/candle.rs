@@ -135,10 +135,19 @@ fn rows_near(s: &Series, x0: f64, x1: f64, pad: f64) -> (usize, usize) {
     (lo, hi.max(lo))
 }
 
-/// The least low and greatest high of the rows drawn in the window; `None` without a valid row.
-pub(crate) fn extent(s: &Series, categories: bool, x0: f64, x1: f64) -> Option<(f32, f32)> {
+/// The least low and greatest high of the rows that can show in the window; `None` without a valid
+/// row. A row past an end counts for half a spacing, but no more than a widest body across a chart
+/// `width` px wide, so a spacing far wider than the window adds no rows that are not drawn.
+pub(crate) fn extent(
+    s: &Series,
+    categories: bool,
+    x0: f64,
+    x1: f64,
+    width: f64,
+) -> Option<(f32, f32)> {
     let data = s.candles?.data;
-    let (lo, hi) = rows_near(s, x0, x1, spacing(s, categories) / 2.0);
+    let pad = (spacing(s, categories) / 2.0).min((x1 - x0) * BODY_PX.1 / width);
+    let (lo, hi) = rows_near(s, x0, x1, pad);
     let (bottom, _) = data.min.visible_minmax(&data.low, lo, hi)?;
     let (_, top) = data.max.visible_minmax(&data.high, lo, hi)?;
     Some((bottom, top))
@@ -283,10 +292,22 @@ pub(crate) fn draw_candles(
             let (mut i, hi) = rows_near(s, f.x0, f.x1, (g / 2.0).min(width));
             while i < hi {
                 let Some(x) = s.x.get(i) else { break };
-                let cell = (x / width).floor();
-                let end =
-                    s.x.count_below((cell + 1.0) * width, false)
-                        .clamp(i + 1, hi);
+                let mut cell = (x / width).floor();
+                let below = |c: f64| s.x.count_below((c + 1.0) * width, false);
+                let mut end = below(cell).clamp(i + 1, hi);
+                // an end cell that the plot edge would cut joins its neighbour, so none overlap
+                let mid = |c: f64| f.x.map((c + 0.5) * width);
+                if i == 0 && end < hi && x >= f.x0 && mid(cell) < sheet.l + 1.5 {
+                    cell += 1.0;
+                    end = below(cell).clamp(end, hi);
+                }
+                if end < hi
+                    && hi == s.y.len()
+                    && mid(cell + 1.0) > sheet.r - 1.5
+                    && s.x.get(hi - 1).is_some_and(|v| v <= f.x1)
+                {
+                    end = hi;
+                }
                 let (from, to) = data.max.ends(i, end - 1);
                 if let (Some(first), Some(last)) = (from, to)
                     && let Some((_, high)) = data.max.visible_minmax(&data.high, i, end)
@@ -598,6 +619,58 @@ mod tests {
         let (m, _) = run(&cfg, &[candles(&X, &few)]);
         assert_eq!(m.candles.len(), 1);
         assert_eq!(m.candles[0].rows, 3);
+    }
+
+    #[test]
+    fn merged_end_candles_do_not_overlap_their_neighbour() {
+        for n in [997, 5_000, 99_991] {
+            let (_, d) = many(n);
+            let x: Vec<f64> = (0..n).map(|i| 1.69e12 + i as f64 * 86_400_000.0).collect();
+            for width in [640.0, 800.0, 803.0] {
+                let cfg = ChartConfig {
+                    width,
+                    ..Default::default()
+                };
+                let (m, _) = run(&cfg, &[candles(&x, &d)]);
+                if m.candles.iter().all(|c| c.rows == 1) {
+                    continue;
+                }
+                for w in m.candles.windows(2) {
+                    let gap = w[1].cx - w[0].cx;
+                    assert!(gap > CANDLE_CELL_PX - 0.01, "n {n} w {width}: {gap}");
+                }
+                assert_eq!(m.candles.iter().map(|c| c.rows).sum::<u32>(), n as u32);
+            }
+        }
+    }
+
+    #[test]
+    fn rows_far_outside_the_window_leave_the_y_range() {
+        // 300 daily rows set a wide spacing, then minute rows: flat around the window, high away
+        let x: Vec<f64> = (0..300)
+            .map(|i| f64::from(i) * 1440.0)
+            .chain((0..3000).map(|i| 432_000.0 + f64::from(i)))
+            .collect();
+        let rows: Vec<(f32, f32, f32, f32)> = x
+            .iter()
+            .map(|&v| {
+                let p = if (433_480.0..433_620.0).contains(&v) {
+                    100.0
+                } else {
+                    700.0
+                };
+                (p, p + 1.0, p - 1.0, p)
+            })
+            .collect();
+        let d = data(&rows);
+        let cfg = ChartConfig {
+            x_domain: Some((433_500.0, 433_600.0)),
+            ..Default::default()
+        };
+        let (m, list) = run(&cfg, &[candles(&x, &d)]);
+        let y = m.axes[0].y;
+        assert!(y.d0 > 90.0 && y.d1 < 110.0, "{} {}", y.d0, y.d1);
+        assert!(!all(&list).is_empty());
     }
 
     #[test]

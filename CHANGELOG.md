@@ -6,7 +6,8 @@ All notable changes to Oviyan are listed here. The format follows [Keep a Change
 
 ### Added
 
-- Heatmap charts: `type: 'heatmap'` with `columns`, `rows` and `colorScale` (sequential or diverging), a colour key and a tooltip per cell. A grid too fine for the plot is merged into blocks of their mean. A heatmap is the only series of its chart (error 23). The wasm API version is 14. Very large grids redraw slowly: about a second at 700 x 700 cells.
+- Heatmap charts: `type: 'heatmap'` with `columns`, `rows` and `colorScale` (sequential or diverging), a colour key and a tooltip per cell. A grid too fine for the plot is merged into blocks of their mean. A heatmap is the only series of its chart (error 23). The wasm API version is 14. On a desktop PC, 700 x 700 cells redraw in about 50 ms.
+- The web player draws a large batch of solid rectangles as one image where the picture is the same to the pixel.
 - Candlestick charts: `type: 'candlestick'` with `open`, `high`, `low` and `y` (the close), drawn as candles or, with `style: 'ohlc'`, as OHLC bars. Dense data is merged into one candle per 4 pixels. A candlestick shares a chart with lines only (error 22). The wasm API version is 13.
 - Area charts: `type: 'area'`, a line filled down or up to zero. Legend items and hover hits report `kind: 'area'`.
 - `Polygon` (opcode 28) in the display list, so a list with an area needs a reader of the same version ([ADR 0022](docs/adr/0022-polygon-opcode.md)).

@@ -10,16 +10,16 @@ How the Canvas 2D player (`packages/chart/src/player.ts`) draws a [display list]
 
 ## Operations
 
-| Operation   | Rule                                                                                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ClipRect`  | save, then clip to the rectangle                                                                                                                     |
-| `Restore`   | restore the latest clip; one with no open clip is ignored. Clips left open are closed at the end                                                     |
-| `FillRect`  | `roundRect` when `radius` > 0, otherwise `fillRect`                                                                                                  |
-| `RectBatch` | each rectangle as a `FillRect`. With a radius, consecutive ones of one colour share one path and one fill; with radius 0, each is its own `fillRect` |
-| `Line`      | butt caps; not drawn when the width is 0                                                                                                             |
-| `Polyline`  | round joins; round caps when flag bit 0 is set, otherwise butt; skipped with fewer than 2 points or zero width                                       |
-| `Polygon`   | the closed path filled with `rgba`, nonzero rule; skipped with fewer than 3 points                                                                   |
-| `Text`      | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif`                                                             |
+| Operation   | Rule                                                                                                                                                                                                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ClipRect`  | save, then clip to the rectangle                                                                                                                                                                                                                                                                            |
+| `Restore`   | restore the latest clip; one with no open clip is ignored. Clips left open are closed at the end                                                                                                                                                                                                            |
+| `FillRect`  | `roundRect` when `radius` > 0, otherwise `fillRect`                                                                                                                                                                                                                                                         |
+| `RectBatch` | each rectangle as a `FillRect`. With a radius, consecutive ones of one colour share one path and one fill; with radius 0, each is its own `fillRect`, except that more than 4,096 opaque ones with every edge on a device pixel are written into one image and drawn with one `drawImage`, the same picture |
+| `Line`      | butt caps; not drawn when the width is 0                                                                                                                                                                                                                                                                    |
+| `Polyline`  | round joins; round caps when flag bit 0 is set, otherwise butt; skipped with fewer than 2 points or zero width                                                                                                                                                                                              |
+| `Polygon`   | the closed path filled with `rgba`, nonzero rule; skipped with fewer than 3 points                                                                                                                                                                                                                          |
+| `Text`      | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif`                                                                                                                                                                                                                    |
 
 - `dash_id` other than 0 draws solid.
 - A `Polyline` of two equal points with round caps draws a filled circle whose diameter is the stroke width. The overlay uses it for hover markers.

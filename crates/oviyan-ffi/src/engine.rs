@@ -8,6 +8,7 @@ use crate::view::View;
 use oviyan_core::dl::Builder;
 use oviyan_core::layout::candle::{CandleMark, Candles};
 use oviyan_core::layout::chart::{Laid, build, validate};
+use oviyan_core::layout::heatmap::{ColorScale, Heat, HeatLayout};
 use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
 use oviyan_core::layout::legend::{LegendBox, LegendItem, legend_items};
 use oviyan_core::layout::line::LineScratch;
@@ -19,7 +20,7 @@ use oviyan_core::{ConfigError, Xs};
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 13;
+pub(crate) const WASM_API_VERSION: u32 = 14;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x. Bit `i` of
@@ -30,6 +31,7 @@ fn line_series<'a>(
     index_x: &'a [f64],
     categories: bool,
     hidden: u32,
+    row_names: &'a [&'a str],
 ) -> Vec<LineSeries<'a>> {
     series
         .iter()
@@ -55,7 +57,18 @@ fn line_series<'a>(
                 down_rgba: m.down_rgba,
                 ohlc: m.ohlc,
             }),
-            heat: None,
+            heat: s
+                .heat()
+                .filter(|_| m.kind == SeriesKind::Heatmap)
+                .map(|h| Heat {
+                    data: &h.data,
+                    x0: h.x0,
+                    dx: h.dx,
+                    row_names,
+                    y0: h.y0,
+                    dy: h.dy,
+                    scale: h.scale,
+                }),
         })
         .collect()
 }
@@ -74,6 +87,8 @@ pub(crate) struct Built {
     pub dots: Vec<(u32, u32)>,
     /// The candles drawn, moved into `frame` after the build.
     pub candles: Vec<CandleMark>,
+    /// Where a heatmap's cells are, moved into `frame` after the build.
+    pub heat: Option<HeatLayout>,
     /// What `hit_test` needs; `None` after a failed build.
     pub frame: Option<HitFrame>,
 }
@@ -84,6 +99,8 @@ pub(crate) struct Engine {
     /// One per series, in the order of `options.series`.
     pub series: Vec<Series>,
     pub labels: Vec<String>,
+    /// The row names of a heatmap; empty for numbered rows.
+    pub row_labels: Vec<String>,
     /// 0..labels.len() as x, kept while the label count stays the same.
     pub index_x: Vec<f64>,
     /// The host time zone offset and tick labels, used when the options ask for a time axis.
@@ -167,6 +184,60 @@ impl Engine {
         done.map_or_else(ConfigError::code, |()| 0)
     }
 
+    /// Drops the data, and what was said about it.
+    pub fn clear_series(&mut self) {
+        self.invalidate();
+        self.series.clear();
+        self.row_labels.clear();
+    }
+
+    /// See `WasmChart::set_heatmap`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_heatmap(
+        &mut self,
+        columns: usize,
+        x0: f64,
+        dx: f64,
+        y0: f64,
+        dy: f64,
+        diverging: bool,
+        min: f32,
+        max: f32,
+        center: f32,
+    ) -> u32 {
+        self.invalidate();
+        let n = self.series.len();
+        let kind = n.checked_sub(1).and_then(|i| self.options.series.get(i));
+        let Some(series) = self
+            .series
+            .last_mut()
+            .filter(|_| kind.is_some_and(|m| m.kind == SeriesKind::Heatmap))
+        else {
+            return ConfigError::OptionsBadValue.code();
+        };
+        let scale = ColorScale {
+            diverging,
+            // NaN is unset
+            min: (!min.is_nan()).then_some(min),
+            max: (!max.is_nan()).then_some(max),
+            center,
+        };
+        series
+            .set_heat(columns, (x0, dx), (y0, dy), scale)
+            .map_or_else(ConfigError::code, |()| 0)
+    }
+
+    pub fn set_row_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
+        self.invalidate();
+        match split_labels(joined, offsets) {
+            Some(labels) => {
+                self.row_labels = labels.into_iter().map(str::to_owned).collect();
+                0
+            }
+            None => ConfigError::OptionsBadValue.code(),
+        }
+    }
+
     #[cfg(test)]
     fn add_slices(&mut self, x: &[f64], y: &[f32]) {
         self.add_series(x.to_vec(), y.to_vec());
@@ -236,7 +307,15 @@ impl Engine {
         };
         let categories = !self.labels.is_empty();
         let meta = &self.options.series;
-        let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
+        // hover reads a heatmap's values only, so it needs no row names
+        let lines = line_series(
+            &self.series,
+            meta,
+            &self.index_x,
+            categories,
+            self.hidden,
+            &[],
+        );
         let mode = HitMode::from_u8(mode);
         self.hits = hit_test(frame, &lines, px, py, mode);
         if self.hits.hits.is_empty() {
@@ -251,13 +330,17 @@ impl Engine {
     }
 
     /// Ten values per hit: series, index, x, y, px, py (CSS px of the chart canvas), then open,
-    /// high, low and rows, NaN unless the hit is a candle.
+    /// high, low and rows, NaN unless the hit is a candle; for a heatmap cell NaN, max, min and count.
     pub fn hits_flat(&self) -> Vec<f64> {
         self.hits
             .hits
             .iter()
             .flat_map(|h| {
-                let [open, high, low, rows] = h.candle.map_or([f64::NAN; 4], |c| {
+                // a heatmap cell carries its max, min and count in the candle's places
+                let cell = h.cell.map_or([f64::NAN; 4], |c| {
+                    [f64::NAN, c.max.into(), c.min.into(), c.count.into()]
+                });
+                let [open, high, low, rows] = h.candle.map_or(cell, |c| {
                     [c.open.into(), c.high.into(), c.low.into(), c.rows.into()]
                 });
                 [
@@ -316,7 +399,7 @@ impl Engine {
                     categories: !self.labels.is_empty(),
                     dots: std::mem::take(&mut built.dots),
                     candles: std::mem::take(&mut built.candles),
-                    heat: None,
+                    heat: built.heat.take(),
                 });
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
@@ -348,6 +431,7 @@ impl Engine {
         }
         let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
         let meta = &self.options.series;
+        let rows: Vec<&str> = self.row_labels.iter().map(String::as_str).collect();
         // bars read x as a slice
         for (s, m) in self.series.iter_mut().zip(meta) {
             if m.kind == SeriesKind::Bar {
@@ -355,7 +439,14 @@ impl Engine {
             }
         }
         // refused before any pyramid is built: they are most of the memory
-        let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
+        let lines = line_series(
+            &self.series,
+            meta,
+            &self.index_x,
+            categories,
+            self.hidden,
+            &rows,
+        );
         validate(cfg, &lines, &labels)?;
         // scatter x is in any order, so it does not count against the lines
         let prevalidated = self
@@ -371,7 +462,14 @@ impl Engine {
                 }
             }
         }
-        let lines = line_series(&self.series, meta, &self.index_x, categories, self.hidden);
+        let lines = line_series(
+            &self.series,
+            meta,
+            &self.index_x,
+            categories,
+            self.hidden,
+            &rows,
+        );
         let (s, b, l) = (
             &mut self.scratch,
             &mut self.builder,
@@ -394,6 +492,7 @@ impl Engine {
                 },
                 Laid::Heatmap(h) => Built {
                     view: View::of_heatmap(&h),
+                    heat: Some(h),
                     // no legend box, but the hover layer names the series by these
                     items: legend_items(cfg, &lines),
                     ..Built::default()
@@ -459,8 +558,73 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_13() {
-        assert_eq!(WASM_API_VERSION, 13);
+    fn api_version_is_14() {
+        assert_eq!(WASM_API_VERSION, 14);
+    }
+
+    /// An engine with one heatmap series record and its values.
+    fn heat_engine(values: &[f32]) -> Engine {
+        let mut e = Engine::default();
+        assert_eq!(e.set_options(&record(2, &[128, 0, 0, 0, 0])), 0);
+        e.add_series(Vec::new(), values.to_vec());
+        e
+    }
+
+    fn set_heat(e: &mut Engine, columns: usize) -> u32 {
+        e.set_heatmap(columns, 0.0, 1.0, 0.0, 1.0, false, f32::NAN, f32::NAN, 0.0)
+    }
+
+    #[test]
+    fn a_heatmap_builds_and_answers_hover() {
+        let mut e = heat_engine(&[1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(set_heat(&mut e, 2), 0);
+        assert_eq!(build_it(&mut e), 0);
+        assert!(matches!(&ops(&mut e)[0], Op::RectBatch { rgba, .. } if rgba.len() == 4));
+        // zoom has nothing to read; one item names the series for hover
+        assert_eq!(e.built.view.y_axis_count(), 0);
+        assert_eq!(e.legend_meta(), [0x08519CFF, 0, 1, 5]);
+        assert!(e.legend_box().is_empty());
+        let p = e.built.view.clone();
+        e.hit_test(p.plot_left + 1.0, p.plot_top + 1.0, 0);
+        let h = e.hits_flat();
+        // the top left cell is the first of the second row; high, low and rows carry max, min, count
+        assert_eq!((h[1], h[3], h[7], h[8], h[9]), (2.0, 3.0, 3.0, 3.0, 1.0));
+        assert!(h[6].is_nan());
+    }
+
+    #[test]
+    fn named_rows_go_on_top() {
+        let mut e = heat_engine(&[1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(set_heat(&mut e, 2), 0);
+        assert_eq!(e.set_row_labels("ab", &[0, 1, 2]), 0);
+        assert_eq!(build_it(&mut e), 0);
+        let p = e.built.view.clone();
+        e.hit_test(p.plot_left + 1.0, p.plot_top + 1.0, 0);
+        assert_eq!(e.hits_flat()[1], 0.0);
+        // one name for two rows
+        assert_eq!(e.set_row_labels("a", &[0, 1]), 0);
+        assert_eq!(build_it(&mut e), ConfigError::LengthMismatch.code());
+        // new data forgets the names
+        e.clear_series();
+        assert!(e.row_labels.is_empty());
+    }
+
+    #[test]
+    fn bad_heatmap_calls_are_errors() {
+        let mismatch = ConfigError::LengthMismatch.code();
+        let bad = ConfigError::OptionsBadValue.code();
+        let mut e = heat_engine(&[1.0, 2.0, 3.0]);
+        assert_eq!(set_heat(&mut e, 0), mismatch);
+        assert_eq!(set_heat(&mut e, 2), mismatch);
+        // the values survive a refused call
+        assert_eq!(set_heat(&mut e, 3), 0);
+        assert_eq!(build_it(&mut e), 0);
+        // no grid
+        assert_eq!(build_it(&mut heat_engine(&[1.0])), mismatch);
+        let mut line = engine(&[false], &[]);
+        assert_eq!(set_heat(&mut line, 1), bad);
+        line.add_slices(&[0.0], &[1.0]);
+        assert_eq!(set_heat(&mut line, 1), bad);
     }
 
     fn candle_engine() -> Engine {
@@ -523,7 +687,7 @@ mod tests {
 
     fn shown(e: &Engine) -> Vec<bool> {
         let (c, m) = (&e.options.series, &e.series);
-        let lines = line_series(m, c, &e.index_x, false, e.hidden);
+        let lines = line_series(m, c, &e.index_x, false, e.hidden, &[]);
         lines.iter().map(|l| l.visible).collect()
     }
 
@@ -1020,7 +1184,14 @@ mod tests {
         assert_eq!((h[0], h[1], h[2]), (0.0, 1.0, 1.0));
         assert_eq!((h[10], h[11], h[12]), (1.0, 1.0, 1.0));
         // the same query straight on the core
-        let lines = line_series(&e.series, &e.options.series, &e.index_x, false, e.hidden);
+        let lines = line_series(
+            &e.series,
+            &e.options.series,
+            &e.index_x,
+            false,
+            e.hidden,
+            &[],
+        );
         let want = hit_test(
             e.built.frame.as_ref().unwrap(),
             &lines,

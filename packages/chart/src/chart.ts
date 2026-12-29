@@ -17,6 +17,8 @@ import {
   type ChartOptions,
   type Legend,
   type LegendItem,
+  type RegularX,
+  type Series,
   type TimeTier,
   type ViewportEvent,
   type ViewportRange,
@@ -94,6 +96,16 @@ function timeHooks({ xAxis }: ChartOptions, failed: (what: string) => void) {
   return { offset, formatTick };
 }
 
+/** What the engine is told of a heatmap's grid besides its values. Assumes checked options. */
+function heatData({ columns, x, rows, colorScale = {} }: Series): NonNullable<BuildData["series"][number]["heat"]> {
+  const at = (x as RegularX | undefined) ?? { start: 0, step: 1 };
+  const named = Array.isArray(rows);
+  const by = (named ? undefined : rows) ?? { start: 0, step: 1 };
+  const { type, min = NaN, max = NaN, center = 0 } = colorScale;
+  const rowNames = named ? encodeLabels(rows) : undefined;
+  return { columns: columns!, x0: at.start, dx: at.step, y0: by.start, dy: by.step, diverging: type === "diverging", min, max, center, rowNames };
+}
+
 /**
  * The engine's view of the options, which `checkOptions` has accepted. `failed` hears which host
  * callback threw.
@@ -106,6 +118,8 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
   const floats = (v: Float32Array | number[]) => (v instanceof Float32Array ? v : Float32Array.from(v));
   const data = series.map((s) => {
     const y = floats(s.y);
+    // a heatmap's x places columns, not values: nothing to send as x
+    if (s.type === "heatmap") return { x: new Float64Array(0), y, heat: heatData(s) };
     const candles = s.type === "candlestick" ? { open: floats(s.open!), high: floats(s.high!), low: floats(s.low!) } : undefined;
     const x = category
       ? new Float64Array(0)
@@ -392,11 +406,13 @@ class Chart implements ChartHandle, groups.GroupMember {
       hitTest: (px, py, mode) => (this.#destroyed || !this.#drawn ? null : (this.#bridge?.hitTest(px, py, mode) ?? null)),
       describe: () => {
         const o = this.#options ?? this.#initial;
+        const grid = o.series[0]?.type === "heatmap" ? o.series[0] : undefined;
         const axis = isCategory(o) ? "category" : o.xAxis?.type === "time" ? "time" : "value";
         return {
           axis,
           tz: o.xAxis?.tz,
           categories: o.xAxis?.categories ?? [],
+          heat: grid && { columns: grid.columns!, x: grid.x as RegularX | undefined, rows: grid.rows },
           series: this.#items.map(({ name, color, kind, unit }) => ({ name, color: parseInt(color.slice(1), 16), kind, unit: unit || undefined })),
         };
       },

@@ -775,3 +775,11 @@ test("draws a candlestick series with its own legend mark", async ({ page }) => 
   expect(svg).toContain("#c4262e");
   expect(await errors(page)).toEqual([]);
 });
+
+test("draws a heatmap and exports its cells", async ({ page }) => {
+  await drawn(page, { series: [{ type: "heatmap", name: "Load", columns: 2, y: [0, 10, 10, 0] }] });
+  const svg = await page.evaluate(() => window.contract.toSvg("probe"));
+  expect(svg).toContain("#eff3ff");
+  expect(svg).toContain("#08519c");
+  expect(await errors(page)).toEqual([]);
+});

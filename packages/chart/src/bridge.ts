@@ -2,10 +2,10 @@
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem, RegularX } from "./options.ts";
 
-const KINDS = ["line", "bar", "area", "scatter", "candlestick"] as const;
+const KINDS = ["line", "bar", "area", "scatter", "candlestick", "heatmap"] as const;
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 13;
+export const WASM_API_VERSION = 14;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -65,7 +65,24 @@ export const memoryBytes = (): number => memory?.buffer.byteLength ?? 0;
 
 export interface BuildData {
   /** In the order of the blob's series records. */
-  series: { x: Float64Array | RegularX; y: Float32Array; candles?: { open: Float32Array; high: Float32Array; low: Float32Array } }[];
+  series: {
+    x: Float64Array | RegularX;
+    y: Float32Array;
+    candles?: { open: Float32Array; high: Float32Array; low: Float32Array };
+    /** y is then the grid; a NaN `min` or `max` is the data's. */
+    heat?: {
+      columns: number;
+      x0: number;
+      dx: number;
+      y0: number;
+      dy: number;
+      diverging: boolean;
+      min: number;
+      max: number;
+      center: number;
+      rowNames?: { joined: string; offsets: Uint32Array };
+    };
+  }[];
   labels?: { joined: string; offsets: Uint32Array };
   blob: Uint8Array;
   /** Time axis host callbacks, already guarded: a throw never reaches the engine. */
@@ -152,12 +169,21 @@ export class Bridge {
     const code = this.#chart.set_options(blob);
     if (code) return code;
     this.#chart.clear_series();
-    for (const { x, y, candles } of series) {
+    for (const { x, y, candles, heat } of series) {
       if (!ArrayBuffer.isView(x)) this.#chart.add_series_regular(x.start, x.step, y);
       else {
         const dx = x.length > 1 && x.length === y.length ? step(x) : 0;
         if (dx) this.#chart.add_series_regular(x[0]!, dx, y);
         else this.#chart.add_series(x, y);
+      }
+      if (heat) {
+        const { columns, x0, dx, y0, dy, diverging, min, max, center, rowNames } = heat;
+        const refused = this.#chart.set_heatmap(columns, x0, dx, y0, dy, diverging, min, max, center);
+        if (refused) return refused;
+        if (rowNames) {
+          const bad = this.#chart.set_row_labels(rowNames.joined, rowNames.offsets);
+          if (bad) return bad;
+        }
       }
       if (candles) {
         const refused = this.#chart.set_candles(candles.open, candles.high, candles.low);

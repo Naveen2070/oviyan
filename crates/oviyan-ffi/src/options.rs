@@ -34,6 +34,8 @@ const FLAG_SCATTER: u8 = 16;
 const FLAG_CANDLE: u8 = 32;
 /// OHLC bars instead of candles; only with `FLAG_CANDLE`.
 const FLAG_OHLC: u8 = 64;
+/// A heatmap; no other kind flag. Its colour and axis are ignored.
+const FLAG_HEAT: u8 = 128;
 
 const AXIS_HAS_MIN: u8 = 1;
 const AXIS_HAS_MAX: u8 = 2;
@@ -64,24 +66,18 @@ pub(crate) struct Options {
 fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     let (&flags, rest) = value.split_first()?;
     let (rgba, name) = rest.split_first_chunk::<4>()?;
-    let known = FLAG_HAS_COLOR
-        | FLAG_BAR
-        | FLAG_HAS_AXIS
-        | FLAG_AREA
-        | FLAG_SCATTER
-        | FLAG_CANDLE
-        | FLAG_OHLC;
     let ohlc = flags & FLAG_OHLC != 0;
-    if flags & !known != 0 || (ohlc && flags & FLAG_CANDLE == 0) {
+    if ohlc && flags & FLAG_CANDLE == 0 {
         return None;
     }
     // at most one of the kind flags
-    let kind = match flags & (FLAG_BAR | FLAG_AREA | FLAG_SCATTER | FLAG_CANDLE) {
+    let kind = match flags & (FLAG_BAR | FLAG_AREA | FLAG_SCATTER | FLAG_CANDLE | FLAG_HEAT) {
         0 => SeriesKind::Line,
         FLAG_BAR => SeriesKind::Bar,
         FLAG_AREA => SeriesKind::Area,
         FLAG_SCATTER => SeriesKind::Scatter,
         FLAG_CANDLE => SeriesKind::Candlestick,
+        FLAG_HEAT => SeriesKind::Heatmap,
         _ => return None,
     };
     let (axis, name) = if flags & FLAG_HAS_AXIS != 0 {
@@ -96,10 +92,11 @@ fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     } else {
         (None, name)
     };
+    let heat = kind == SeriesKind::Heatmap;
     Some(SeriesMeta {
-        rgba: (flags & FLAG_HAS_COLOR != 0).then(|| u32::from_le_bytes(*rgba)),
+        rgba: (flags & FLAG_HAS_COLOR != 0 && !heat).then(|| u32::from_le_bytes(*rgba)),
         kind,
-        axis,
+        axis: if heat { 0 } else { axis },
         name: std::str::from_utf8(name).ok()?.to_owned(),
         down_rgba,
         ohlc,
@@ -256,13 +253,31 @@ mod tests {
 
     #[test]
     fn candlestick_flags_that_do_not_fit_are_rejected() {
-        for flags in [32 | 2, 32 | 8, 32 | 16, 64, 64 | 2, 128] {
+        for flags in [32 | 2, 32 | 8, 32 | 16, 64, 64 | 2] {
             let r = decoded(&series(flags, 0, b"\0\0\0\0")).0;
             assert_eq!(r, Err(ConfigError::OptionsBadValue), "{flags}");
         }
         // no room for the falling colour
         let r = decoded(&series(32, 0, b"ab")).0;
         assert_eq!(r, Err(ConfigError::OptionsBadValue));
+    }
+
+    #[test]
+    fn a_heatmap_record_ignores_colour_and_axis() {
+        for flags in [128u8, 128 | 1, 128 | 4] {
+            let mut v = vec![flags, 9, 8, 7, 6];
+            v.extend((flags & 4 != 0).then_some(1u8));
+            v.extend(b"load");
+            let (r, out) = decoded(&record(2, &v));
+            assert_eq!(r, Ok(()), "{flags}");
+            let m = &out.series[0];
+            assert_eq!(m.kind, SeriesKind::Heatmap);
+            assert_eq!((m.rgba, m.axis, m.name.as_str()), (None, 0, "load"));
+        }
+        for flags in [128 | 2, 128 | 8, 128 | 16, 128 | 32, 128 | 64] {
+            let r = decoded(&series(flags, 0, b"\0\0\0\0")).0;
+            assert_eq!(r, Err(ConfigError::OptionsBadValue), "{flags}");
+        }
     }
 
     fn max_points(n: u32) -> Vec<u8> {

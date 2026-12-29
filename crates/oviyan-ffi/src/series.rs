@@ -5,6 +5,7 @@ use oviyan_core::ConfigError;
 use oviyan_core::Xs;
 use oviyan_core::downsample::Pyramid;
 use oviyan_core::layout::candle::CandleData;
+use oviyan_core::layout::heatmap::{ColorScale, HeatData};
 use oviyan_core::layout::line::validate_x;
 
 /// Points taken from an `x`/`y` pair: the shorter length, so x and y never misalign (extra
@@ -66,6 +67,18 @@ pub(crate) struct Series {
     pyr: Option<Pyramid>,
     /// Of a candlestick series; it then holds the close and `y` is empty.
     candles: Option<CandleData>,
+    /// Of a heatmap series; it then holds the values and `y` is empty.
+    heat: Option<HeatGrid>,
+}
+
+/// A heatmap's values with where its cells sit and how they are coloured.
+pub(crate) struct HeatGrid {
+    pub data: HeatData,
+    pub x0: f64,
+    pub dx: f64,
+    pub y0: f64,
+    pub dy: f64,
+    pub scale: ColorScale,
 }
 
 impl Series {
@@ -103,6 +116,41 @@ impl Series {
         let close = std::mem::take(&mut self.y);
         self.candles = Some(CandleData::new(open, high, low, close)?);
         Ok(())
+    }
+
+    /// Makes y the grid of a heatmap, `columns` wide. A length that does not divide changes nothing.
+    pub fn set_heat(
+        &mut self,
+        columns: usize,
+        (x0, dx): (f64, f64),
+        (y0, dy): (f64, f64),
+        scale: ColorScale,
+    ) -> Result<(), ConfigError> {
+        let n = self
+            .heat
+            .as_ref()
+            .map_or(self.y.len(), |h| h.data.values().len());
+        // checked first: `HeatData::new` takes y, which must stay on an error
+        if columns == 0 || !n.is_multiple_of(columns) {
+            return Err(ConfigError::LengthMismatch);
+        }
+        let values = match self.heat.take() {
+            Some(h) => h.data.values().to_vec(),
+            None => std::mem::take(&mut self.y),
+        };
+        self.heat = Some(HeatGrid {
+            data: HeatData::new(values, columns)?,
+            x0,
+            dx,
+            y0,
+            dy,
+            scale,
+        });
+        Ok(())
+    }
+
+    pub fn heat(&self) -> Option<&HeatGrid> {
+        self.heat.as_ref()
     }
 
     pub fn candles(&self) -> Option<&CandleData> {
@@ -143,6 +191,9 @@ impl Series {
     }
 
     pub fn y(&self) -> &[f32] {
+        if let Some(h) = &self.heat {
+            return h.data.values();
+        }
         self.candles.as_ref().map_or(&self.y, CandleData::close)
     }
 

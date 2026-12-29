@@ -41,17 +41,23 @@ export function fillBox(box: HTMLElement, event: HoverEvent, tooltip: TooltipOpt
   box.replaceChildren(
     div(fx(event.x, ctx), { fontWeight: "bold" }),
     ...event.hits.map((h) => {
-      const row = div("");
+      const line = div("");
       const swatch = document.createElement("span");
       Object.assign(swatch.style, { display: "inline-block", width: "8px", height: "8px", marginRight: "6px", background: h.color });
       const text = document.createElement("span");
       const value = (v: number) => fy(v, { name: h.name, index: h.series, unit: units[h.series] });
       const merged = (h.rows ?? 1) > 1 ? ` (${h.rows} rows)` : "";
+      const block = (h.count ?? 1) > 1 ? ` (min ${value(h.min!)}, max ${value(h.max!)}, ${h.count} cells)` : "";
+      const row = typeof h.row === "number" ? defaultFormatY(h.row, { name: h.name, index: h.series }) : h.row;
       text.textContent =
-        h.open === undefined ? `${h.name}: ${value(h.y)}` : `${h.name}: O ${value(h.open)}  H ${value(h.high!)}  L ${value(h.low!)}  C ${value(h.y)}${merged}`;
+        row !== undefined
+          ? `${row}: ${value(h.y)}${block}`
+          : h.open === undefined
+            ? `${h.name}: ${value(h.y)}`
+            : `${h.name}: O ${value(h.open)}  H ${value(h.high!)}  L ${value(h.low!)}  C ${value(h.y)}${merged}`;
       text.style.whiteSpace = "pre"; // the two spaces between values
-      row.append(swatch, text);
-      return row;
+      line.append(swatch, text);
+      return line;
     }),
   );
 }

@@ -94,6 +94,15 @@ pub struct ColorScale {
 }
 
 impl ColorScale {
+    /// The colour of the high end, which stands for the series.
+    pub(crate) fn top(&self) -> u32 {
+        if self.diverging {
+            DIVERGING_RGBA[2]
+        } else {
+            SEQUENTIAL_RGBA[1]
+        }
+    }
+
     /// The colour of `v` between `lo` and `hi`, 0xRRGGBBAA.
     pub fn colour(&self, v: f32, lo: f32, hi: f32) -> u32 {
         if self.diverging {

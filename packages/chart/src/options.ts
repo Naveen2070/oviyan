@@ -11,7 +11,7 @@ export interface RegularX {
 
 export interface Series {
   id?: string; // names the series in hiddenSeries; 1 to 256 UTF-16 code units, unique, not starting with #
-  type: "line" | "area" | "bar" | "scatter" | "candlestick";
+  type: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'; on a candlestick, the rising colour
   x?: Float64Array | number[] | RegularX; // RegularX: nothing to read or copy; omitted: 0 to n-1
@@ -22,6 +22,17 @@ export interface Series {
   low?: Float32Array | number[];
   style?: "candle" | "ohlc"; // candlestick only, default 'candle'
   downColor?: string; // candlestick only: the falling colour
+  columns?: number; // heatmap, required: y holds the grid row by row, this many cells to a row
+  rows?: string[] | RegularX; // heatmap: row names, top down, or positions, bottom up; default { start: 0, step: 1 }
+  colorScale?: ColorScale; // heatmap only
+}
+
+/** How a heatmap's values become colours. */
+export interface ColorScale {
+  type?: "sequential" | "diverging"; // default sequential
+  min?: number; // default the data's
+  max?: number;
+  center?: number; // the neutral value of a diverging scale, default 0
 }
 
 export interface YAxis {
@@ -81,7 +92,7 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: "area" | "bar" | "candlestick" | "line" | "scatter";
+  kind: "area" | "bar" | "candlestick" | "heatmap" | "line" | "scatter";
 }
 
 /** What a formatter is told about the x it formats. */
@@ -102,7 +113,7 @@ export interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar" | "scatter" | "candlestick";
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
   index: number; // of a merged candle, its first row
   x: number;
   y: number; // of a candle, its close
@@ -112,6 +123,11 @@ export interface HoverHit {
   high?: number;
   low?: number;
   rows?: number; // rows merged into the candle, 1 when it is one row
+  row?: string | number; // heatmap hits only: the name or position of the row and the column
+  column?: string | number;
+  count?: number; // cells merged into the block; y is their mean
+  min?: number;
+  max?: number;
 }
 
 export interface HoverEvent {
@@ -185,12 +201,50 @@ export function isCategory({ series, xAxis }: Partial<ChartOptions>): boolean {
   return type === undefined ? !!series?.some((s) => s?.type === "bar") || xAxis?.categories !== undefined : type === "category";
 }
 
+/** The engine's cap on the names of one heatmap axis (MAX_LABELS). */
+const MAX_NAMES = 512;
+
+const isStep = (v: unknown) => {
+  const { start, step } = (v ?? {}) as Partial<RegularX>;
+  return Number.isFinite(start) && Number.isFinite(step) && step! > 0;
+};
+
+/** What is wrong with the grid of a heatmap series. */
+function checkHeat({ y, x, columns, rows, colorScale }: Series): string | null {
+  if (!(Number.isInteger(columns) && columns! > 0 && y.length % columns! === 0)) {
+    return ".columns must be a whole number above 0 that divides the number of values";
+  }
+  if (Array.isArray(rows)) {
+    if (rows.length !== y.length / columns! || !rows.every((r) => typeof r === "string")) {
+      return ".rows must be one string per row, or { start, step }";
+    }
+    if (rows.length > MAX_NAMES) return `.rows may name at most ${MAX_NAMES} rows; use { start, step }`;
+  } else if (rows !== undefined && !isStep(rows)) {
+    return ".rows must be one string per row, or { start, step } (finite, step > 0)";
+  }
+  if (x !== undefined && !isStep(x)) return ".x of a heatmap must be { start, step } (finite, step > 0)";
+  if (colorScale === undefined) return null;
+  const { type, min, max, center } = colorScale ?? {};
+  if (!colorScale || (type !== undefined && type !== "sequential" && type !== "diverging")) {
+    return ".colorScale.type must be 'sequential' or 'diverging'";
+  }
+  if (![min, max, center].every((v) => v === undefined || Number.isFinite(v)) || min! > max!) {
+    return ".colorScale needs finite numbers, min not above max";
+  }
+  return null;
+}
+
 /** What is wrong with one series, as the rest of a message that starts with its name. */
 function checkSeries(s: Series): string | null {
   if (!s || typeof s !== "object") return " must be an object";
-  if (!["line", "area", "bar", "scatter", "candlestick"].includes(s.type)) return ".type must be 'line', 'area', 'bar', 'scatter' or 'candlestick'";
+  if (!["line", "area", "bar", "scatter", "candlestick", "heatmap"].includes(s.type)) {
+    return ".type must be 'line', 'area', 'bar', 'scatter', 'candlestick' or 'heatmap'";
+  }
   if (!isNumbers(s.y)) return ".y must be an array of numbers";
-  if (s.x !== undefined && !isNumbers(s.x)) {
+  if (s.type === "heatmap") {
+    const problem = checkHeat(s);
+    if (problem) return problem;
+  } else if (s.x !== undefined && !isNumbers(s.x)) {
     const { start, step } = (s.x ?? {}) as Partial<RegularX>;
     if (s.type === "bar" || !Number.isFinite(start) || !(Number.isFinite(step) && step! > 0)) {
       return ".x must be an array of numbers, or on a line, area, scatter or candlestick { start, step } (finite, step > 0)";
@@ -266,6 +320,8 @@ function checkLegend({ legend }: ChartOptions): string | null {
 /** The legend to ask the engine for, or undefined for none. Assumes checked options. */
 export function resolveLegend({ legend, series }: ChartOptions): Legend | undefined {
   if (legend === false) return undefined;
+  // a heatmap's setting asks for its colour key, which is shown by default
+  if (series[0]?.type === "heatmap") return {};
   if (legend === undefined) return series.length > 1 ? {} : undefined;
   return legend === true ? {} : legend;
 }
@@ -356,7 +412,17 @@ export function checkOptions(o: ChartOptions): string | null {
   if (axis !== undefined && axis !== "category" && axis !== "value" && axis !== "time") {
     return "xAxis.type must be 'category', 'value' or 'time'";
   }
-  if (isCategory(o)) {
+  const heat = series.find((s) => s.type === "heatmap");
+  if (heat) {
+    if (series.length > 1) return "a heatmap must be the only series";
+    if (categories !== undefined) {
+      if (axis !== undefined && axis !== "category") return "xAxis.categories applies to a category axis only";
+      if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) return "xAxis.categories must be an array of strings";
+      if (categories.length !== heat.columns) return `xAxis.categories must name all ${heat.columns} columns`;
+      if (categories.length > MAX_NAMES) return `xAxis.categories may name at most ${MAX_NAMES} columns; use x: { start, step }`;
+      if (heat.x !== undefined) return "series[0].x and xAxis.categories cannot both be set";
+    } else if (axis === "category") return "xAxis.categories must be an array of strings on a category axis";
+  } else if (isCategory(o)) {
     if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) {
       return "xAxis.categories must be an array of strings on a category axis";
     }
@@ -399,7 +465,7 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
 /**
  * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
  * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis, 8 is an area, 16 a scatter, 32 a candlestick,
- * 64 drawn as OHLC bars), the colour, the axis index when flagged, the falling colour on a candlestick, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
+ * 64 drawn as OHLC bars, 128 is a heatmap), the colour, the axis index when flagged, the falling colour on a candlestick, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
  * flags (1 has min, 2 has max, 4 right side, 8 has a least label width), min, max, the label width
  * when flagged, the unit. Tag 5 colours the units. Tag 6
  * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default). Tag 7
@@ -415,9 +481,11 @@ export function encodeOptions(
 ): Uint8Array {
   const encoder = new TextEncoder();
   const names = series.map((s) => encoder.encode(s.name ?? ""));
+  // a heatmap's colour and axis are ignored, so neither is written
+  const axes = series.map((s) => (s.type === "heatmap" ? 0 : (s.yAxis ?? 0)));
   const units = yAxis.map((a) => encoder.encode(a.unit ?? ""));
   const size =
-    names.reduce((n, name, i) => n + 11 + (series[i].yAxis ? 1 : 0) + (series[i].type === "candlestick" ? 4 : 0) + name.length, 0) +
+    names.reduce((n, name, i) => n + 11 + (axes[i] ? 1 : 0) + (series[i].type === "candlestick" ? 4 : 0) + name.length, 0) +
     units.reduce((n, unit, i) => n + 15 + (yAxis[i].labelWidth ? 4 : 0) + unit.length, 0) +
     (maxPoints === undefined ? 0 : 10) +
     (colorAxisUnits ? 7 : 0) +
@@ -435,13 +503,13 @@ export function encodeOptions(
     return value;
   };
   series.forEach((s, i) => {
-    const rgba = s.color === undefined ? null : parseColor(s.color);
-    const axis = s.yAxis ?? 0;
+    const rgba = s.color === undefined || s.type === "heatmap" ? null : parseColor(s.color);
+    const axis = axes[i];
     // axis 0 is not written, so a chart without axes encodes as it always has
     const candle = s.type === "candlestick";
     const head = (axis ? 6 : 5) + (candle ? 4 : 0);
     const value = record(2, head + names[i].length);
-    const kind = { line: 0, bar: 2, area: 8, scatter: 16, candlestick: 32 }[s.type];
+    const kind = { line: 0, bar: 2, area: 8, scatter: 16, candlestick: 32, heatmap: 128 }[s.type];
     view.setUint8(value, (rgba === null ? 0 : 1) | (axis ? 4 : 0) | kind | (candle && s.style === "ohlc" ? 64 : 0));
     view.setUint32(value + 1, rgba ?? 0, true);
     if (axis) view.setUint8(value + 5, axis);

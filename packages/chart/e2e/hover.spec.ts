@@ -273,3 +273,31 @@ test("the tooltip shows a candle's four values", async ({ page }) => {
   expect(await tip(page, id).innerText()).toContain("Price: O 11  H 16  L 9  C 13");
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });
+
+const grid = { series: [{ type: "heatmap", name: "Load", columns: 2, y: [1, 2, 3, 4], rows: ["Mon", "Tue"] }], xAxis: { categories: ["am", "pm"] } };
+
+test("the tooltip names a heatmap cell's row, column and value", async ({ page }) => {
+  const id = await make(page, grid, {});
+  await move(page, id, 0.85, 0.62); // the right column, the lower row
+  await expect(tip(page, id)).toBeVisible();
+  const t = await tip(page, id).innerText();
+  expect(t).toContain("pm");
+  expect(t).toContain("Tue: 4");
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});
+
+test("wheel and drag over an interactive heatmap scroll the page and change nothing", async ({ page }) => {
+  await page.evaluate(() => (document.body.style.height = "3000px"));
+  const id = await make(page, { ...grid, interactive: true });
+  const before = await base(page, id).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  await base(page, id).scrollIntoViewIfNeeded();
+  const b = await move(page, id, 0.5, 0.5);
+  const start = await page.evaluate(() => scrollY);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 0.8, b.y + b.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(start);
+  expect(await base(page, id).evaluate((c: HTMLCanvasElement) => c.toDataURL())).toBe(before);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});

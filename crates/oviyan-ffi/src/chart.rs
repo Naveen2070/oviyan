@@ -58,8 +58,7 @@ impl WasmChart {
     }
 
     pub fn clear_series(&mut self) {
-        self.engine.invalidate();
-        self.engine.series.clear();
+        self.engine.clear_series();
     }
 
     /// Adds one series' data; call once per series record of the options, in the same order. On a
@@ -77,6 +76,42 @@ impl WasmChart {
     /// or there is no series.
     pub fn set_candles(&mut self, open: Vec<f32>, high: Vec<f32>, low: Vec<f32>) -> u32 {
         self.engine.set_candles(open, high, low)
+    }
+
+    /// Makes the last added series a heatmap, its y the grid row by row, `columns` wide. `x0, dx`
+    /// and `y0, dy` are the centre of the first column and row and the step to the next; a NaN
+    /// `min` or `max` is the data's. 0, 9 when `columns` does not divide the values, or 13 without
+    /// a heatmap series.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_heatmap(
+        &mut self,
+        columns: u32,
+        x0: f64,
+        dx: f64,
+        y0: f64,
+        dy: f64,
+        diverging: bool,
+        min: f32,
+        max: f32,
+        center: f32,
+    ) -> u32 {
+        self.engine.set_heatmap(
+            columns as usize,
+            x0,
+            dx,
+            y0,
+            dy,
+            diverging,
+            min,
+            max,
+            center,
+        )
+    }
+
+    /// The names of a heatmap's rows, as for `set_labels`; an empty list for numbered rows.
+    /// Columns are named with `set_labels`.
+    pub fn set_row_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
+        self.engine.set_row_labels(joined, offsets)
     }
 
     /// Categories as one string plus n+1 UTF-8 byte offsets. 0, or 13 for bad offsets.

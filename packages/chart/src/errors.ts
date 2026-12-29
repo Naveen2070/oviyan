@@ -21,6 +21,7 @@ const TABLE: [code: number, name: string, meaning: string][] = [
   [19, "InvalidAxisIndex", "a series names a y axis the chart does not have"],
   [20, "UnitTooLong", "a y axis unit is above 32 bytes"],
   [21, "BarXMismatch", "bar series of one chart must share one x"],
+  [23, "HeatmapMix", "a heatmap cannot share a chart with another series"],
   [22, "CandlestickMix", "a bar, area or scatter series cannot share a chart with a candlestick"],
   [1000, "HostCallbackFailed", "a host callback threw"],
   [1001, "ChartEngineCrashed", "the chart engine failed to load or stopped working"],

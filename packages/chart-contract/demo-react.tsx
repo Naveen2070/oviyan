@@ -4,7 +4,7 @@ import { StrictMode, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   areas,
-  dotClouds,
+  dotClouds, prices,
   hoverTip,
   istAxis,
   middle,
@@ -85,6 +85,8 @@ function Demo() {
       <Chart series={areas} tooltip={hoverTip} width={600} height={220} />
       <h2>Scatter</h2>
       <Chart series={dotClouds} xAxis={valueAxis} tooltip={hoverTip} width={600} height={260} />
+      <h2>Candlesticks with a five-day mean</h2>
+      <Chart series={prices} xAxis={valueAxis} tooltip={hoverTip} width={600} height={260} />
       <h2>Everything together: bars and a line, zoom, tooltip, slider and legend toggling</h2>
       <Chart series={zoomMixed} xAxis={valueAxis} width={600} height={260} interactive slider tooltip={hoverTip} />
       <h2>Window set by the host</h2>

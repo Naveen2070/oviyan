@@ -3,11 +3,12 @@
 //! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
 //!     [--font-family <name>] -o <file.svg>
 //!
-//! Demos: line, area, scatter, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
+//! Demos: line, area, scatter, candlestick, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
 //! `FixedWidth` measurer, so they match no real font; a real consumer lays its lists out with its
 //! own measurer and passes the family it used.
 
 use oviyan_core::dl::{Builder, decode};
+use oviyan_core::layout::candle::{CandleData, Candles};
 use oviyan_core::layout::chart::{Laid, build};
 use oviyan_core::layout::legend::LegendBox;
 use oviyan_core::layout::line::LineScratch;
@@ -24,7 +25,7 @@ const REVENUE: [f32; 5] = [30.0, 70.0, 50.0, 90.0, 10.0];
 const TREND: [f32; 5] = [40.0, 45.0, 60.0, 55.0, 80.0];
 
 fn usage() -> String {
-    "usage: svg --demo <line|area|scatter|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
+    "usage: svg --demo <line|area|scatter|candlestick|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
      [--font-family <name>] -o <file.svg>"
         .into()
 }
@@ -91,6 +92,13 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
             })
             .collect()
     };
+    // a made-up walk: each row opens where the one before closed
+    let close = &ys[0];
+    let open: Vec<f32> = (0..20).map(|i| close[i.max(1) - 1]).collect();
+    let high = (0..20).map(|i| open[i].max(close[i]) + 5.0).collect();
+    let low = (0..20).map(|i| open[i].min(close[i]) - 5.0).collect();
+    let candles = CandleData::new(open.clone(), high, low, close.clone())
+        .map_err(|e| format!("candles: {e:?}"))?;
     let legend = |layout| {
         Some(Legend {
             position,
@@ -127,6 +135,25 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                 .collect(),
             &[],
             legend(LegendLayout::Grid),
+        ),
+        "candlestick" => (
+            vec![Series {
+                x: oviyan_core::Xs::Slice(&x),
+                y: candles.close(),
+                pyr: None,
+                rgba: None,
+                name: "Price",
+                visible: true,
+                kind: SeriesKind::Candlestick,
+                axis: 0,
+                candles: Some(Candles {
+                    data: &candles,
+                    down_rgba: None,
+                    ohlc: false,
+                }),
+            }],
+            &[],
+            None,
         ),
         "legend-line" => (
             named(&["Phase L1", "Phase L2", "Phase L3"]),

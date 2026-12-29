@@ -85,6 +85,21 @@ export const years = [
   { type: "bar" as const, name: "2026", y: [36, 41, 47, 60] },
 ];
 
+/** Thirty days of made-up prices with their five-day mean. */
+const closes = Array.from({ length: 30 }, (_, i) => Math.round((100 + 12 * Math.sin(i / 4) + ((i * 37) % 11)) * 10) / 10);
+const opens = closes.map((c, i) => (i ? closes[i - 1]! : c - 2));
+export const prices = [
+  {
+    type: "candlestick" as const,
+    name: "Price",
+    open: opens,
+    high: closes.map((c, i) => Math.max(c, opens[i]!) + 1 + ((i * 7) % 4)),
+    low: closes.map((c, i) => Math.min(c, opens[i]!) - 1 - ((i * 5) % 4)),
+    y: closes,
+  },
+  { type: "line" as const, name: "5-day mean", y: closes.map((_, i) => closes.slice(Math.max(i - 4, 0), i + 1).reduce((a, b) => a + b, 0) / Math.min(i + 1, 5)) },
+];
+
 /** Two filled areas on one value scale: the fill is see-through, so the one behind still shows. */
 export const areas = [
   { type: "area" as const, name: "Generation", y: [0, 6, 11, 14, 12, 7, 0] },

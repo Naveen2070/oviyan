@@ -24,12 +24,17 @@ Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0019.
 export type CreationMode = 'deferred' | 'async' | 'sync';
 
 export interface Series {
-  type: 'line' | 'area' | 'bar' | 'scatter';
+  type: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick';
   id?: string; // the series key for hiddenSeries; 1 to 256 UTF-16 units, not starting with '#', unique; default '#' and the 0-based index
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
   x?: Float64Array | number[] | { start: number; step: number }; // the object form: see below
-  y: Float32Array | number[];
+  y: Float32Array | number[]; // on a candlestick, the close
+  open?: Float32Array | number[]; // open, high and low: required on a candlestick
+  high?: Float32Array | number[];
+  low?: Float32Array | number[];
+  style?: 'candle' | 'ohlc'; // candlestick only, default 'candle'
+  downColor?: string; // candlestick only: the falling colour
   yAxis?: number; // index into yAxis, default 0
 }
 
@@ -80,11 +85,11 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: 'line' | 'area' | 'bar' | 'scatter'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
+  kind: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
 }
 
 export interface ChartOptions {
-  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x
+  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x; candlesticks mix with lines only
   xAxis?: XAxis;
   yAxis?: YAxis[]; // 1 to 4
   colorAxisUnits?: boolean; // default false
@@ -131,11 +136,11 @@ export function initOviyan(init?: { wasmUrl?: string | URL }): Promise<void>;
 
 ### Evenly spaced x
 
-A line, area or scatter series whose points are evenly spaced can declare that instead of sending an array: `x: { start, step }` puts point `i` at `start + i * step`, with a finite `start` and a `step` above 0. On a time axis both are in epoch milliseconds. Nothing is scanned or copied for x, so it is the fastest way to draw a large series. An omitted `x` is the same as `{ start: 0, step: 1 }`. A bar series needs an array.
+A line, area, scatter or candlestick series whose points are evenly spaced can declare that instead of sending an array: `x: { start, step }` puts point `i` at `start + i * step`, with a finite `start` and a `step` above 0. On a time axis both are in epoch milliseconds. Nothing is scanned or copied for x, so it is the fastest way to draw a large series. An omitted `x` is the same as `{ start: 0, step: 1 }`. A bar series needs an array.
 
 - A chart with a bar takes a category axis (`xAxis.type` omitted or `category`, with `xAxis.categories`; every series, lines too, then uses the index of the category as x and ignores its own `x`), a value axis (`xAxis.type: 'value'`, bars with a numeric `x` and no `categories`) or a time axis (`xAxis.type: 'time'`, x in epoch milliseconds). See the table below. A chart of lines only takes `xAxis.type` omitted or `value` (or `time`), and no `categories`.
 - A series without `x` uses 0, 1, 2 and so on, except a bar on a value or time axis and any series on a time axis, which need an `x`.
-- A chart holds up to 32 series, any mix of `line`, `area`, `bar` and `scatter`, on shared axes. An area follows every rule for a line in this section. Lines each have their own `x` and length; bar series share one x (see below). A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
+- A chart holds up to 32 series, any mix of `line`, `area`, `bar` and `scatter`, on shared axes (`candlestick` mixes with `line` only, see [Candlestick](#candlestick)). An area follows every rule for a line in this section. Lines each have their own `x` and length; bar series share one x (see below). A series without `color` takes the palette colour of its position (`#2C5282`, `#D9621E`, `#0A9E86`, `#8C6D00`, `#E0609A`, `#1D7A1D`, `#8A63F2`, `#C4262E`), repeating from the ninth series. Set `color` where more than eight series must differ.
 - A series `name` is at most 256 bytes of UTF-8.
 - A chart with bars on a category axis has at most 512 categories (error 10). On a value or time axis there is no such cap: the chart draws the bars in its window, and when the bars in the window times the bar series, plus about the chart's width in pixels for each line, exceed 524,288, it is error 10 (zoom in, or thin the data). More than 10,000 bars in total is not recommended: the chart logs one `console.warn` for its lifetime, since drawing and zooming get slower (see [BASELINE](BASELINE.md)).
 
@@ -155,6 +160,20 @@ A line, area or scatter series whose points are evenly spaced can declare that i
 An `area` series is a line that is also filled, in its colour at a quarter of the alpha, down or up to zero; when the y range does not include zero, to the plot edge nearest to it. A gap in the data is a gap in the fill, and a single point between gaps has its dot and no fill. Areas are not stacked: each is drawn over the ones before it. In the 524,288 limit on bars, each area takes about twice the chart's width.
 
 A `scatter` series is a dot 6 pixels across at each point, and its x may be in any order. Dots are round; when a chart draws more than 5,000 of them, they are all square, which a canvas draws much faster. Each series draws at most one dot in each 6 pixel cell of the plot, the first such point in your data; when a very large chart could not hold the dots, the cell grows. A point whose x or y is not a finite number is skipped. Hover reports only dots that are drawn, with the `index` of the point in your data. Layout looks at every point each time: on a desktop PC, a million points redraw at 30 to 60 frames a second, and five million at about 12 to 15.
+
+### Candlestick
+
+A `candlestick` series draws one candle for each row: a body from `open` to the close (`y`) and a wick from `low` to `high`. With `style: 'ohlc'` it draws OHLC bars instead: a vertical line from `low` to `high`, a tick to the left at `open` and a tick to the right at the close. `open`, `high`, `low` and `y` have one length (error 9 otherwise). A row is a gap when any of the four is not finite, when `high` is below `low`, or when `open` or the close lies outside `low` to `high`.
+
+A candle is rising when its close is at or above its open. The defaults are `#0A9E86` rising and `#C4262E` falling; `color` and `downColor` replace them. In the candle style only colour shows the direction, so readers who cannot tell the two apart need `style: 'ohlc'` or colours that differ in lightness.
+
+The body is 70% of the row spacing, from 1 to 40 CSS pixels wide. The spacing is the median step of x over the first 257 rows. When rows stand closer than 4 pixels, each 4 pixel cell draws one merged candle: the first open, the highest high, the lowest low and the last close.
+
+Candlesticks share a chart with lines, on category, value and time axes. A bar, area or scatter series in the same chart is error 22 `CandlestickMix`. Two candlestick series are allowed, but they are drawn over each other.
+
+Hover reports `open`, `high`, `low`, `y` (the close) and `rows`; the default box shows them as `O H L C`.
+
+### Bars
 
 Bars sit on the numeric x scale. The slot is the closest gap between distinct x of the bars (1 on a category axis, and for a single bar). The bars of one slot, one for each bar series, stand side by side with no gap between them: the slot is 80% filled, the padding lying inside the slot, and each bar is the slot width times 0.8 divided by the number of bar series. A bar series keeps its place in the group even when it is hidden (the core does this; see `hiddenSeries`). The drawn x range is half a slot past the first and last bar, so bars never touch the plot edge. A repeated x keeps its first bar. A value axis labels its x with the same ticks a line chart uses.
 
@@ -312,10 +331,14 @@ interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "bar";
-  index: number;
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick";
+  index: number; // of a merged candle, its first row
   x: number;
-  y: number;
+  y: number; // of a candle, its close
+  open?: number; // open, high, low and rows: candlestick hits only
+  high?: number;
+  low?: number;
+  rows?: number; // rows merged into the candle, 1 when it is one row
   px: number;
   py: number;
 }
@@ -330,6 +353,7 @@ interface HoverEvent {
 ```
 
 - `tooltip`: `false` or absent for none, or an object. A value that is neither, a `mode` other than the two, or a `formatX`, `formatY` or `render` that is not a function is reported as `InvalidOption` (1002) through `onError`.
+- A candlestick hit also has `open`, `high`, `low` and `rows`.
 - `mode`: `"grouped"` lists every series with a point within 24 CSS px of the anchor column (the x of the point or bar slot nearest the pointer); `"solo"` lists only the nearest point, within 40 CSS px. In both, `nearest` is the index into `hits` of the closest one, or -1.
 - `HoverEvent`: `x` is the anchor x in data units; `px`, `py` are the pointer in CSS pixels of the plot canvas. Each hit has the series index and name, its colour as drawn, `kind`, the sample `index`, the sample `x` and `y`, and `px`, `py`, its position in CSS pixels.
 - `formatX(x, ctx)` and `formatY(y, series)` replace the text of the default box. `render(event, box)` replaces the content of the box completely: you fill `box` yourself. A callback that throws is caught and written to `console.warn`; the chart keeps drawing.

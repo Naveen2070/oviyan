@@ -70,11 +70,16 @@ function attachHover(
 
 A missing size comes from the content box of the container (padding excluded). A zero size draws nothing.
 
+## Faster first draw
+
+- Call `initOviyan()` when the app starts if the first chart appears later: the engine downloads early, and only once.
+- For line, area and scatter data taken at a fixed interval, pass `x: { start, step }` instead of an array: no x array is copied or checked.
+
 ## Series
 
 | Field   | Type                                          | Default               | Meaning                                                                   |
 | ------- | --------------------------------------------- | --------------------- | ------------------------------------------------------------------------- |
-| `type`  | `"line" \| "bar"`                             | required              |                                                                           |
+| `type`  | `"line" \| "area" \| "bar" \| "scatter"`      | required              |                                                                           |
 | `y`     | `Float32Array \| number[]`                    | required              | Values. A value that is not finite is a gap.                              |
 | `x`     | `Float64Array \| number[] \| { start, step }` | 0, 1, 2, ...          | See below.                                                                |
 | `id`    | `string`                                      | `"#"` + 0-based index | 1 to 256 UTF-16 units, unique, not starting with `#`. The key for hiding. |
@@ -84,7 +89,7 @@ A missing size comes from the content box of the container (padding excluded). A
 
 Rules for `x`:
 
-- Evenly spaced x: `{ start, step }` puts point `i` at `start + i * step`. `start` is finite, `step` is above 0. Line series only. Nothing is scanned or copied for x.
+- Evenly spaced x: `{ start, step }` puts point `i` at `start + i * step`. `start` is finite, `step` is above 0. Line, area and scatter series. Nothing is scanned or copied for x.
 - On a time axis every series needs `x`, in epoch milliseconds.
 - A bar on a value or time axis needs `x`: finite, in non-decreasing order, and the same for all bar series.
 - On a category axis `x` is ignored. Each series needs one `y` per category.

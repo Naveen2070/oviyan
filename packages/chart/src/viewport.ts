@@ -48,7 +48,7 @@ function slotOf(x: ArrayLike<number> | undefined): number {
 
 /** A series as the extent rule sees it; `type` is absent for a line; an area counts as one. */
 export interface ShapeSeries {
-  type?: "line" | "area" | "bar" | "scatter" | "candlestick";
+  type?: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
   x?: ArrayLike<number> | { start: number; step: number };
   y: ArrayLike<number>;
 }
@@ -114,6 +114,7 @@ export function shapeOf(series: ShapeSeries[], byIndex: boolean): Shape {
   let bhi = -Infinity;
   let maxN = 0;
   for (const { type, x, y } of series) {
+    if (type === "heatmap") continue; // no zoom: no extent
     const n = y.length;
     maxN = Math.max(maxN, n);
     if (n === 0) continue;

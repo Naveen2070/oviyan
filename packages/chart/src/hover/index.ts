@@ -20,6 +20,14 @@ const safe = (f: () => void): void => {
 
 const css = (c: number) => `#${c.toString(16).padStart(c > 0xffffff ? 8 : 6, "0")}`;
 
+/** The name or position of the row and column of a heatmap cell. */
+function cellOf({ heat, categories }: ReturnType<Control["describe"]>, index: number): { row: string | number; column: string | number } {
+  const { columns, x, rows } = heat!;
+  const [column, row] = [index % columns, Math.floor(index / columns)];
+  const at = (axis: { start: number; step: number } | undefined, i: number) => (axis ? axis.start + i * axis.step : i);
+  return { row: Array.isArray(rows) ? rows[row] : at(rows, row), column: categories.length ? categories[column] : at(x, column) };
+}
+
 /**
  * Shows the tooltip for `chart` and returns the function that removes it. `read` is asked on every
  * pointer event, so the host can swap its tooltip object without attaching again.
@@ -74,7 +82,9 @@ export function attachHover(
       const [series, index, x, y, px, py, open, high, low, rows] = result.hits.subarray(i, i + 10);
       const s = d.series[series];
       const candle = s.kind === "candlestick" ? { open, high, low, rows } : undefined;
-      hits.push({ series, name: s.name, color: css(s.color), kind: s.kind, index, x, y, px, py, ...candle });
+      // a heatmap's high, low and rows are its block's max, min and count
+      const cell = d.heat && { ...cellOf(d, index), min: low, max: high, count: rows };
+      hits.push({ series, name: s.name, color: css(s.color), kind: s.kind, index, x, y, px, py, ...candle, ...cell });
     }
     const anchor = hits[Math.max(result.nearest, 0)];
     const event: HoverEvent = { mode: mode ? "solo" : "grouped", x: anchor.x, px: pos.x, py: pos.y, hits, nearest: result.nearest };
@@ -83,8 +93,10 @@ export function attachHover(
     safe(() => {
       if (tooltip.render) tooltip.render(event, b);
       else {
-        const category = d.axis === "category" ? d.categories[Math.round(anchor.x)] : undefined;
-        fillBox(b, event, tooltip, { axis: d.axis, tz: d.tz, category, index: anchor.index }, d.series.map((s) => s.unit));
+        // a heatmap's header is its column, not the block's centre
+        const at = typeof anchor.column === "number" ? anchor.column : anchor.x;
+        const category = d.axis === "category" ? d.categories[d.heat ? anchor.index % d.heat.columns : Math.round(anchor.x)] : undefined;
+        fillBox(b, { ...event, x: at }, tooltip, { axis: d.axis, tz: d.tz, category, index: anchor.index }, d.series.map((s) => s.unit));
       }
     });
     placeBox(box, container, canvas, pos.x, pos.y);

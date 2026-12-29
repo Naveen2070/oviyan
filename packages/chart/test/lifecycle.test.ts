@@ -1493,9 +1493,9 @@ describe("mixed charts", () => {
 describe("hover access", () => {
   const first = { type: "line" as const, x: [0, 1, 2], y: [1, 3, 2] };
 
-  it("speaks wasm API 13", async () => {
+  it("speaks wasm API 14", async () => {
     const { bridge } = await setup();
-    expect(bridge.WASM_API_VERSION).toBe(13);
+    expect(bridge.WASM_API_VERSION).toBe(14);
   });
 
   it("hitTest has no hit before a build", async () => {
@@ -1944,5 +1944,42 @@ describe("candlestick", () => {
     expect(draw({ series: [candle({ high: [5, 6] })] })).toBe(ERRORS.LengthMismatch);
     expect(draw({ series: [candle({ open: new Array(10).fill(1) })], maxPoints: 5 })).toBe(ERRORS.LengthMismatch);
     expect(draw({ series: [candle(), { type: "bar", x: [0, 1, 2], y: [1, 2, 3] }], xAxis: { type: "value" } })).toBe(ERRORS.CandlestickMix);
+  });
+});
+
+describe("heatmap", () => {
+  const heat = (extra: object = {}) =>
+    ({ type: "heatmap", name: "load", columns: 2, y: [1, 2, 3, 4], ...extra }) as ChartOptions["series"][number];
+  const fills = (box: FakeContainer) => named(calls(box), "set fillStyle").map((c) => c[1]);
+
+  it("draws cells and a colour key, and offers nothing to zoom", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [heat({ rows: ["Mon", "Tue"] })], xAxis: { categories: ["am", "pm"] }, onError });
+    dom.tick();
+    expect(onError).not.toHaveBeenCalled();
+    expect(fills(box)).toEqual(expect.arrayContaining(["#eff3ffff", "#08519cff"]));
+    expect(texts(box)).toEqual(expect.arrayContaining(["Mon", "Tue", "am", "pm", "1.0", "4.0"]));
+    expect(box.children).toHaveLength(1); // no legend box
+    expect(chart.getLegendItems()[0]).toMatchObject({ kind: "heatmap", color: "#08519cff" });
+    expect(canvasOf(box).attributes["aria-label"]).toBe("heatmap chart");
+    const before = chart.getViewport();
+    chart.setViewport({ min: 0, max: 1 });
+    dom.tick();
+    expect(chart.getViewport()).toEqual(before);
+  });
+
+  it("goes to a line chart and back", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [heat()], onError });
+    dom.tick();
+    chart.update(line());
+    dom.tick();
+    chart.update({ series: [heat({ colorScale: { type: "diverging", center: 2 } })], xAxis: {} });
+    dom.tick();
+    expect(onError).not.toHaveBeenCalled();
+    expect(fills(box)).toContain("#b2182bff");
+    expect(chart.getLegendItems()).toHaveLength(1);
   });
 });

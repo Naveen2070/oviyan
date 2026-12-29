@@ -413,7 +413,7 @@ describe("area series", () => {
 
   it("is named when the type is wrong", () => {
     const wrong = { series: [{ type: "pie", y: [1] }] } as unknown as ChartOptions;
-    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar', 'scatter' or 'candlestick'");
+    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar', 'scatter', 'candlestick' or 'heatmap'");
   });
 
   it("sets flag 8", () => {
@@ -454,5 +454,56 @@ describe("candlestick", () => {
     }
     expect(checkOptions({ series: series({ style: "bars" }) })).toContain(".style");
     expect(checkOptions({ series: series({ downColor: "red" }) })).toContain(".downColor");
+  });
+});
+
+describe("heatmap", () => {
+  const heat = (extra: object = {}) =>
+    [{ type: "heatmap", columns: 2, y: [1, 2, 3, 4], ...extra }] as unknown as ChartOptions["series"];
+  const check = (extra: object = {}, more: object = {}) => checkOptions({ series: heat(extra), ...more } as ChartOptions);
+
+  it("writes flag 128 with no colour or axis", () => {
+    const blob = encodeOptions(heat({ name: "p", color: "#010203", yAxis: 1 }));
+    expect(Array.from(blob)).toEqual([2, 0, 6, 0, 0, 0, 128, 0, 0, 0, 0, 112]);
+  });
+
+  it("shows the colour key unless legend is false", () => {
+    expect(resolveLegend({ series: heat() })).toEqual({});
+    expect(resolveLegend({ series: heat(), legend: true })).toEqual({});
+    expect(resolveLegend({ series: heat(), legend: false })).toBeUndefined();
+  });
+
+  it("accepts numbered and named axes and both scales", () => {
+    expect(check()).toBeNull();
+    expect(check({ x: { start: 5, step: 2 }, rows: { start: 0, step: 3 } })).toBeNull();
+    expect(check({ rows: ["a", "b"], colorScale: { type: "diverging", min: -1, max: 1, center: 0 } })).toBeNull();
+    expect(check({}, { xAxis: { categories: ["x", "y"] } })).toBeNull();
+    expect(check({ x: { start: 0, step: 3_600_000 } }, { xAxis: { type: "time" } })).toBeNull();
+  });
+
+  it.each([
+    [{ columns: undefined }, ".columns"],
+    [{ columns: 0 }, ".columns"],
+    [{ columns: 1.5 }, ".columns"],
+    [{ columns: 3 }, ".columns"],
+    [{ rows: ["a"] }, ".rows"],
+    [{ rows: [1, 2] }, ".rows"],
+    [{ rows: { start: 0, step: 0 } }, ".rows"],
+    [{ rows: { start: NaN, step: 1 } }, ".rows"],
+    [{ x: [0, 1] }, ".x"],
+    [{ x: { start: 0, step: -1 } }, ".x"],
+    [{ colorScale: { type: "log" } }, ".colorScale"],
+    [{ colorScale: { min: NaN } }, ".colorScale"],
+    [{ colorScale: { min: 2, max: 1 } }, ".colorScale"],
+    [{ colorScale: { center: Infinity } }, ".colorScale"],
+  ])("rejects %j", (extra, at) => expect(check(extra)).toContain("series[0]" + at));
+
+  it("stands alone, with one name per column and not both kinds of x", () => {
+    expect(checkOptions({ series: [...heat(), { type: "line", y: [1] }] })).toContain("heatmap");
+    expect(check({}, { xAxis: { categories: ["x"] } })).toContain("categories");
+    expect(check({ x: { start: 0, step: 1 } }, { xAxis: { categories: ["x", "y"] } })).toContain("categories");
+    const many = Array.from({ length: 513 }, String);
+    expect(check({ columns: 513, y: new Array(513).fill(1) }, { xAxis: { categories: many } })).toContain("512");
+    expect(check({ columns: 1, y: new Array(513).fill(1), rows: many })).toContain("512");
   });
 });

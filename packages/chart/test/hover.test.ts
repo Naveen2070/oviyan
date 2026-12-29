@@ -426,3 +426,26 @@ describe("candlestick", () => {
     expect(text(t.tip()!)).not.toContain("rows");
   });
 });
+
+describe("heatmap", () => {
+  const series = (extra: object = {}): ChartOptions["series"] => [{ type: "heatmap", name: "load", columns: 2, y: [1, 2, 3, 4], ...extra } as ChartOptions["series"][number]];
+
+  it("names the row and column of a cell", async () => {
+    const t = await started({ series: series({ rows: ["Mon", "Tue"] }), xAxis: { categories: ["am", "pm"] } });
+    t.pointer("pointermove", [350, 150]); // the right column, the lower row
+    t.dom.tick();
+    const hit = t.state.onHover.mock.calls[0][0]!.hits[0];
+    expect(hit).toMatchObject({ kind: "heatmap", row: "Tue", column: "pm", y: 4, count: 1, min: 4, max: 4 });
+    expect(hit.open).toBeUndefined();
+    expect(text(t.tip()!)).toContain("pm");
+    expect(text(t.tip()!)).toContain("Tue: 4");
+  });
+
+  it("gives numbered rows and columns their positions", async () => {
+    const t = await started({ series: series({ x: { start: 10, step: 5 }, rows: { start: 100, step: 50 } }) });
+    t.pointer("pointermove", [350, 90]); // the right column; numbered rows rise, so the upper one
+    t.dom.tick();
+    const hit = t.state.onHover.mock.calls[0][0]!.hits[0];
+    expect(hit).toMatchObject({ row: 150, column: 15, x: 15, y: 4 });
+  });
+});

@@ -278,3 +278,30 @@ test("hiding the line keeps the end candles whole, hiding the candles removes th
   await expect.poll(async () => (await widths(page, "c2")).length).toBe(0);
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });
+
+// heatmap colours: the two ends of the sequential scale and its middle
+const LOW: [number, number, number] = [0xef, 0xf3, 0xff];
+const HIGH: [number, number, number] = [0x08, 0x51, 0x9c];
+const MID: [number, number, number] = [0x7c, 0xa2, 0xce];
+// only the end values, so the middle colour can come from the colour key alone
+const heat = { type: "heatmap", name: "Load", columns: 2, y: [0, 10, 10, 0], rows: ["a", "b"] };
+
+test("heatmap cells take the scale's colours and the key is drawn", async ({ page }) => {
+  await make(page, "h1", { series: [heat] });
+  await make(page, "h2", { series: [heat], legend: false });
+  const { out } = await scan(page, "h1", [LOW, HIGH, MID]);
+  expect(out[0].runs.length).toBeGreaterThan(0);
+  expect(out[1].runs.length).toBeGreaterThan(0);
+  expect(out[2].runs.length).toBe(1);
+  expect((await scan(page, "h2", [MID])).out[0].runs.length).toBe(0);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});
+
+test("setViewport changes no pixel of a heatmap", async ({ page }) => {
+  await make(page, "h3", { series: [heat] });
+  const before = await scan(page, "h3");
+  await page.evaluate(() => window.__h.h3.setViewport({ min: 0, max: 0.5 }));
+  await frames(page);
+  expect((await scan(page, "h3")).hash).toBe(before.hash);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});

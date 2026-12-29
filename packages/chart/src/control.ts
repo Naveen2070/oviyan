@@ -1,7 +1,7 @@
 // What the input layer (the lazy interact entry) may do to a chart. The chart hands this out
 // under `CONTROL`, so the interact entry never imports chart.ts and shares no module state with it.
 import type { HitResult, View } from "./bridge.ts";
-import type { LegendItem, ViewportRange } from "./options.ts";
+import type { LegendItem, RegularX, ViewportRange } from "./options.ts";
 import type { Shown } from "./svg/write.ts";
 
 export const CONTROL = Symbol.for("oviyan.control");
@@ -29,6 +29,8 @@ export interface Control {
     axis: "time" | "value" | "category";
     tz?: string;
     categories: string[];
+    /** How a heatmap's cells are numbered or named. */
+    heat?: { columns: number; x?: RegularX; rows?: string[] | RegularX };
     series: { name: string; color: number; kind: LegendItem["kind"]; unit?: string }[];
   };
   /** Toggles series `index` (or solos it) from what is drawn; refuses to hide the last visible one. */

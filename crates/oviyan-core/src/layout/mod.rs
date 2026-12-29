@@ -140,6 +140,9 @@ pub struct Series<'a> {
 
 /// The colour series `i` is drawn in (its rising colour for a candlestick).
 pub(crate) fn series_rgba(s: &Series, i: usize) -> u32 {
+    if let Some(h) = s.heat {
+        return h.scale.top();
+    }
     s.rgba.unwrap_or(if s.kind == SeriesKind::Candlestick {
         candle::CANDLE_UP_RGBA
     } else {

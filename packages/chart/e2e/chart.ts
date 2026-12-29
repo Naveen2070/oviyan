@@ -45,6 +45,20 @@ const charts = [
     ],
     onError,
   }),
+  createChart(box("candles"), {
+    // made-up prices: each row opens where the one before closed
+    series: [
+      {
+        type: "candlestick",
+        open: Array.from({ length: 30 }, (_, i) => 100 + 12 * Math.sin((i - 1) / 4)),
+        high: Array.from({ length: 30 }, (_, i) => 108 + 12 * Math.sin(i / 4) + (i % 4)),
+        low: Array.from({ length: 30 }, (_, i) => 92 + 12 * Math.sin(i / 4) - (i % 3)),
+        y: Array.from({ length: 30 }, (_, i) => 100 + 12 * Math.sin(i / 4)),
+      },
+      { type: "line", y: Array.from({ length: 30 }, () => 100) },
+    ],
+    onError,
+  }),
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
   createChart(box("bar-value"), { series: [{ type: "bar", x: [0, 1, 4, 5, 9], y: [3, 7, 5, 9, 1] }], xAxis: { type: "value" }, onError }),

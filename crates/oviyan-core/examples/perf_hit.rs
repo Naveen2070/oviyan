@@ -76,6 +76,7 @@ fn main() {
             categories: false,
             dots: Vec::new(),
             candles: Vec::new(),
+            heat: None,
         };
         for (mode, label) in [(HitMode::Grouped, "grouped"), (HitMode::Solo, "solo")] {
             let (p50, p95, hits) = time(&frame, &s, mode);

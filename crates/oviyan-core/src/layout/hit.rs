@@ -2,6 +2,7 @@
 
 use super::bar::group_rect;
 use super::candle::CandleMark;
+use super::heatmap::HeatLayout;
 use super::{Rect, Series, SeriesKind};
 use crate::dl::Builder;
 use crate::limits::MAX_HITS;
@@ -23,6 +24,8 @@ pub const DOT_RGBA: u32 = 0x111827FF;
 pub const DOT_RADIUS_PX: f32 = 3.5;
 /// Radius of the nearest hit's dot, in CSS px.
 pub const NEAREST_DOT_RADIUS_PX: f32 = 5.0;
+/// Stroke width of the outline of a hit heatmap block, in CSS px.
+pub const HEAT_OUTLINE_PX: f32 = 2.0;
 /// Translucent fill over a hit bar.
 pub const BAR_HIGHLIGHT_RGBA: u32 = 0x1118272E;
 
@@ -42,6 +45,8 @@ pub struct HitFrame {
     pub dots: Vec<(u32, u32)>,
     /// The candles on screen; only these can be hit.
     pub candles: Vec<CandleMark>,
+    /// Set for a heatmap: its cells are found from this and nothing else above.
+    pub heat: Option<HeatLayout>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +79,17 @@ pub struct Hit {
     pub bar: Option<(f32, f32, f32)>,
     /// The values of a candle; `y` is then its close and `index` its first row.
     pub candle: Option<CandleHit>,
+    /// A heatmap cell or merged block; `y` is then its value or mean, `index` its first cell
+    /// (`row * columns + column`), and `x, px, py` its centre.
+    pub cell: Option<CellHit>,
+}
+
+/// The finite values of the cells a heatmap hit covers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CellHit {
+    pub count: u32,
+    pub min: f32,
+    pub max: f32,
 }
 
 /// What a candle shows besides its close: of one row, or merged over `rows`.
@@ -216,6 +232,7 @@ impl Ctx<'_> {
                 py: py as f32,
                 bar: None,
                 candle: None,
+                cell: None,
             },
             // not `hypot`: it pulls in a software `fma` that costs over a kilobyte of wasm
             dist: ((px - self.px).powi(2) + (py - self.py).powi(2)).sqrt(),
@@ -301,6 +318,7 @@ impl Ctx<'_> {
                             low: m.low,
                             rows: m.rows,
                         }),
+                        cell: None,
                     },
                     dist: (dx * dx + dy * dy).sqrt(),
                 })
@@ -348,9 +366,97 @@ impl Ctx<'_> {
                 py: py as f32,
                 bar: Some((l as f32, r as f32, zero as f32)),
                 candle: None,
+                cell: None,
             },
             dist: (l - self.px).max(self.px - r).max(0.0),
         })
+    }
+}
+
+/// The cells of one heatmap block, as `from..to` on each axis.
+fn block_of(h: &HeatLayout, index: u32) -> (u32, u32, u32, u32) {
+    let columns = h.columns.max(1);
+    let (column, row) = (index % columns, index / columns);
+    let right = column.saturating_add(h.block_cols).min(h.columns);
+    let end = row.saturating_add(h.block_rows).min(h.rows);
+    (column, right, row, end)
+}
+
+/// The rectangle `(left, top, right, bottom)` of those cells on the canvas.
+fn block_rect(h: &HeatLayout, (left, right, row, end): (u32, u32, u32, u32)) -> [f32; 4] {
+    let x = |c: u32| h.plot.x + h.cell_w * c as f32;
+    let y = |r: u32| h.cell_h * r as f32;
+    let (top, bottom) = if h.rows_down {
+        (h.plot.y + y(row), h.plot.y + y(end))
+    } else {
+        let base = h.plot.y + h.plot.h;
+        (base - y(end), base - y(row))
+    };
+    [x(left), top, x(right), bottom]
+}
+
+/// The block under the pointer, found by division; only its own cells are read. No hit for a block
+/// without a finite value.
+fn heat_hit(h: &HeatLayout, values: &[f32], px: f64, py: f64) -> Hits {
+    let (l, t) = (f64::from(h.plot.x), f64::from(h.plot.y));
+    let from_edge = if h.rows_down {
+        py - t
+    } else {
+        t + f64::from(h.plot.h) - py
+    };
+    // the block's first cell along one axis
+    let first = |d: f64, cell: f32, block: u32, n: u32| {
+        let i = ((d / f64::from(cell)) as u32).min(n.saturating_sub(1));
+        i - i % block.max(1)
+    };
+    let column = first(px - l, h.cell_w, h.block_cols, h.columns);
+    let row = first(from_edge, h.cell_h, h.block_rows, h.rows);
+    let Some(index) = row
+        .checked_mul(h.columns)
+        .and_then(|i| i.checked_add(column))
+    else {
+        return Hits::none();
+    };
+    let block = block_of(h, index);
+    let (left, right, top, end) = block;
+    let (mut sum, mut cell) = (0.0f64, None::<CellHit>);
+    for r in top..end {
+        let start = r as usize * h.columns as usize;
+        let row = values.get(start + left as usize..start + right as usize);
+        for &v in row.unwrap_or_default().iter().filter(|v| v.is_finite()) {
+            sum += f64::from(v);
+            let c = cell.get_or_insert(CellHit {
+                count: 0,
+                min: v,
+                max: v,
+            });
+            *c = CellHit {
+                count: c.count.saturating_add(1),
+                min: c.min.min(v),
+                max: c.max.max(v),
+            };
+        }
+    }
+    let Some(cell) = cell else {
+        return Hits::none();
+    };
+    let step = (h.x.d1 - h.x.d0) / f64::from(h.columns);
+    let [x0, y0, x1, y1] = block_rect(h, block);
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    Hits {
+        hits: vec![Hit {
+            series: 0,
+            index,
+            x: h.x.d0 + step * f64::from(left + right) / 2.0,
+            y: sum / f64::from(cell.count),
+            px: cx,
+            py: cy,
+            bar: None,
+            candle: None,
+            cell: Some(cell),
+        }],
+        nearest: 0,
+        anchor_px: Some(cx),
     }
 }
 
@@ -365,6 +471,10 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
     // strict: a pointer exactly on the plot edge is outside
     if !(px > l && px < r && py > t && py < b) {
         return Hits::none();
+    }
+    if let Some(h) = &frame.heat {
+        let values = series.first().map_or(&[][..], |s| s.y);
+        return heat_hit(h, values, px, py);
     }
     let xs = Linear {
         d0: frame.x.0,
@@ -459,13 +569,21 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
 
 /// Writes the hover overlay into `b` (the caller has reset it and calls `finish`): clip to the
 /// plot, a crosshair at the anchor (grouped only), a fill over each hit bar, a round dot per hit
-/// (the nearest larger), restore. No hits writes nothing. At most 3 + 2 x hits ops.
+/// (the nearest larger), restore. A heatmap hit is instead one outline of its block. No hits
+/// writes nothing. At most 3 + 2 x hits ops.
 pub fn overlay(frame: &HitFrame, hits: &Hits, mode: HitMode, b: &mut Builder) {
     if hits.hits.is_empty() {
         return;
     }
     let p = frame.plot;
     b.clip_rect(p.x, p.y, p.w, p.h);
+    if let Some((heat, hit)) = frame.heat.as_ref().zip(hits.hits.first()) {
+        let [l, t, r, bt] = block_rect(heat, block_of(heat, hit.index));
+        let outline = [l, t, r, t, r, bt, l, bt, l, t];
+        b.polyline_runs(&outline, &[], HEAT_OUTLINE_PX, DOT_RGBA, 0);
+        b.restore();
+        return;
+    }
     if let (HitMode::Grouped, Some(a)) = (mode, hits.anchor_px) {
         b.line(a, p.y, a, p.y + p.h, CROSSHAIR_WIDTH_PX, CROSSHAIR_RGBA, 0);
     }
@@ -489,6 +607,7 @@ pub fn overlay(frame: &HitFrame, hits: &Hits, mode: HitMode, b: &mut Builder) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dl::{Op, decode};
     use proptest::prelude::*;
 
     fn ser<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
@@ -527,6 +646,7 @@ mod tests {
             categories: false,
             dots: Vec::new(),
             candles: Vec::new(),
+            heat: None,
         }
     }
     /// Plot 300 wide at x -0.5..2.5: 100 px per unit, x = 0, 1, 2 at px 90, 190, 290.
@@ -1177,6 +1297,113 @@ mod tests {
             at(&none, &[candle_series()], 141.0, 60.0, HitMode::Grouped)
                 .hits
                 .is_empty()
+        );
+    }
+
+    /// A 4 x 2 grid on a plot 200 x 100 at (40, 10): cells are 50 x 50 px, x positions 0..3.
+    fn grid(rows_down: bool, block_cols: u32) -> HitFrame {
+        let mut f = frame();
+        f.heat = Some(HeatLayout {
+            plot: f.plot,
+            x: Linear {
+                d0: -0.5,
+                d1: 3.5,
+                r0: 40.0,
+                r1: 240.0,
+            },
+            columns: 4,
+            rows: 2,
+            rows_down,
+            block_cols,
+            block_rows: 1,
+            cell_w: 50.0,
+            cell_h: 50.0,
+        });
+        f
+    }
+
+    const GRID: [f32; 8] = [1.0, 2.0, 3.0, 4.0, 5.0, f32::NAN, 7.0, 8.0];
+
+    fn cells() -> [Series<'static>; 1] {
+        [ser(SeriesKind::Heatmap, &[], &GRID)]
+    }
+
+    #[test]
+    fn a_heatmap_hit_is_the_cell_under_the_pointer() {
+        // second column, lower half: row 0 for numbered rows, row 1 for named ones
+        for (rows_down, row) in [(false, 0), (true, 1)] {
+            let h = at(&grid(rows_down, 1), &cells(), 95.0, 80.0, HitMode::Grouped);
+            let col = if rows_down { 0 } else { 1 };
+            // the empty cell (row 1, column 1) has no hit
+            if rows_down {
+                assert!(h.hits.is_empty());
+            }
+            let px = 40.0 + 50.0 * f64::from(col) + 25.0;
+            let h = at(
+                &grid(rows_down, 1),
+                &cells(),
+                px as f32,
+                80.0,
+                HitMode::Grouped,
+            );
+            let c = h.hits[0];
+            assert_eq!(c.index, row * 4 + col);
+            assert_eq!(c.y, f64::from(GRID[(row * 4 + col) as usize]));
+            assert_eq!(
+                (c.x, c.px, c.py, h.nearest),
+                (f64::from(col), px as f32, 85.0, 0)
+            );
+        }
+    }
+
+    #[test]
+    fn a_merged_block_reports_mean_min_max_and_count() {
+        // blocks of three columns: the second one is partial
+        let h = at(&grid(true, 3), &cells(), 60.0, 80.0, HitMode::Solo);
+        let c = h.hits[0];
+        assert_eq!((c.index, c.y, c.x, c.px), (4, 6.0, 1.0, 115.0));
+        assert_eq!(
+            c.cell,
+            Some(CellHit {
+                count: 2,
+                min: 5.0,
+                max: 7.0
+            })
+        );
+        let last = at(&grid(true, 3), &cells(), 200.0, 80.0, HitMode::Solo).hits[0];
+        assert_eq!((last.index, last.y, last.x, last.px), (7, 8.0, 3.0, 215.0));
+        assert_eq!(
+            h,
+            at(&grid(true, 3), &cells(), 60.0, 80.0, HitMode::Grouped)
+        );
+        assert!(
+            at(&grid(true, 3), &cells(), 20.0, 80.0, HitMode::Solo)
+                .hits
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_overlay_outlines_the_block() {
+        let f = grid(true, 3);
+        let h = at(&f, &cells(), 200.0, 80.0, HitMode::Grouped);
+        let mut b = Builder::new();
+        b.reset(300.0, 200.0, 1.0);
+        overlay(&f, &h, HitMode::Grouped, &mut b);
+        let d = decode(b.finish().bytes).unwrap();
+        let [
+            Op::ClipRect { .. },
+            Op::Polyline { points, .. },
+            Op::Restore,
+        ] = &d.ops[..]
+        else {
+            panic!("{:?}", d.ops)
+        };
+        assert_eq!(
+            points,
+            &[
+                190.0, 60.0, 240.0, 60.0, 240.0, 110.0, 190.0, 110.0, 190.0, 60.0
+            ]
         );
     }
 }

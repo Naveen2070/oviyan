@@ -316,6 +316,7 @@ impl Engine {
                     categories: !self.labels.is_empty(),
                     dots: std::mem::take(&mut built.dots),
                     candles: std::mem::take(&mut built.candles),
+                    heat: None,
                 });
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());

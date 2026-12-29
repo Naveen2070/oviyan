@@ -268,8 +268,8 @@ test("the tooltip shows a candle's four values", async ({ page }) => {
   const id = await make(page, { series: [{ type: "candlestick", name: "Price", open: [10, 11, 12], high: [15, 16, 17], low: [8, 9, 7], y: [14, 13, 16] }] }, {});
   await move(page, id, 0.5, 0.5);
   await expect(tip(page, id)).toBeVisible();
-  const ev = (await last(page, id))!;
-  const i = ev.x;
-  expect(await tip(page, id).innerText()).toContain(`Price: O ${[10, 11, 12][i]}  H ${[15, 16, 17][i]}  L ${[8, 9, 7][i]}  C ${[14, 13, 16][i]}`);
+  // the pointer is over the middle candle, so its values are the ones shown
+  expect((await last(page, id))!.x).toBe(1);
+  expect(await tip(page, id).innerText()).toContain("Price: O 11  H 16  L 9  C 13");
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });

@@ -344,7 +344,9 @@ pub(crate) fn frame(
                             .filter(|s| {
                                 s.kind == SeriesKind::Candlestick && usize::from(s.axis) == i
                             })
-                            .filter_map(|s| candle::extent(s, categories, x0, x1)),
+                            .filter_map(|s| {
+                                candle::extent(s, categories, x0, x1, f64::from(cfg.width))
+                            }),
                     )
                     .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
             };

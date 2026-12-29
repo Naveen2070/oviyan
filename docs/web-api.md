@@ -188,7 +188,7 @@ A `heatmap` series draws a grid of coloured cells. `y` holds the grid row by row
 - The colour key replaces the legend and is shown unless `legend: false`.
 - **Cells show values by colour only.** The numbers appear in the tooltip and in the key's labels, so give readers who cannot tell the colours apart a tooltip.
 - There is no zoom or pan: `viewport` changes nothing, and the wheel and a drag scroll the page.
-- A large grid is slow to redraw: on a desktop PC in Chromium, 700 x 700 cells took about 1.1 seconds, and 1000 x 1000 cells, merged, about 0.5 seconds.
+- On a desktop PC in Chromium, a chart of 700 x 700 cells redraws in about 50 ms, and one of 1000 x 1000 cells, merged, in about 35 ms. A browser without `OffscreenCanvas` fills each cell separately and takes around a second at those sizes.
 
 ### Bars
 

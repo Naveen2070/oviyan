@@ -95,7 +95,7 @@ A missing size comes from the content box of the container (padding excluded). A
 
 A candlestick chart may also hold lines, but no bar, area or scatter series (error 22). In the candle style only colour shows whether a candle rose or fell; use `style: "ohlc"` or your own colours where that matters. Two candlestick series are drawn over each other.
 
-A heatmap draws `y` as a grid of coloured cells, row by row. It is the only series of its chart (error 23), has no zoom or pan, and shows a colour key instead of a legend. Cells show values by colour only; numbers appear in the tooltip and the key's labels. A very large grid takes about a second to redraw. See the [full rules](https://github.com/Naveen2070/oviyan/blob/main/docs/web-api.md#heatmap).
+A heatmap draws `y` as a grid of coloured cells, row by row. It is the only series of its chart (error 23), has no zoom or pan, and shows a colour key instead of a legend. Cells show values by colour only; numbers appear in the tooltip and the key's labels. On a desktop PC, hundreds of thousands of cells redraw in about 50 ms. See the [full rules](https://github.com/Naveen2070/oviyan/blob/main/docs/web-api.md#heatmap).
 
 Rules for `x`:
 

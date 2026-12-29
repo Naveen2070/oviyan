@@ -2,7 +2,9 @@
 //! scroll box beside or below the chart.
 
 use super::line::{LineLayout, LineScratch, build_lines_prevalidated, validate_lines};
-use super::{ChartConfig, Legend, LegendLayout, LegendPosition, PALETTE, Rect, Series, SeriesKind};
+use super::{
+    ChartConfig, Legend, LegendLayout, LegendPosition, Rect, Series, SeriesKind, series_rgba,
+};
 use crate::dl::Builder;
 use crate::dl::ops::{HAlign, VAlign};
 use crate::error::ConfigError;
@@ -297,7 +299,9 @@ pub(crate) fn compose<L>(
             h: row as f32,
         };
         let mark = match item.kind {
-            SeriesKind::Bar | SeriesKind::Area | SeriesKind::Scatter => BAR_MARK_HEIGHT,
+            SeriesKind::Bar | SeriesKind::Area | SeriesKind::Scatter | SeriesKind::Candlestick => {
+                BAR_MARK_HEIGHT
+            }
             SeriesKind::Line => MARK_HEIGHT,
         };
         legend.fill_rect(
@@ -367,7 +371,7 @@ pub fn legend_items(cfg: &ChartConfig, series: &[Series]) -> Vec<LegendItem> {
                 "" => format!("Series {}", i + 1),
                 name => name.into(),
             },
-            rgba: s.rgba.unwrap_or(PALETTE[i % PALETTE.len()]),
+            rgba: series_rgba(s, i),
             unit: cfg
                 .y_axes
                 .get(usize::from(s.axis))
@@ -427,6 +431,7 @@ pub(crate) fn fit_label(
 mod tests {
     use super::*;
     use crate::dl::{Decoded, Op, decode};
+    use crate::layout::PALETTE;
     use crate::layout::line::build_lines;
     use crate::layout::{SeriesKind, Side, YAxis};
     use crate::text::FixedWidth;
@@ -442,6 +447,7 @@ mod tests {
             visible: true,
             kind: SeriesKind::Line,
             axis,
+            candles: None,
         }
     }
 

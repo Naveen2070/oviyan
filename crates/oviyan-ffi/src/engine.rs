@@ -49,6 +49,7 @@ fn line_series<'a>(
                 .is_none_or(|bits| bits & 1 == 0),
             kind: m.kind,
             axis: m.axis,
+            candles: None,
         })
         .collect()
 }
@@ -196,6 +197,7 @@ impl Engine {
                     SeriesKind::Bar => 1,
                     SeriesKind::Area => 2,
                     SeriesKind::Scatter => 3,
+                    SeriesKind::Candlestick => 4,
                 };
                 [i.rgba, i.axis.into(), i.visible.into(), kind]
             })

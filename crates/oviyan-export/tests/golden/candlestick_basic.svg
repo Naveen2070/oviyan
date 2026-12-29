@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" direction="ltr">
+<defs>
+<clipPath id="oviyan-clip-0"><rect x="26.4" y="8" width="285" height="145.6"/></clipPath>
+</defs>
+<g transform="translate(0 0)">
+<line x1="26.4" y1="146.5" x2="311.4" y2="146.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="124.5" x2="311.4" y2="124.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="102.5" x2="311.4" y2="102.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="80.5" x2="311.4" y2="80.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="58.5" x2="311.4" y2="58.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="36.5" x2="311.4" y2="36.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="14.5" x2="311.4" y2="14.5" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="50.5" y1="8" x2="50.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="97.5" y1="8" x2="97.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="145.5" y1="8" x2="145.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="192.5" y1="8" x2="192.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="240.5" y1="8" x2="240.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="287.5" y1="8" x2="287.5" y2="153.6" stroke="#e2e8f0" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.5" y1="8" x2="26.5" y2="153.6" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<line x1="26.4" y1="153.5" x2="311.4" y2="153.5" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<text x="22.4" y="146.98" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">18</text>
+<text x="22.4" y="124.92" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">20</text>
+<text x="22.4" y="102.86" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">22</text>
+<text x="22.4" y="80.8" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">24</text>
+<text x="22.4" y="58.74" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">26</text>
+<text x="22.4" y="36.68" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">28</text>
+<text x="22.4" y="14.62" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">30</text>
+<text x="50.15" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">0</text>
+<text x="97.65" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">1</text>
+<text x="145.15" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">2</text>
+<text x="192.65" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">3</text>
+<text x="240.15" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">4</text>
+<text x="287.65" y="157.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">5</text>
+<rect x="49.65" y="58.74" width="1" height="88.24" fill="#0a9e86"/>
+<rect x="33.53" y="80.8" width="33.25" height="44.12" fill="#0a9e86"/>
+<rect x="144.65" y="14.62" width="1" height="88.24" fill="#0a9e86"/>
+<rect x="128.52" y="25.65" width="33.25" height="77.21" fill="#0a9e86"/>
+<rect x="287.15" y="69.77" width="1" height="55.15" fill="#0a9e86"/>
+<rect x="271.02" y="113.39" width="33.25" height="1" fill="#0a9e86"/>
+<rect x="97.15" y="47.71" width="1" height="66.18" fill="#c4262e"/>
+<rect x="81.03" y="80.8" width="33.25" height="22.06" fill="#c4262e"/>
+<rect x="239.65" y="25.65" width="1" height="110.3" fill="#c4262e"/>
+<rect x="223.52" y="36.68" width="33.25" height="77.21" fill="#c4262e"/>
+<g clip-path="url(#oviyan-clip-0)">
+<polyline fill="none" stroke="#d9621e" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="butt" points="50.15,102.86 97.65,91.83 145.15,69.77 192.65,58.74 240.15,80.8 287.65,102.86"/>
+</g>
+</g>
+</svg>

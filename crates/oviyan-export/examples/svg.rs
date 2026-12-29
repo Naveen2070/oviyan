@@ -87,6 +87,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                 visible: true,
                 kind: SeriesKind::Line,
                 axis: 0,
+                candles: None,
             })
             .collect()
     };
@@ -245,6 +246,7 @@ fn bar(v: &'static [f32]) -> Series<'static> {
         visible: true,
         kind: SeriesKind::Bar,
         axis: 0,
+        candles: None,
     }
 }
 

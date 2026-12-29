@@ -231,7 +231,7 @@ impl Pyramid {
     }
 
     /// First and last finite sample in [a, b] (runs are maximal, so one step over a run suffices).
-    fn ends(&self, a: usize, b: usize) -> (Option<usize>, Option<usize>) {
+    pub(crate) fn ends(&self, a: usize, b: usize) -> (Option<usize>, Option<usize>) {
         let first = self.gap_at(a).map_or(Some(a), |r| Some(r[1] as usize + 1));
         let last = self
             .gap_at(b)

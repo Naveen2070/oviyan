@@ -79,6 +79,7 @@ fn svg_goldens() {
         "synthetic",
         "area_basic",
         "scatter_basic",
+        "candlestick_basic",
     ] {
         assert_svg_golden(name, &export(&golden_bin(name)));
     }
@@ -324,6 +325,7 @@ fn a_chart_and_its_legend_land_at_their_places() {
             visible: true,
             kind: SeriesKind::Line,
             axis: 0,
+            candles: None,
         })
         .collect();
     let cfg = ChartConfig {

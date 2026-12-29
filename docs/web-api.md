@@ -24,7 +24,7 @@ Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0019.
 export type CreationMode = 'deferred' | 'async' | 'sync';
 
 export interface Series {
-  type: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick';
+  type: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick' | 'heatmap';
   id?: string; // the series key for hiddenSeries; 1 to 256 UTF-16 units, not starting with '#', unique; default '#' and the 0-based index
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
@@ -35,6 +35,9 @@ export interface Series {
   low?: Float32Array | number[];
   style?: 'candle' | 'ohlc'; // candlestick only, default 'candle'
   downColor?: string; // candlestick only: the falling colour
+  columns?: number; // heatmap, required: cells in one row of y
+  rows?: string[] | { start: number; step: number }; // heatmap: names top down, or positions bottom up
+  colorScale?: { type?: 'sequential' | 'diverging'; min?: number; max?: number; center?: number }; // heatmap only
   yAxis?: number; // index into yAxis, default 0
 }
 
@@ -85,11 +88,11 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
+  kind: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick' | 'heatmap'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
 }
 
 export interface ChartOptions {
-  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x; candlesticks mix with lines only
+  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x; candlesticks mix with lines only; a heatmap is alone
   xAxis?: XAxis;
   yAxis?: YAxis[]; // 1 to 4
   colorAxisUnits?: boolean; // default false
@@ -172,6 +175,20 @@ The body is 70% of the row spacing, from 1 to 40 CSS pixels wide. The spacing is
 Candlesticks share a chart with lines, on category, value and time axes. A bar, area or scatter series in the same chart is error 22 `CandlestickMix`. Two candlestick series are allowed, but they are drawn over each other.
 
 Hover reports `open`, `high`, `low`, `y` (the close) and `rows`; the default box shows them as `O H L C`.
+
+### Heatmap
+
+A `heatmap` series draws a grid of coloured cells. `y` holds the grid row by row and `columns` says how many cells make a row, so `y.length` is a multiple of `columns`. A heatmap is the only series of its chart (error 23 `HeatmapMix`).
+
+- Columns are named by `xAxis.categories` (one name each), or placed by `x: { start, step }`, which works on value and time axes. Without either they are numbered from 0.
+- Rows are named by `rows` as strings, top row first, or placed by `rows: { start, step }`, bottom row first. At most 512 names on each axis.
+- `colorScale.type` is `'sequential'` (default, `#EFF3FF` to `#08519C`) or `'diverging'` (`#2166AC` through `#F7F7F7` at `center` to `#B2182B`). `min` and `max` default to the data's; a value outside them takes the end colour.
+- A value that is not finite leaves its cell empty.
+- A grid with cells smaller than one CSS pixel, or with more cells than can be drawn, is merged: each block takes the mean of its finite values, and hover reports the block's `min`, `max` and `count`.
+- The colour key replaces the legend and is shown unless `legend: false`.
+- **Cells show values by colour only.** The numbers appear in the tooltip and in the key's labels, so give readers who cannot tell the colours apart a tooltip.
+- There is no zoom or pan: `viewport` changes nothing, and the wheel and a drag scroll the page.
+- A large grid is slow to redraw: on a desktop PC in Chromium, 700 x 700 cells took about 1.1 seconds, and 1000 x 1000 cells, merged, about 0.5 seconds.
 
 ### Bars
 
@@ -331,7 +348,7 @@ interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar" | "scatter" | "candlestick";
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
   index: number; // of a merged candle, its first row
   x: number;
   y: number; // of a candle, its close
@@ -339,6 +356,11 @@ interface HoverHit {
   high?: number;
   low?: number;
   rows?: number; // rows merged into the candle, 1 when it is one row
+  row?: string | number; // row, column, count, min and max: heatmap hits only
+  column?: string | number;
+  count?: number; // values in the block, 1 for one cell
+  min?: number;
+  max?: number;
   px: number;
   py: number;
 }
@@ -354,6 +376,7 @@ interface HoverEvent {
 
 - `tooltip`: `false` or absent for none, or an object. A value that is neither, a `mode` other than the two, or a `formatX`, `formatY` or `render` that is not a function is reported as `InvalidOption` (1002) through `onError`.
 - A candlestick hit also has `open`, `high`, `low` and `rows`.
+- A heatmap hit also has `row`, `column`, `count`, `min` and `max`; `y` is the cell's value, or the mean of a merged block.
 - `mode`: `"grouped"` lists every series with a point within 24 CSS px of the anchor column (the x of the point or bar slot nearest the pointer); `"solo"` lists only the nearest point, within 40 CSS px. In both, `nearest` is the index into `hits` of the closest one, or -1.
 - `HoverEvent`: `x` is the anchor x in data units; `px`, `py` are the pointer in CSS pixels of the plot canvas. Each hit has the series index and name, its colour as drawn, `kind`, the sample `index`, the sample `x` and `y`, and `px`, `py`, its position in CSS pixels.
 - `formatX(x, ctx)` and `formatY(y, series)` replace the text of the default box. `render(event, box)` replaces the content of the box completely: you fill `box` yourself. A callback that throws is caught and written to `console.warn`; the chart keeps drawing.

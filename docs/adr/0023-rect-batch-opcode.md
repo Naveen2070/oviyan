@@ -16,4 +16,5 @@ A `Circle` opcode was rejected: it is one more opcode in every reader and writer
 
 - A list with a batch needs a reader of the same release.
 - The colour is stored once per rectangle, so a series of one colour repeats it.
-- Dots of one colour are filled as one path, so see-through dots that overlap inside it do not add up.
+- Round dots of one colour are filled as one path, so see-through dots that overlap inside it do not add up.
+- Above 5,000 dots on a chart the core sends radius 0, and a canvas fills each square on its own: in desktop Chromium that holds one frame at 16,000 dots, where one path of circles took three. See-through square dots that overlap do add up.

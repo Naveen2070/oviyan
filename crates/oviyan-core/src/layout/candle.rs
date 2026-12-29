@@ -380,6 +380,7 @@ mod tests {
                 down_rgba: None,
                 ohlc: false,
             }),
+            heat: None,
         }
     }
 
@@ -394,6 +395,7 @@ mod tests {
             kind,
             axis: 0,
             candles: None,
+            heat: None,
         }
     }
 

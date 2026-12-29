@@ -4,6 +4,7 @@ pub(crate) mod axes;
 pub mod bar;
 pub mod candle;
 pub mod chart;
+pub mod heatmap;
 pub mod hit;
 pub mod labels;
 pub mod legend;
@@ -52,6 +53,8 @@ pub enum SeriesKind {
     Scatter,
     /// Open, high, low and close at each x; `Series::y` is the close and `Series::candles` the rest.
     Candlestick,
+    /// A grid of values drawn as colours; `Series::y` is the grid and `Series::heat` the rest.
+    Heatmap,
 }
 
 impl SeriesKind {
@@ -131,6 +134,8 @@ pub struct Series<'a> {
     pub axis: u8,
     /// Set for a candlestick series.
     pub candles: Option<candle::Candles<'a>>,
+    /// Set for a heatmap series.
+    pub heat: Option<heatmap::Heat<'a>>,
 }
 
 /// The colour series `i` is drawn in (its rising colour for a candlestick).

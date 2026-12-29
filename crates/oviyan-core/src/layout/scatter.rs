@@ -184,6 +184,7 @@ mod tests {
             kind: SeriesKind::Scatter,
             axis: 0,
             candles: None,
+            heat: None,
         }
     }
 

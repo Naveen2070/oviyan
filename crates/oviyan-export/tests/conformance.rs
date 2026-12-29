@@ -80,6 +80,7 @@ fn svg_goldens() {
         "area_basic",
         "scatter_basic",
         "candlestick_basic",
+        "heatmap_basic",
     ] {
         assert_svg_golden(name, &export(&golden_bin(name)));
     }
@@ -326,6 +327,7 @@ fn a_chart_and_its_legend_land_at_their_places() {
             kind: SeriesKind::Line,
             axis: 0,
             candles: None,
+            heat: None,
         })
         .collect();
     let cfg = ChartConfig {

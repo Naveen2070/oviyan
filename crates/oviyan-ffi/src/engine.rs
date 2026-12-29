@@ -55,6 +55,7 @@ fn line_series<'a>(
                 down_rgba: m.down_rgba,
                 ohlc: m.ohlc,
             }),
+            heat: None,
         })
         .collect()
 }
@@ -204,7 +205,7 @@ impl Engine {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar, 2 area, 3 scatter, 4 candlestick).
+    /// 1 bar, 2 area, 3 scatter, 4 candlestick, 5 heatmap).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.built
             .items
@@ -216,6 +217,7 @@ impl Engine {
                     SeriesKind::Area => 2,
                     SeriesKind::Scatter => 3,
                     SeriesKind::Candlestick => 4,
+                    SeriesKind::Heatmap => 5,
                 };
                 [i.rgba, i.axis.into(), i.visible.into(), kind]
             })
@@ -385,6 +387,12 @@ impl Engine {
                 Laid::Bar(l) => Built {
                     view: View::of_bar(&l),
                     slot: l.slot,
+                    // no legend box, but the hover layer names the series by these
+                    items: legend_items(cfg, &lines),
+                    ..Built::default()
+                },
+                Laid::Heatmap(h) => Built {
+                    view: View::of_heatmap(&h),
                     // no legend box, but the hover layer names the series by these
                     items: legend_items(cfg, &lines),
                     ..Built::default()

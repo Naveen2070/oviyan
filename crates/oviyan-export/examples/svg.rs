@@ -89,6 +89,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                 kind: SeriesKind::Line,
                 axis: 0,
                 candles: None,
+                heat: None,
             })
             .collect()
     };
@@ -151,6 +152,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                     down_rgba: None,
                     ohlc: false,
                 }),
+                heat: None,
             }],
             &[],
             None,
@@ -191,7 +193,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
     let boxed = match &laid {
         Laid::Line(c) => c.legend,
         Laid::Mixed(m) => m.legend,
-        Laid::Bar(_) => None,
+        Laid::Bar(_) | Laid::Heatmap(_) => None,
     };
     // the full frame: the chart was laid out in what the legend left
     options.size = Some((cfg.width, cfg.height));
@@ -274,6 +276,7 @@ fn bar(v: &'static [f32]) -> Series<'static> {
         kind: SeriesKind::Bar,
         axis: 0,
         candles: None,
+        heat: None,
     }
 }
 

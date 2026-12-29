@@ -1963,10 +1963,59 @@ describe("heatmap", () => {
     expect(box.children).toHaveLength(1); // no legend box
     expect(chart.getLegendItems()[0]).toMatchObject({ kind: "heatmap", color: "#08519cff" });
     expect(canvasOf(box).attributes["aria-label"]).toBe("heatmap chart");
+  });
+
+  const long = (): ChartOptions => ({ series: [{ type: "line", y: Array.from({ length: 101 }, (_, i) => i % 7) }] });
+
+  it("ignores the viewport, and leaves none behind for the next chart", async () => {
+    const { dom, createChart, onError } = await setup();
+    const log: unknown[] = [];
+    const chart = createChart(dom.container(), { series: [heat()], viewport: { min: 30, max: 60 }, onViewportChange: (e) => log.push(e), onError });
+    dom.tick();
     const before = chart.getViewport();
-    chart.setViewport({ min: 0, max: 1 });
+    expect(before).toMatchObject({ min: 0, max: 1 });
+    chart.setViewport({ min: 20, max: 40 });
+    dom.tick();
+    chart.clearViewport();
     dom.tick();
     expect(chart.getViewport()).toEqual(before);
+    chart.update(long());
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 30, max: 60 }); // the one the host asked for at the start
+    expect(log).toEqual([]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("keeps a line chart's window over a visit to a heatmap, with no events", async () => {
+    const { dom, createChart } = await setup();
+    const log: unknown[] = [];
+    const chart = createChart(dom.container(), { ...long(), onViewportChange: (e) => log.push(e) });
+    dom.tick();
+    chart.setViewport({ min: 20, max: 40 });
+    dom.tick();
+    log.length = 0;
+    chart.update({ series: [heat()] });
+    dom.tick();
+    chart.setViewport({ min: 50, max: 60 });
+    dom.tick();
+    chart.update(long());
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 20, max: 40 });
+    expect(log).toEqual([]);
+  });
+
+  it("is left out of a group", async () => {
+    const { dom, createChart } = await setup();
+    const log: unknown[] = [];
+    const box = dom.container();
+    createChart(box, { series: [heat()], group: "g", onViewportChange: (e) => log.push(e) });
+    const chart = createChart(dom.container(), { ...long(), group: "g" });
+    dom.tick();
+    const drawn = calls(box).length;
+    chart.setViewport({ min: 20, max: 40 });
+    dom.tick();
+    expect(calls(box)).toHaveLength(drawn);
+    expect(log).toEqual([]);
   });
 
   it("goes to a line chart and back", async () => {

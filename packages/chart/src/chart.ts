@@ -510,7 +510,13 @@ class Chart implements ChartHandle, groups.GroupMember {
     return this.#group === undefined ? this.#request : groups.get(this.#group);
   }
 
+  /** A heatmap has no x window: it takes no request, joins no group and sends no viewport event. */
+  get #flat(): boolean {
+    return (this.#options ?? this.#initial)?.series[0]?.type === "heatmap";
+  }
+
   #setReq(request: Request | null, final = true): void {
+    if (this.#flat) return;
     if (this.#group === undefined) {
       this.#request = request;
       this.changed(final);
@@ -527,7 +533,7 @@ class Chart implements ChartHandle, groups.GroupMember {
 
   /** Joins the group the options name, leaving the one it was in. A refused join draws standalone. */
   #regroup(): void {
-    const id = this.#options?.group;
+    const id = this.#flat ? undefined : this.#options?.group;
     if (id === this.#wanted) return;
     this.#leave(true);
     this.#wanted = id;
@@ -597,15 +603,15 @@ class Chart implements ChartHandle, groups.GroupMember {
   /** The window drawn: the request limited by the data, or the whole data. */
   #used(): Request {
     const request = this.#req;
-    if (!request && !this.#drawn) return { min: 0, max: 1 };
+    if (this.#flat || (!request && !this.#drawn)) return { min: 0, max: 1 };
     return clamp(request, "set", this.#limits(), this.#shape);
   }
 
   /** After a draw: tells the host when the window changed since the last one told. */
   #announce(used: Request): void {
     const last = this.#reported;
-    this.#reported = used;
-    if (last && !(last.min === used.min && last.max === used.max)) {
+    if (!this.#flat) this.#reported = used; // a line chart comes back to what it last told
+    if (!this.#flat && last && !(last.min === used.min && last.max === used.max)) {
       this.#emit({ min: used.min, max: used.max, seq: ++this.#seq, final: this.#final });
     }
     this.#final = true;
@@ -631,7 +637,7 @@ class Chart implements ChartHandle, groups.GroupMember {
   #sendWindow(bridge: Bridge, mask: number): Request {
     const used = this.#used();
     // with series hidden the engine would narrow x to what is left: pin it to the window drawn
-    if (this.#req || mask) bridge.setViewport(used.min, used.max);
+    if (!this.#flat && (this.#req || mask)) bridge.setViewport(used.min, used.max);
     else bridge.clearViewport();
     return used;
   }

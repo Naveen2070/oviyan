@@ -67,7 +67,7 @@
     "@types/node": "26.6.12",
     "subset-font": "^2.10.0",
     "typescript": "7.0.2",
-    "vite": "8.4.4",
+    "vite": "8.4.6",
     "vitest": "5.1.2"
   }
 }

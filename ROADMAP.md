@@ -87,4 +87,4 @@ Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Key
 
 ## Not started
 
-C ABI, native players, React Native, PNG/PDF export logic, dash and gradient tables. Area, scatter, candlestick and heatmap charts are built and not yet released. A heatmap of hundreds of thousands of cells redraws in about 50 ms on a desktop PC, over the 16 ms budget; phones are not measured.
+C ABI, native players, React Native, PNG/PDF export logic, dash and gradient tables. Area, scatter, candlestick and heatmap charts are built and not yet released. A heatmap of hundreds of thousands of cells redraws in about 50 to 130 ms on a desktop PC, over the 16 ms budget; phones are not measured.

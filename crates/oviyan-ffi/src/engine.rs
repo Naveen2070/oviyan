@@ -6,7 +6,7 @@ use crate::options::{self, Options};
 use crate::series::{Series, split_labels};
 use crate::view::View;
 use oviyan_core::dl::Builder;
-use oviyan_core::layout::candle::CandleMark;
+use oviyan_core::layout::candle::{CandleMark, Candles};
 use oviyan_core::layout::chart::{Laid, build, validate};
 use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
 use oviyan_core::layout::legend::{LegendBox, LegendItem, legend_items};
@@ -19,7 +19,7 @@ use oviyan_core::{ConfigError, Xs};
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 12;
+pub(crate) const WASM_API_VERSION: u32 = 13;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x. Bit `i` of
@@ -50,7 +50,11 @@ fn line_series<'a>(
                 .is_none_or(|bits| bits & 1 == 0),
             kind: m.kind,
             axis: m.axis,
-            candles: None,
+            candles: s.candles().map(|data| Candles {
+                data,
+                down_rgba: m.down_rgba,
+                ohlc: m.ohlc,
+            }),
         })
         .collect()
 }
@@ -151,6 +155,17 @@ impl Engine {
         self.series.push(series);
     }
 
+    /// See `WasmChart::set_candles`.
+    pub fn set_candles(&mut self, open: Vec<f32>, high: Vec<f32>, low: Vec<f32>) -> u32 {
+        self.invalidate();
+        let done = self
+            .series
+            .last_mut()
+            .ok_or(ConfigError::LengthMismatch)
+            .and_then(|s| s.set_candles(open, high, low));
+        done.map_or_else(ConfigError::code, |()| 0)
+    }
+
     #[cfg(test)]
     fn add_slices(&mut self, x: &[f64], y: &[f32]) {
         self.add_series(x.to_vec(), y.to_vec());
@@ -189,7 +204,7 @@ impl Engine {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar, 2 area, 3 scatter).
+    /// 1 bar, 2 area, 3 scatter, 4 candlestick).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.built
             .items
@@ -233,12 +248,16 @@ impl Engine {
         self.overlay_list
     }
 
-    /// Six values per hit: series, index, x, y, px, py (px and py in CSS px of the chart canvas).
+    /// Ten values per hit: series, index, x, y, px, py (CSS px of the chart canvas), then open,
+    /// high, low and rows, NaN unless the hit is a candle.
     pub fn hits_flat(&self) -> Vec<f64> {
         self.hits
             .hits
             .iter()
             .flat_map(|h| {
+                let [open, high, low, rows] = h.candle.map_or([f64::NAN; 4], |c| {
+                    [c.open.into(), c.high.into(), c.low.into(), c.rows.into()]
+                });
                 [
                     f64::from(h.series),
                     f64::from(h.index),
@@ -246,6 +265,10 @@ impl Engine {
                     h.y,
                     f64::from(h.px),
                     f64::from(h.py),
+                    open,
+                    high,
+                    low,
+                    rows,
                 ]
             })
             .collect()
@@ -427,8 +450,56 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_12() {
-        assert_eq!(WASM_API_VERSION, 12);
+    fn api_version_is_13() {
+        assert_eq!(WASM_API_VERSION, 13);
+    }
+
+    fn candle_engine() -> Engine {
+        let mut e = Engine::default();
+        assert_eq!(
+            e.set_options(&record(2, &[32, 0, 0, 0, 0, 0xFF, 0, 0, 0xFF])),
+            0
+        );
+        e.add_slices(&[0.0, 1.0, 2.0], &[4.0, 3.5, 6.0]);
+        e
+    }
+
+    #[test]
+    fn a_candlestick_series_builds_and_hovers() {
+        let mut e = candle_engine();
+        let code = e.set_candles(
+            vec![2.0, 4.0, 3.5],
+            vec![5.0, 6.0, 7.0],
+            vec![1.0, 3.0, 3.0],
+        );
+        assert_eq!((code, build_it(&mut e)), (0, 0));
+        assert!(ops(&mut e).iter().any(
+            |op| matches!(op, Op::RectBatch { rgba, .. } if rgba.first() == Some(&0xFF0000FF))
+        ));
+        assert_eq!(e.legend_meta()[3], 4);
+        let p = &e.built.view;
+        let (cx, cy) = (
+            p.plot_left + p.plot_width / 2.0,
+            p.plot_top + p.plot_height / 2.0,
+        );
+        e.hit_test(cx, cy, 0);
+        let hits = e.hits_flat();
+        assert_eq!(hits.len(), 10);
+        assert_eq!((hits[1], hits[3]), (1.0, 3.5));
+        assert_eq!(&hits[6..], [4.0, 6.0, 3.0, 1.0]);
+    }
+
+    #[test]
+    fn set_candles_refuses_unequal_lengths_and_no_series() {
+        let mismatch = ConfigError::LengthMismatch.code();
+        let mut e = candle_engine();
+        assert_eq!(e.set_candles(vec![1.0], vec![1.0], vec![1.0]), mismatch);
+        assert_eq!(build_it(&mut e), mismatch);
+        let mut none = Engine::default();
+        assert_eq!(
+            none.set_candles(Vec::new(), Vec::new(), Vec::new()),
+            mismatch
+        );
     }
 
     /// Three line series, each rising one unit, the legend on at the bottom.
@@ -504,14 +575,14 @@ mod tests {
             v.plot_top + v.plot_height / 2.0,
         );
         e.hit_test(px, py, 0);
-        let all = e.hits_flat().len() / 6;
+        let all = e.hits_flat().len() / 10;
         assert!(all >= 2);
         e.set_hidden(0b001);
         assert_eq!(build_it(&mut e), 0);
         e.hit_test(px, py, 0);
         let hits = e.hits_flat();
-        assert!(hits.len() / 6 < all);
-        assert!(hits.chunks(6).all(|h| h[0] != 0.0), "series 0 is hidden");
+        assert!(hits.len() / 10 < all);
+        assert!(hits.chunks(10).all(|h| h[0] != 0.0), "series 0 is hidden");
     }
 
     #[test]
@@ -850,7 +921,7 @@ mod tests {
         let (ptr, len) = e.hit_test(px, py, 0);
         assert!(ptr != 0 && len > 0);
         let h = e.hits_flat();
-        assert_eq!(h.len(), 6);
+        assert_eq!(h.len(), 10);
         assert_eq!((h[0], h[1], h[2], h[3]), (0.0, 1.0, 1.0, 5.0));
         assert!((h[4] - f64::from(px)).abs() < 1.0);
         assert_eq!(e.nearest(), 0);
@@ -868,7 +939,7 @@ mod tests {
             v.plot_top + v.plot_height - 1.0,
         );
         e.hit_test(px, py, 0);
-        assert_eq!(e.hits_flat().len(), 6);
+        assert_eq!(e.hits_flat().len(), 10);
         assert_eq!(e.nearest(), -1);
         assert_eq!(e.hit_test(px, py, 1), (0, 0));
         assert!(e.hits_flat().is_empty());
@@ -936,9 +1007,9 @@ mod tests {
         );
         assert!(e.hit_test(px, py, 0).1 > 0);
         let h = e.hits_flat();
-        assert_eq!(h.len(), 12);
+        assert_eq!(h.len(), 20);
         assert_eq!((h[0], h[1], h[2]), (0.0, 1.0, 1.0));
-        assert_eq!((h[6], h[7], h[8]), (1.0, 1.0, 1.0));
+        assert_eq!((h[10], h[11], h[12]), (1.0, 1.0, 1.0));
         // the same query straight on the core
         let lines = line_series(&e.series, &e.options.series, &e.index_x, false, e.hidden);
         let want = hit_test(
@@ -1063,7 +1134,9 @@ mod tests {
         };
         let hits = at(&mut regular);
         assert!(!hits.is_empty());
-        assert_eq!(hits, at(&mut stored));
+        // the candle values of a line are NaN, so compare bits
+        let bits = |v: &[f64]| v.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&hits), bits(&at(&mut stored)));
     }
 
     #[test]

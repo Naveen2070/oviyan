@@ -45,7 +45,11 @@ export function fillBox(box: HTMLElement, event: HoverEvent, tooltip: TooltipOpt
       const swatch = document.createElement("span");
       Object.assign(swatch.style, { display: "inline-block", width: "8px", height: "8px", marginRight: "6px", background: h.color });
       const text = document.createElement("span");
-      text.textContent = `${h.name}: ${fy(h.y, { name: h.name, index: h.series, unit: units[h.series] })}`;
+      const value = (v: number) => fy(v, { name: h.name, index: h.series, unit: units[h.series] });
+      const merged = (h.rows ?? 1) > 1 ? ` (${h.rows} rows)` : "";
+      text.textContent =
+        h.open === undefined ? `${h.name}: ${value(h.y)}` : `${h.name}: O ${value(h.open)}  H ${value(h.high!)}  L ${value(h.low!)}  C ${value(h.y)}${merged}`;
+      text.style.whiteSpace = "pre"; // the two spaces between values
       row.append(swatch, text);
       return row;
     }),

@@ -263,3 +263,13 @@ test("hovering a scatter dot reports its own point, though x is unsorted", async
   expect(ev.x).toBe(1);
   expect(ev.hits.map((h) => h.kind)).toEqual(["scatter"]);
 });
+
+test("the tooltip shows a candle's four values", async ({ page }) => {
+  const id = await make(page, { series: [{ type: "candlestick", name: "Price", open: [10, 11, 12], high: [15, 16, 17], low: [8, 9, 7], y: [14, 13, 16] }] }, {});
+  await move(page, id, 0.5, 0.5);
+  await expect(tip(page, id)).toBeVisible();
+  const ev = (await last(page, id))!;
+  const i = ev.x;
+  expect(await tip(page, id).innerText()).toContain(`Price: O ${[10, 11, 12][i]}  H ${[15, 16, 17][i]}  L ${[8, 9, 7][i]}  C ${[14, 13, 16][i]}`);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});

@@ -11,7 +11,7 @@ use oviyan_core::layout::{
 /// Series colour, `u32` as `0xRRGGBBAA`. Tags are never reused or renumbered.
 const TAG_SERIES_COLOR: u16 = 1;
 /// One series, in series order: `u8` flags, `u32` colour, the y axis index (`u8`, only with
-/// `FLAG_HAS_AXIS`), then the name in UTF-8.
+/// `FLAG_HAS_AXIS`), the falling colour (`u32`, only with `FLAG_CANDLE`), then the name in UTF-8.
 const TAG_SERIES: u16 = 2;
 /// Points allowed over all series, `u32`.
 const TAG_MAX_POINTS: u16 = 3;
@@ -31,6 +31,9 @@ const FLAG_BAR: u8 = 2;
 const FLAG_HAS_AXIS: u8 = 4;
 const FLAG_AREA: u8 = 8;
 const FLAG_SCATTER: u8 = 16;
+const FLAG_CANDLE: u8 = 32;
+/// OHLC bars instead of candles; only with `FLAG_CANDLE`.
+const FLAG_OHLC: u8 = 64;
 
 const AXIS_HAS_MIN: u8 = 1;
 const AXIS_HAS_MAX: u8 = 2;
@@ -44,6 +47,10 @@ pub(crate) struct SeriesMeta {
     pub kind: SeriesKind,
     pub axis: u8,
     pub name: String,
+    /// The falling colour of a candlestick.
+    pub down_rgba: Option<u32>,
+    /// A candlestick drawn as OHLC bars.
+    pub ohlc: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -57,15 +64,24 @@ pub(crate) struct Options {
 fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     let (&flags, rest) = value.split_first()?;
     let (rgba, name) = rest.split_first_chunk::<4>()?;
-    if flags & !(FLAG_HAS_COLOR | FLAG_BAR | FLAG_HAS_AXIS | FLAG_AREA | FLAG_SCATTER) != 0 {
+    let known = FLAG_HAS_COLOR
+        | FLAG_BAR
+        | FLAG_HAS_AXIS
+        | FLAG_AREA
+        | FLAG_SCATTER
+        | FLAG_CANDLE
+        | FLAG_OHLC;
+    let ohlc = flags & FLAG_OHLC != 0;
+    if flags & !known != 0 || (ohlc && flags & FLAG_CANDLE == 0) {
         return None;
     }
     // at most one of the kind flags
-    let kind = match flags & (FLAG_BAR | FLAG_AREA | FLAG_SCATTER) {
+    let kind = match flags & (FLAG_BAR | FLAG_AREA | FLAG_SCATTER | FLAG_CANDLE) {
         0 => SeriesKind::Line,
         FLAG_BAR => SeriesKind::Bar,
         FLAG_AREA => SeriesKind::Area,
         FLAG_SCATTER => SeriesKind::Scatter,
+        FLAG_CANDLE => SeriesKind::Candlestick,
         _ => return None,
     };
     let (axis, name) = if flags & FLAG_HAS_AXIS != 0 {
@@ -74,11 +90,19 @@ fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     } else {
         (0, name)
     };
+    let (down_rgba, name) = if kind == SeriesKind::Candlestick {
+        let (down, name) = name.split_first_chunk::<4>()?;
+        (Some(u32::from_le_bytes(*down)), name)
+    } else {
+        (None, name)
+    };
     Some(SeriesMeta {
         rgba: (flags & FLAG_HAS_COLOR != 0).then(|| u32::from_le_bytes(*rgba)),
         kind,
         axis,
         name: std::str::from_utf8(name).ok()?.to_owned(),
+        down_rgba,
+        ohlc,
     })
 }
 
@@ -212,6 +236,35 @@ mod tests {
         record(2, &v)
     }
 
+    #[test]
+    fn a_candlestick_record_carries_the_falling_colour_after_the_axis() {
+        let down = 0x11223344u32.to_le_bytes();
+        for (flags, axis) in [(32u8, None), (32 | 4 | 64 | 1, Some(1u8))] {
+            let mut v = vec![flags, 9, 8, 7, 6];
+            v.extend(axis);
+            v.extend(down);
+            v.extend(b"px");
+            let (r, out) = decoded(&record(2, &v));
+            assert_eq!(r, Ok(()));
+            let m = &out.series[0];
+            assert_eq!(m.kind, SeriesKind::Candlestick);
+            assert_eq!(m.axis, axis.unwrap_or(0));
+            assert_eq!((m.down_rgba, m.ohlc), (Some(0x11223344), flags & 64 != 0));
+            assert_eq!(m.name, "px");
+        }
+    }
+
+    #[test]
+    fn candlestick_flags_that_do_not_fit_are_rejected() {
+        for flags in [32 | 2, 32 | 8, 32 | 16, 64, 64 | 2, 128] {
+            let r = decoded(&series(flags, 0, b"\0\0\0\0")).0;
+            assert_eq!(r, Err(ConfigError::OptionsBadValue), "{flags}");
+        }
+        // no room for the falling colour
+        let r = decoded(&series(32, 0, b"ab")).0;
+        assert_eq!(r, Err(ConfigError::OptionsBadValue));
+    }
+
     fn max_points(n: u32) -> Vec<u8> {
         record(3, &n.to_le_bytes())
     }
@@ -227,12 +280,16 @@ mod tests {
                 kind: SeriesKind::Line,
                 axis: 0,
                 name: "a".into(),
+                down_rgba: None,
+                ohlc: false,
             },
             SeriesMeta {
                 rgba: None,
                 kind: SeriesKind::Bar,
                 axis: 0,
                 name: "ஓ".into(),
+                down_rgba: None,
+                ohlc: false,
             },
         ];
         assert_eq!(out.series, want);

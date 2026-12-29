@@ -11,12 +11,17 @@ export interface RegularX {
 
 export interface Series {
   id?: string; // names the series in hiddenSeries; 1 to 256 UTF-16 code units, unique, not starting with #
-  type: "line" | "area" | "bar" | "scatter";
+  type: "line" | "area" | "bar" | "scatter" | "candlestick";
   name?: string;
-  color?: string; // '#RRGGBB' or '#RRGGBBAA'
+  color?: string; // '#RRGGBB' or '#RRGGBBAA'; on a candlestick, the rising colour
   x?: Float64Array | number[] | RegularX; // RegularX: nothing to read or copy; omitted: 0 to n-1
-  y: Float32Array | number[];
+  y: Float32Array | number[]; // on a candlestick, the close
   yAxis?: number; // index into ChartOptions.yAxis, default 0
+  open?: Float32Array | number[]; // open, high and low: required on a candlestick
+  high?: Float32Array | number[];
+  low?: Float32Array | number[];
+  style?: "candle" | "ohlc"; // candlestick only, default 'candle'
+  downColor?: string; // candlestick only: the falling colour
 }
 
 export interface YAxis {
@@ -76,7 +81,7 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: "area" | "bar" | "line" | "scatter";
+  kind: "area" | "bar" | "candlestick" | "line" | "scatter";
 }
 
 /** What a formatter is told about the x it formats. */
@@ -97,12 +102,16 @@ export interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar" | "scatter";
-  index: number;
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick";
+  index: number; // of a merged candle, its first row
   x: number;
-  y: number;
+  y: number; // of a candle, its close
   px: number;
   py: number;
+  open?: number; // candlestick hits only
+  high?: number;
+  low?: number;
+  rows?: number; // rows merged into the candle, 1 when it is one row
 }
 
 export interface HoverEvent {
@@ -151,6 +160,9 @@ export interface ChartOptions {
 export const DEFAULT_MAX_POINTS = 10_000_000;
 const MAX_MAX_POINTS = 20_000_000;
 
+/** The falling colour of a candlestick without `downColor`; the engine's `CANDLE_DOWN_RGBA`. */
+const CANDLE_DOWN_RGBA = 0xc4262eff;
+
 const COLOR = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/;
 
 /** `#RRGGBB` or `#RRGGBBAA` as an unsigned `0xRRGGBBAA`; anything else is `null`. */
@@ -176,12 +188,19 @@ export function isCategory({ series, xAxis }: Partial<ChartOptions>): boolean {
 /** What is wrong with one series, as the rest of a message that starts with its name. */
 function checkSeries(s: Series): string | null {
   if (!s || typeof s !== "object") return " must be an object";
-  if (s.type !== "line" && s.type !== "area" && s.type !== "bar" && s.type !== "scatter") return ".type must be 'line', 'area', 'bar' or 'scatter'";
+  if (!["line", "area", "bar", "scatter", "candlestick"].includes(s.type)) return ".type must be 'line', 'area', 'bar', 'scatter' or 'candlestick'";
   if (!isNumbers(s.y)) return ".y must be an array of numbers";
   if (s.x !== undefined && !isNumbers(s.x)) {
     const { start, step } = (s.x ?? {}) as Partial<RegularX>;
     if (s.type === "bar" || !Number.isFinite(start) || !(Number.isFinite(step) && step! > 0)) {
-      return ".x must be an array of numbers, or on a line, area or scatter { start, step } (finite, step > 0)";
+      return ".x must be an array of numbers, or on a line, area, scatter or candlestick { start, step } (finite, step > 0)";
+    }
+  }
+  if (s.type === "candlestick") {
+    for (const key of ["open", "high", "low"] as const) if (!isNumbers(s[key])) return `.${key} must be an array of numbers`;
+    if (s.style !== undefined && s.style !== "candle" && s.style !== "ohlc") return ".style must be 'candle' or 'ohlc'";
+    if (s.downColor !== undefined && (typeof s.downColor !== "string" || parseColor(s.downColor) === null)) {
+      return ".downColor must be '#RRGGBB' or '#RRGGBBAA'";
     }
   }
   if (s.name !== undefined && typeof s.name !== "string") return ".name must be a string";
@@ -379,8 +398,8 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
 
 /**
  * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
- * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis, 8 is an area), the colour, the axis index
- * when flagged, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
+ * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis, 8 is an area, 16 a scatter, 32 a candlestick,
+ * 64 drawn as OHLC bars), the colour, the axis index when flagged, the falling colour on a candlestick, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
  * flags (1 has min, 2 has max, 4 right side, 8 has a least label width), min, max, the label width
  * when flagged, the unit. Tag 5 colours the units. Tag 6
  * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default). Tag 7
@@ -398,7 +417,7 @@ export function encodeOptions(
   const names = series.map((s) => encoder.encode(s.name ?? ""));
   const units = yAxis.map((a) => encoder.encode(a.unit ?? ""));
   const size =
-    names.reduce((n, name, i) => n + 11 + (series[i].yAxis ? 1 : 0) + name.length, 0) +
+    names.reduce((n, name, i) => n + 11 + (series[i].yAxis ? 1 : 0) + (series[i].type === "candlestick" ? 4 : 0) + name.length, 0) +
     units.reduce((n, unit, i) => n + 15 + (yAxis[i].labelWidth ? 4 : 0) + unit.length, 0) +
     (maxPoints === undefined ? 0 : 10) +
     (colorAxisUnits ? 7 : 0) +
@@ -419,11 +438,14 @@ export function encodeOptions(
     const rgba = s.color === undefined ? null : parseColor(s.color);
     const axis = s.yAxis ?? 0;
     // axis 0 is not written, so a chart without axes encodes as it always has
-    const head = axis ? 6 : 5;
+    const candle = s.type === "candlestick";
+    const head = (axis ? 6 : 5) + (candle ? 4 : 0);
     const value = record(2, head + names[i].length);
-    view.setUint8(value, (rgba === null ? 0 : 1) | (s.type === "bar" ? 2 : 0) | (axis ? 4 : 0) | (s.type === "area" ? 8 : 0) | (s.type === "scatter" ? 16 : 0));
+    const kind = { line: 0, bar: 2, area: 8, scatter: 16, candlestick: 32 }[s.type];
+    view.setUint8(value, (rgba === null ? 0 : 1) | (axis ? 4 : 0) | kind | (candle && s.style === "ohlc" ? 64 : 0));
     view.setUint32(value + 1, rgba ?? 0, true);
     if (axis) view.setUint8(value + 5, axis);
+    if (candle) view.setUint32(value + head - 4, s.downColor === undefined ? CANDLE_DOWN_RGBA : parseColor(s.downColor)!, true);
     bytes.set(names[i], value + head);
   });
   if (maxPoints !== undefined) view.setUint32(record(3, 4), maxPoints, true);

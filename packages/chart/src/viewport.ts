@@ -48,7 +48,7 @@ function slotOf(x: ArrayLike<number> | undefined): number {
 
 /** A series as the extent rule sees it; `type` is absent for a line; an area counts as one. */
 export interface ShapeSeries {
-  type?: "line" | "area" | "bar" | "scatter";
+  type?: "line" | "area" | "bar" | "scatter" | "candlestick";
   x?: ArrayLike<number> | { start: number; step: number };
   y: ArrayLike<number>;
 }
@@ -86,10 +86,26 @@ function ends(x: ArrayLike<number>): [number, number] {
 }
 
 /**
+ * The x distance one row of a candlestick takes: the median positive step over its first 257 rows
+ * (the lower middle for an even count), 1 without one. The rule of the core's `candle::spacing`.
+ */
+function spacing(x: ShapeSeries["x"], n: number): number {
+  const at = (i: number) => (!x ? i : Array.isArray(x) || ArrayBuffer.isView(x) ? (x as ArrayLike<number>)[i]! : (x as { start: number }).start + i * (x as { step: number }).step);
+  const steps: number[] = [];
+  for (let i = 1; i < Math.min(n, 257); i++) {
+    const d = at(i) - at(i - 1);
+    if (d > 0 && d < Infinity) steps.push(d);
+  }
+  steps.sort((a, b) => a - b);
+  return steps[Math.max(steps.length - 1, 0) >> 1] ?? 1;
+}
+
+/**
  * The extent and point count of the data, as the engine draws it at full view. An omitted x is 0
  * to n-1 and a non-finite x is skipped. A category chart (`byIndex`) uses the index range of its
- * values for every series and reaches half a slot past it; on other axes only the bar series' own
- * extent is padded by half the slot, then united with the line extents as they are.
+ * values for every series and reaches half a slot past it; on other axes the bar series' own
+ * extent is padded by half the slot and a candlestick's by half its spacing, then united with the
+ * line extents as they are.
  */
 export function shapeOf(series: ShapeSeries[], byIndex: boolean): Shape {
   let lo = Infinity;
@@ -109,6 +125,11 @@ export function shapeOf(series: ShapeSeries[], byIndex: boolean): Shape {
       b = a + (n - 1) * r.step;
     } else if (!byIndex && x) {
       [a, b] = ends(x as ArrayLike<number>); // the branch above took the declared form
+    }
+    if (type === "candlestick" && !byIndex) {
+      const pad = spacing(x, n) / 2;
+      a -= pad;
+      b += pad;
     }
     if (type === "bar" || byIndex) {
       blo = Math.min(blo, a);

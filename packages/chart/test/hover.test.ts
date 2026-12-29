@@ -414,3 +414,15 @@ describe("bundle", () => {
     expect(src).not.toMatch(/hover/);
   });
 });
+
+describe("candlestick", () => {
+  it("reports open, high, low and close", async () => {
+    const t = await started({ series: [{ type: "candlestick", name: "p", x: [0, 1, 2], open: [2, 4, 3.5], high: [5, 6, 7], low: [1, 3, 3], y: [4, 3.5, 6] }] });
+    t.pointer("pointermove", t.at(0.5));
+    t.dom.tick();
+    const hit = t.state.onHover.mock.calls[0][0]!.hits[0];
+    expect(hit).toMatchObject({ kind: "candlestick", index: 1, open: 4, high: 6, low: 3, y: 3.5, rows: 1 });
+    expect(text(t.tip()!)).toContain("p: O 4  H 6  L 3  C 3.5");
+    expect(text(t.tip()!)).not.toContain("rows");
+  });
+});

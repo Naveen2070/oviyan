@@ -204,16 +204,20 @@ interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "bar";
-  index: number;
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick";
+  index: number; // of a merged candle, its first row
   x: number;
-  y: number;
+  y: number; // of a candle, its close
+  open?: number; // open, high, low and rows: candlestick hits only
+  high?: number;
+  low?: number;
+  rows?: number; // rows merged into the candle
   px: number;
   py: number;
 }
 ```
 
-The [tooltip guide](/guides/tooltips) explains every field.
+When candlestick rows stand closer than 4 pixels, one candle is drawn for each 4 pixel cell, and `rows` says how many rows it holds. The [tooltip guide](/guides/tooltips) explains the other fields.
 
 `@oviyan/chart` exports these types: `ChartHandle`, `ChartOptions`, `CreationMode`, `HoverContext`, `HoverEvent`, `HoverHit`, `HoverSeries`, `Legend`, `LegendItem`, `RegularX`, `Series`, `TimeTier`, `TooltipOptions`, `ViewportEvent`, `ViewportRange`, `XAxis`, `YAxis`.
 
@@ -244,6 +248,7 @@ The [tooltip guide](/guides/tooltips) explains every field.
 | 19   | `InvalidAxisIndex`     | A series names a y axis the chart does not have.                |
 | 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                |
 | 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                     |
+| 22   | `CandlestickMix`       | A bar, area or scatter series shares a chart with candlesticks. |
 | 1000 | `HostCallbackFailed`   | A time axis callback or text measuring threw.                   |
 | 1001 | `ChartEngineCrashed`   | The engine failed to load or stopped working.                   |
 | 1002 | `InvalidOption`        | An option or window request is invalid. The message names it.   |

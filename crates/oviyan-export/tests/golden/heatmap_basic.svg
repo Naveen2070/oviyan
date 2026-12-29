@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" direction="ltr">
+<defs>
+</defs>
+<g transform="translate(0 0)">
+<rect x="34" y="8" width="69" height="40" fill="#eff3ff"/>
+<rect x="103" y="8" width="70" height="40" fill="#4d82ba"/>
+<rect x="173" y="8" width="69" height="40" fill="#c1d3eb"/>
+<rect x="242" y="8" width="70" height="40" fill="#1f61a6"/>
+<rect x="34" y="48" width="69" height="40" fill="#93b2d7"/>
+<rect x="173" y="48" width="69" height="40" fill="#6492c4"/>
+<rect x="242" y="48" width="70" height="40" fill="#d8e3f5"/>
+<rect x="34" y="88" width="69" height="40" fill="#3671b0"/>
+<rect x="103" y="88" width="70" height="40" fill="#aac2e1"/>
+<rect x="173" y="88" width="69" height="40" fill="#08519c"/>
+<rect x="242" y="88" width="70" height="40" fill="#7ca2ce"/>
+<line x1="33.5" y1="8" x2="33.5" y2="127.6" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<line x1="33.6" y1="127.5" x2="311.6" y2="127.5" stroke="#4a5568" stroke-width="1" stroke-linecap="butt"/>
+<text x="29.6" y="27.93" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">Mon</text>
+<text x="29.6" y="67.8" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">Tue</text>
+<text x="29.6" y="107.67" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">Wed</text>
+<text x="68.35" y="131.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">00</text>
+<text x="137.85" y="131.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">06</text>
+<text x="207.35" y="131.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">12</text>
+<text x="276.85" y="131.6" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="middle" dominant-baseline="text-before-edge" xml:space="preserve">18</text>
+<rect x="112.6" y="160" width="24" height="10" fill="#eff3ff"/>
+<rect x="136.6" y="160" width="24" height="10" fill="#b5cbe6"/>
+<rect x="160.6" y="160" width="24" height="10" fill="#7ca2ce"/>
+<rect x="184.6" y="160" width="24" height="10" fill="#427ab5"/>
+<rect x="208.6" y="160" width="24" height="10" fill="#08519c"/>
+<text x="106.6" y="165" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="end" dominant-baseline="central" xml:space="preserve">0</text>
+<text x="238.6" y="165" font-size="12" font-family="sans-serif" fill="#1a202c" text-anchor="start" dominant-baseline="central" xml:space="preserve">10</text>
+</g>
+</svg>

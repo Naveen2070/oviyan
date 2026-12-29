@@ -3,6 +3,7 @@
 
 use super::bar::{BarLayout, Bars, build_bar, group_rect, spread};
 use super::candle::{CandleMark, draw_candles};
+use super::heatmap::{self, HeatLayout};
 use super::legend::{
     ChartLayout, LegendBox, LegendItem, build_chart, build_chart_prevalidated, compose,
 };
@@ -26,10 +27,15 @@ pub(crate) enum Route {
     PureLine,
     PureBar,
     Mixed,
+    Heatmap,
 }
 
 /// Which layout a chart takes. All series count, hidden ones too.
 pub(crate) fn route(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Route {
+    // first: a heatmap takes none of the other routes' checks
+    if series.iter().any(|s| s.kind == SeriesKind::Heatmap) {
+        return Route::Heatmap;
+    }
     if series.is_empty() || (labels.is_empty() && series.iter().all(|s| s.kind.is_path())) {
         return Route::PureLine;
     }
@@ -62,12 +68,16 @@ pub enum Laid {
     Line(ChartLayout),
     Bar(BarLayout),
     Mixed(MixedLayout),
+    Heatmap(HeatLayout),
 }
 
 /// The checks that need no data scan (O(series)); the same order as `validate_lines` for a
 /// pure line chart.
 pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result<(), ConfigError> {
     use ConfigError::*;
+    if route(cfg, series, labels) == Route::Heatmap {
+        return validate_heatmap(cfg, series, labels);
+    }
     if route(cfg, series, labels) == Route::PureLine {
         return validate_lines(cfg, series);
     }
@@ -143,6 +153,48 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
     Ok(())
 }
 
+/// A heatmap stands alone. `y_axes`, the domains and `visible` are ignored.
+fn validate_heatmap(
+    cfg: &ChartConfig,
+    series: &[Series],
+    labels: &[&str],
+) -> Result<(), ConfigError> {
+    use ConfigError::*;
+    validate_view(cfg)?;
+    let [s] = series else {
+        return Err(HeatmapMix);
+    };
+    if s.name.len() > MAX_NAME_BYTES {
+        return Err(NameTooLong);
+    }
+    if s.y.len() > MAX_SERIES_LEN || !within_point_budget([s.y.len()], cfg.max_points) {
+        return Err(TooManyItems);
+    }
+    let h = s.heat.ok_or(LengthMismatch)?;
+    if labels.len() > MAX_LABELS || h.row_names.len() > MAX_LABELS {
+        return Err(TooManyItems);
+    }
+    let off = |names: &[&str], n: usize| !names.is_empty() && names.len() != n;
+    if off(labels, h.data.columns()) || off(h.row_names, h.data.rows()) {
+        return Err(LengthMismatch);
+    }
+    // both ends of each axis, half a step past the outer centres
+    let spans = |first: f64, step: f64, n: usize| {
+        let lo = first - step / 2.0;
+        let span = step * n as f64;
+        step > 0.0 && lo.is_finite() && span.is_finite() && (lo + span).is_finite()
+    };
+    let c = h.scale;
+    let finite = c.center.is_finite() && [c.min, c.max].iter().flatten().all(|v| v.is_finite());
+    let reversed = c.min.zip(c.max).is_some_and(|(lo, hi)| lo > hi);
+    // named columns are numbered by the layout, so their positions are not read
+    let x = labels.is_empty() && !spans(h.x0, h.dx, h.data.columns());
+    if x || !spans(h.y0, h.dy, h.data.rows()) || !finite || reversed {
+        return Err(InvalidDomain);
+    }
+    Ok(())
+}
+
 /// Lays any chart out into `b` and `legend`. `prevalidated` skips the O(n) x scan of a line
 /// chart, under the promise of `build_lines_prevalidated`.
 #[allow(clippy::too_many_arguments)]
@@ -179,6 +231,14 @@ pub fn build(
                 values: s.y,
             };
             build_bar(&cfg, &bars, measurer, b).map(Laid::Bar)
+        }
+        Route::Heatmap => {
+            b.reset(cfg.width, cfg.height, cfg.dpr);
+            legend.reset(0.0, 0.0, cfg.dpr);
+            validate(cfg, series, labels)?;
+            let h = series.first().and_then(|s| s.heat);
+            let h = h.ok_or(ConfigError::LengthMismatch)?;
+            Ok(Laid::Heatmap(heatmap::draw(cfg, &h, labels, measurer, b)))
         }
         Route::Mixed => {
             b.reset(cfg.width, cfg.height, cfg.dpr);
@@ -246,7 +306,10 @@ pub fn build(
                     SeriesKind::Area => 2,
                     // bars are counted below; dots take what is left
                     // candles cannot stand beside bars, so they are not counted against them
-                    SeriesKind::Bar | SeriesKind::Scatter | SeriesKind::Candlestick => 0,
+                    SeriesKind::Bar
+                    | SeriesKind::Scatter
+                    | SeriesKind::Candlestick
+                    | SeriesKind::Heatmap => 0,
                 })
                 .sum();
             let room = MAX_BARS.saturating_sub(lines.saturating_mul(cfg.width as usize));
@@ -349,6 +412,7 @@ mod tests {
             kind,
             axis: 0,
             candles: None,
+            heat: None,
         }
     }
 

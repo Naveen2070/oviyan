@@ -123,6 +123,18 @@ impl Builder {
     /// One RectBatch of `rects` (`x, y, w, h`), all in `rgba` with one corner `radius`; nothing
     /// for no rectangles. A non-finite value or no room drops the whole batch.
     pub fn rect_batch(&mut self, radius: f32, rects: &[[f32; 4]], rgba: u32) {
+        self.batch(radius, rects, std::iter::repeat(rgba));
+    }
+
+    /// `rect_batch` with one colour per rectangle; unequal lengths drop the batch.
+    pub fn rect_batch_colored(&mut self, radius: f32, rects: &[[f32; 4]], colours: &[u32]) {
+        if rects.len() != colours.len() {
+            return self.drop_op();
+        }
+        self.batch(radius, rects, colours.iter().copied());
+    }
+
+    fn batch(&mut self, radius: f32, rects: &[[f32; 4]], colours: impl Iterator<Item = u32>) {
         if rects.is_empty() {
             return;
         }
@@ -137,7 +149,7 @@ impl Builder {
         self.floats.extend_from_slice(rects.as_flattened());
         // len < MAX_SECTION_LEN, fits in u32
         self.ints.push(rects.len() as u32);
-        self.ints.resize(self.ints.len() + rects.len(), rgba);
+        self.ints.extend(colours.take(rects.len()));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -599,5 +611,19 @@ mod tests {
         b.reset(10.0, 10.0, 1.0);
         assert_eq!(b.capacities(), caps);
         assert_eq!(b.finish().bytes.len(), 48);
+    }
+
+    #[test]
+    fn rect_batch_colored_writes_each_colour_and_drops_unequal_lengths() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        let rects = [[0.0, 0.0, 1.0, 1.0], [1.0, 0.0, 1.0, 1.0]];
+        b.rect_batch_colored(0.0, &rects, &[1, 2]);
+        b.rect_batch_colored(0.0, &rects, &[1]);
+        b.rect_batch_colored(0.0, &[], &[]);
+        let d = crate::dl::decode(b.finish().bytes).unwrap();
+        assert_eq!(d.ops.len(), 1);
+        assert!(matches!(&d.ops[0], crate::dl::Op::RectBatch { rgba, .. } if rgba == &[1, 2]));
+        assert!(d.header.flags & crate::dl::ops::FLAG_DROPPED_OPS != 0);
     }
 }

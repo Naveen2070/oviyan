@@ -22,6 +22,7 @@ fn series<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         kind: SeriesKind::Line,
         axis: 0,
         candles: None,
+        heat: None,
     }
 }
 

@@ -3,8 +3,8 @@
 use super::labels;
 use super::line::validate_x;
 use super::{
-    ChartConfig, GRID_STROKE, LABEL_GAP, PAD, Rect, inside, plot_box, tick_step, validate_view,
-    widen, y_label_rows,
+    ChartConfig, GRID_STROKE, LABEL_GAP, PAD, Rect, plot_box, tick_step, validate_view, widen,
+    y_label_rows,
 };
 use crate::dl::Builder;
 use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS, HAlign, VAlign};
@@ -266,7 +266,6 @@ pub fn build_bar(
 
     // x labels: category names under their bars, or value ticks over the domain; each is pulled
     // inside the viewport, then thinned
-    let vw = f64::from(cfg.width);
     let x_ticks = if bars.labels.is_empty() {
         nice_ticks(x0, x1, cfg.x_ticks)
     } else {
@@ -288,33 +287,8 @@ pub fn build_bar(
             .map(|(&s, p)| (s.to_owned(), xs.map(p.0)))
             .collect()
     };
-    let cats: Vec<(&str, f64, f64)> = named
-        .iter()
-        .map(|(s, c)| {
-            let w: f64 = safe_width(measurer, s, font).into();
-            (s.as_str(), inside(*c, w, vw), w)
-        })
-        .collect();
-    let spans: Vec<(f32, f32)> = cats
-        .iter()
-        .map(|&(_, c, w)| ((c - w / 2.0) as f32, (c + w / 2.0) as f32))
-        .collect();
-    let keep = labels::thin(&spans, LABEL_GAP);
-    let ty = (bt + gap) as f32;
-    for (&(s, c, _), k) in cats.iter().zip(keep) {
-        if k {
-            b.text(
-                c as f32,
-                ty,
-                font,
-                cfg.text_rgba,
-                0,
-                HAlign::Center,
-                VAlign::Top,
-                s,
-            );
-        }
-    }
+    let named: Vec<(&str, f64)> = named.iter().map(|(s, c)| (s.as_str(), *c)).collect();
+    labels::draw_x(cfg, &named, (bt + gap) as f32, measurer, b);
 
     let zero = ys.map(0.0);
     for &(x, v) in bars_in {

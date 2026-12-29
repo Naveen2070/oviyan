@@ -299,9 +299,11 @@ pub(crate) fn compose<L>(
             h: row as f32,
         };
         let mark = match item.kind {
-            SeriesKind::Bar | SeriesKind::Area | SeriesKind::Scatter | SeriesKind::Candlestick => {
-                BAR_MARK_HEIGHT
-            }
+            SeriesKind::Bar
+            | SeriesKind::Area
+            | SeriesKind::Scatter
+            | SeriesKind::Candlestick
+            | SeriesKind::Heatmap => BAR_MARK_HEIGHT,
             SeriesKind::Line => MARK_HEIGHT,
         };
         legend.fill_rect(
@@ -448,6 +450,7 @@ mod tests {
             kind: SeriesKind::Line,
             axis,
             candles: None,
+            heat: None,
         }
     }
 

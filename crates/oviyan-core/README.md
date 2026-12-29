@@ -59,6 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         kind: SeriesKind::Line,
         axis: 0,
         candles: None,
+        heat: None,
     }];
     let config = ChartConfig {
         width: 480.0,

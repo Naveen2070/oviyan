@@ -189,6 +189,7 @@ fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         kind: SeriesKind::Line,
         axis: 0,
         candles: None,
+        heat: None,
     }
 }
 
@@ -495,6 +496,7 @@ fn part<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         kind,
         axis: 0,
         candles: None,
+        heat: None,
     }
 }
 
@@ -795,6 +797,7 @@ fn area_chart(ys: &[Vec<f32>]) -> Vec<u8> {
             kind: SeriesKind::Area,
             axis: 0,
             candles: None,
+            heat: None,
         })
         .collect();
     let (mut b, mut s) = (Builder::new(), LineScratch::default());
@@ -838,6 +841,7 @@ fn scatter_basic() {
             kind: SeriesKind::Scatter,
             axis: 0,
             candles: None,
+            heat: None,
         },
         Series {
             x: oviyan_core::Xs::Slice(&x),
@@ -849,6 +853,7 @@ fn scatter_basic() {
             kind: SeriesKind::Scatter,
             axis: 0,
             candles: None,
+            heat: None,
         },
         Series {
             x: oviyan_core::Xs::Slice(&line_x),
@@ -860,6 +865,7 @@ fn scatter_basic() {
             kind: SeriesKind::Line,
             axis: 0,
             candles: None,
+            heat: None,
         },
     ];
     assert_golden!("scatter_basic", mixed_chart(&small(1.0), &series, &[]));
@@ -900,6 +906,7 @@ fn candlestick_basic() {
                 down_rgba: None,
                 ohlc: false,
             }),
+            heat: None,
         },
         Series {
             x: Xs::Slice(&x),
@@ -911,7 +918,56 @@ fn candlestick_basic() {
             kind: SeriesKind::Line,
             axis: 0,
             candles: None,
+            heat: None,
         },
     ];
     assert_golden!("candlestick_basic", mixed_chart(&small(1.0), &series, &[]));
+}
+
+#[test]
+fn heatmap_basic() {
+    use oviyan_core::layout::Legend;
+    use oviyan_core::layout::heatmap::{ColorScale, Heat, HeatData};
+    // 4 columns x 3 rows; one cell is missing
+    let mut values: Vec<f32> = (0..12).map(|i| (i * 7 % 12) as f32).collect();
+    values[5] = f32::NAN;
+    let data = HeatData::new(values, 4).unwrap();
+    let rows = ["Mon", "Tue", "Wed"];
+    let series = [Series {
+        x: Xs::Slice(&[]),
+        y: data.values(),
+        pyr: None,
+        rgba: None,
+        name: "load",
+        visible: true,
+        kind: SeriesKind::Heatmap,
+        axis: 0,
+        candles: None,
+        heat: Some(Heat {
+            data: &data,
+            x0: 0.0,
+            dx: 1.0,
+            row_names: &rows,
+            y0: 0.0,
+            dy: 1.0,
+            scale: ColorScale::default(),
+        }),
+    }];
+    let cfg = ChartConfig {
+        legend: Some(Legend::default()),
+        ..small(1.0)
+    };
+    let (mut b, mut l) = (Builder::new(), Builder::new());
+    oviyan_core::layout::chart::build(
+        &cfg,
+        &series,
+        &["00", "06", "12", "18"],
+        false,
+        &FixedWidth::default(),
+        &mut LineScratch::default(),
+        &mut b,
+        &mut l,
+    )
+    .unwrap();
+    assert_golden!("heatmap_basic", b.finish().to_owned());
 }

@@ -1,23 +1,22 @@
 //! Line chart layout.
 
 use super::bar::BAR_PADDING;
+use super::labels::{draw_x, time_labels};
 use super::{
     ChartConfig, GRID_STROKE, LABEL_GAP, PAD, PALETTE, Rect, SERIES_STROKE, Series, SeriesKind,
-    Side, YAxis, inside, plot_box, series_rgba, tick_step, validate_view, widen, y_label_rows,
+    Side, YAxis, plot_box, series_rgba, tick_step, validate_view, widen, y_label_rows,
 };
-use super::{axes, candle, labels, scatter};
+use super::{axes, candle, scatter};
 use crate::dl::Builder;
 use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, HAlign, VAlign};
 use crate::downsample::{Pyramid, Window, query, scan};
 use crate::error::ConfigError;
 use crate::limits::{
-    MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_TICK_LABEL_BYTES, MAX_UNIT_BYTES, MAX_Y_AXES,
-    within_point_budget,
+    MAX_NAME_BYTES, MAX_SERIES, MAX_SERIES_LEN, MAX_UNIT_BYTES, MAX_Y_AXES, within_point_budget,
 };
 use crate::scale::{Linear, snap_hairline};
 use crate::text::{TextMeasurer, safe_width};
-use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals, time_ticks};
-use crate::timefmt::{civil, english_label};
+use crate::ticks::{format_fixed, format_tick, nice_ticks, tick_decimals};
 use crate::xs::Xs;
 
 /// Reusable downsampling buffers.
@@ -141,6 +140,7 @@ fn single<'a>(
         kind: SeriesKind::Line,
         axis: 0,
         candles: None,
+        heat: None,
     }
 }
 
@@ -447,20 +447,10 @@ pub(crate) fn frame(
                 .collect();
             (ticks, labels)
         }
-        (None, Some(t)) => {
-            let ticks = time_ticks(x0, x1, cfg.x_ticks, &*t.offsets);
-            let labels = ticks
-                .iter()
-                .map(|k| {
-                    let host = t.formatter.as_ref().and_then(|f| f.format(k.ms, k.tier));
-                    let label = host
-                        .filter(|s| !s.is_empty() && s.len() <= MAX_TICK_LABEL_BYTES)
-                        .unwrap_or_else(|| english_label(&civil(k.ms + k.offset), k.tier));
-                    measured(label)
-                })
-                .collect();
-            (ticks.iter().map(|k| k.ms).collect(), labels)
-        }
+        (None, Some(t)) => time_labels(t, x0, x1, cfg.x_ticks)
+            .into_iter()
+            .map(|(ms, s)| (ms, measured(s)))
+            .unzip(),
     };
 
     // each axis is a column; on each side the first one listed touches the plot
@@ -585,35 +575,12 @@ pub(crate) fn frame(
             b.text(tx, PAD, font, rgba, 0, h, VAlign::Top, &a.axis.unit);
         }
     }
-    // label centres are pulled inside the viewport (centred when wider than it), then thinned
-    let vw = f64::from(cfg.width);
-    let centres: Vec<f64> = x_ticks
+    let named: Vec<(&str, f64)> = x_ticks
         .iter()
         .zip(&x_labels)
-        .map(|(&v, (_, w))| inside(xs.map(v), *w, vw))
+        .map(|(&v, (s, _))| (s.as_str(), xs.map(v)))
         .collect();
-    let spans: Vec<(f32, f32)> = centres
-        .iter()
-        .zip(&x_labels)
-        .map(|(c, (_, w))| ((c - w / 2.0) as f32, (c + w / 2.0) as f32))
-        .collect();
-    let keep = labels::thin(&spans, LABEL_GAP);
-    let ty = (bt + gap) as f32;
-    for ((&c, (s, _)), k) in centres.iter().zip(&x_labels).zip(keep) {
-        if k {
-            let px = c as f32;
-            b.text(
-                px,
-                ty,
-                font,
-                cfg.text_rgba,
-                0,
-                HAlign::Center,
-                VAlign::Top,
-                s,
-            );
-        }
-    }
+    draw_x(cfg, &named, (bt + gap) as f32, measurer, b);
 
     Ok(Framed::Ready(Frame {
         plot,
@@ -1266,6 +1233,7 @@ mod tests {
             kind: SeriesKind::Line,
             axis: 0,
             candles: None,
+            heat: None,
         }
     }
 

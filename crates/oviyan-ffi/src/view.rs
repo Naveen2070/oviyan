@@ -4,6 +4,7 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 use oviyan_core::layout::bar::BarLayout;
 use oviyan_core::layout::chart::MixedLayout;
+use oviyan_core::layout::heatmap::HeatLayout;
 use oviyan_core::layout::line::LineLayout;
 
 /// Zero everywhere, with no axes, for a failed build and a zero-size build.
@@ -67,6 +68,19 @@ impl View {
         }
     }
 
+    /// No y domain, so a host sees nothing to zoom; the plot and x domain are for hover.
+    pub fn of_heatmap(layout: &HeatLayout) -> View {
+        View {
+            plot_left: layout.plot.x,
+            plot_top: layout.plot.y,
+            plot_width: layout.plot.w,
+            plot_height: layout.plot.h,
+            x_min: layout.x.d0,
+            x_max: layout.x.d1,
+            y: Vec::new(),
+        }
+    }
+
     pub fn y_axis_count(&self) -> u32 {
         u32::try_from(self.y.len()).unwrap_or(u32::MAX)
     }
@@ -105,6 +119,7 @@ mod tests {
                 kind: SeriesKind::Line,
                 axis,
                 candles: None,
+                heat: None,
             })
             .collect();
         let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
@@ -202,6 +217,7 @@ mod tests {
             kind,
             axis,
             candles: None,
+            heat: None,
         };
         let series = [mk(SeriesKind::Bar, 0), mk(SeriesKind::Line, 1)];
         let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());

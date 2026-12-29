@@ -38,6 +38,8 @@ pub enum ConfigError {
     BarXMismatch = 21,
     /// A bar, area or scatter series beside a candlestick.
     CandlestickMix = 22,
+    /// A heatmap beside another series.
+    HeatmapMix = 23,
 }
 
 impl ConfigError {
@@ -70,6 +72,7 @@ impl ConfigError {
             20 => UnitTooLong,
             21 => BarXMismatch,
             22 => CandlestickMix,
+            23 => HeatmapMix,
             _ => return None,
         })
     }
@@ -89,7 +92,7 @@ mod tests {
 
     #[test]
     fn config_error_codes_are_stable() {
-        const LAST_CODE: u32 = 22;
+        const LAST_CODE: u32 = 23;
         assert_eq!(ConfigError::InvalidDpr.code(), 1);
         let boxed: Box<dyn core::error::Error> = Box::new(ConfigError::InvalidDpr);
         assert_eq!(
@@ -108,6 +111,7 @@ mod tests {
         assert_eq!(ConfigError::UnitTooLong.code(), 20);
         assert_eq!(ConfigError::BarXMismatch.code(), 21);
         assert_eq!(ConfigError::CandlestickMix.code(), 22);
+        assert_eq!(ConfigError::HeatmapMix.code(), 23);
         for c in 1..=LAST_CODE {
             assert_eq!(ConfigError::from_code(c).map(ConfigError::code), Some(c));
         }

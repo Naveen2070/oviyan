@@ -1,7 +1,7 @@
 // What the input layer (the lazy interact entry) may do to a chart. The chart hands this out
 // under `CONTROL`, so the interact entry never imports chart.ts and shares no module state with it.
 import type { HitResult, View } from "./bridge.ts";
-import type { ViewportRange } from "./options.ts";
+import type { LegendItem, ViewportRange } from "./options.ts";
 import type { Shown } from "./svg/write.ts";
 
 export const CONTROL = Symbol.for("oviyan.control");
@@ -29,7 +29,7 @@ export interface Control {
     axis: "time" | "value" | "category";
     tz?: string;
     categories: string[];
-    series: { name: string; color: number; kind: "line" | "area" | "bar" | "scatter"; unit?: string }[];
+    series: { name: string; color: number; kind: LegendItem["kind"]; unit?: string }[];
   };
   /** Toggles series `index` (or solos it) from what is drawn; refuses to hide the last visible one. */
   toggleSeries(index: number, solo: boolean): void;

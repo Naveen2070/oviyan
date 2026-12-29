@@ -103,8 +103,10 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
   const category = isCategory(options); // a category axis sends no x for any series: the engine builds the index
   const time = xAxis?.type === "time";
   const { offset, formatTick } = timeHooks(options, failed);
+  const floats = (v: Float32Array | number[]) => (v instanceof Float32Array ? v : Float32Array.from(v));
   const data = series.map((s) => {
-    const y = s.y instanceof Float32Array ? s.y : Float32Array.from(s.y);
+    const y = floats(s.y);
+    const candles = s.type === "candlestick" ? { open: floats(s.open!), high: floats(s.high!), low: floats(s.low!) } : undefined;
     const x = category
       ? new Float64Array(0)
       : s.x === undefined
@@ -114,7 +116,7 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
           : Float64Array.from(s.x);
     // found here so that the extent below is read from two numbers; a bar keeps its array
     const dx = s.type !== "bar" && "length" in x && x.length > 1 && x.length === y.length ? step(x) : 0;
-    return { x: dx ? { start: (x as Float64Array)[0]!, step: dx } : x, y };
+    return { x: dx ? { start: (x as Float64Array)[0]!, step: dx } : x, y, candles };
   });
   const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options), time);
   return { series: data, blob, labels: category ? encodeLabels(xAxis?.categories ?? []) : undefined, offset, formatTick };
@@ -122,17 +124,19 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
 
 /**
  * The error code of data too large to copy into the engine, whose memory every chart shares; 0 if
- * it may be copied. A line's x counts too, so a long x beside a short y is refused here.
+ * it may be copied. A line's x counts too, so a long x beside a short y is refused here; so do
+ * the open, high and low of a candlestick.
  */
 function overBudget(options: ChartOptions): number {
   const { series, maxPoints } = options;
   const category = isCategory(options); // a category chart's x is not copied
   let points = 0;
   let mismatch = false;
-  for (const { x, y } of series) {
+  for (const { type, x, y, open, high, low } of series) {
     const xs = category || !(Array.isArray(x) || ArrayBuffer.isView(x)) ? undefined : (x as ArrayLike<number>).length;
-    mismatch ||= xs !== undefined && xs !== y.length;
-    points += Math.max(xs ?? 0, y.length);
+    const lengths = [xs, ...(type === "candlestick" ? [open!.length, high!.length, low!.length] : [])].filter((n) => n !== undefined);
+    mismatch ||= lengths.some((n) => n !== y.length);
+    points += Math.max(y.length, ...lengths);
   }
   if (points <= (maxPoints ?? DEFAULT_MAX_POINTS)) return 0;
   return mismatch ? ERRORS.LengthMismatch : ERRORS.TooManyItems;

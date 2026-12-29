@@ -234,3 +234,47 @@ test("a scatter chart draws a dot per point, zooms and hides", async ({ page }) 
   await frames(page);
   expect(await blue()).toEqual([]);
 });
+
+// candlestick colours: rising #0A9E86, falling #C4262E
+const UP: [number, number, number] = [0x0a, 0x9e, 0x86];
+const DOWN: [number, number, number] = [0xc4, 0x26, 0x2e];
+// twelve candles, rising and falling in turn: enough that a zoom is not refused
+const twelve = (f: (i: number) => number) => Array.from({ length: 12 }, (_, i) => f(i));
+const candles = { type: "candlestick", name: "Price", open: twelve(() => 12), high: twelve(() => 17), low: twelve(() => 8), y: twelve((i) => (i % 2 ? 10 : 15)) };
+const flat = { type: "line", name: "Mean", y: twelve(() => 9) };
+/** Every candle's width, left to right, whatever its colour. */
+const widths = async (page: Page, id: string) => {
+  const { out } = await scan(page, id, [UP, DOWN]);
+  return [...out[0].runs, ...out[1].runs].sort((a, b) => a[0] - b[0]).map(([a, b]) => b - a);
+};
+const whole = (w: number[]) => Math.max(...w) - Math.min(...w) <= 1;
+
+test("candles draw in both colours and end candles stay whole", async ({ page }) => {
+  await make(page, "c1", { series: [candles, flat] });
+  const { out } = await scan(page, "c1", [UP, DOWN]);
+  expect(out[0].runs.length).toBe(6);
+  expect(out[1].runs.length).toBe(6);
+  const before = await widths(page, "c1");
+  expect(whole(before), String(before)).toBe(true);
+  // zoom in, then back to the whole extent: the same picture, so nothing was cut
+  const start = await scan(page, "c1");
+  const extent = await page.evaluate(() => window.__h.c1.getViewport());
+  await page.evaluate(() => window.__h.c1.setViewport({ min: 2, max: 9 }));
+  await expect.poll(async () => (await scan(page, "c1")).hash).not.toBe(start.hash);
+  await page.evaluate((v) => window.__h.c1.setViewport(v), extent);
+  await expect.poll(async () => (await scan(page, "c1")).hash).toBe(start.hash);
+});
+
+test("hiding the line keeps the end candles whole, hiding the candles removes them", async ({ page }) => {
+  await make(page, "c2", { series: [candles, flat], legend: true });
+  const entry = page.locator('#c2 [aria-label=legend] button:not([aria-label^="Scroll legend"])');
+  await entry.nth(1).click();
+  await frames(page);
+  const w = await widths(page, "c2");
+  expect(w).toHaveLength(12);
+  expect(whole(w), String(w)).toBe(true);
+  await entry.nth(1).click();
+  await entry.nth(0).click();
+  await expect.poll(async () => (await widths(page, "c2")).length).toBe(0);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});

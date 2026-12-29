@@ -2,10 +2,10 @@
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
 import type { LegendItem, RegularX } from "./options.ts";
 
-const KINDS = ["line", "bar", "area", "scatter"] as const;
+const KINDS = ["line", "bar", "area", "scatter", "candlestick"] as const;
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 12;
+export const WASM_API_VERSION = 13;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -65,7 +65,7 @@ export const memoryBytes = (): number => memory?.buffer.byteLength ?? 0;
 
 export interface BuildData {
   /** In the order of the blob's series records. */
-  series: { x: Float64Array | RegularX; y: Float32Array }[];
+  series: { x: Float64Array | RegularX; y: Float32Array; candles?: { open: Float32Array; high: Float32Array; low: Float32Array } }[];
   labels?: { joined: string; offsets: Uint32Array };
   blob: Uint8Array;
   /** Time axis host callbacks, already guarded: a throw never reaches the engine. */
@@ -114,7 +114,7 @@ export interface Built {
   items: BridgeItem[];
 }
 
-/** The pointer's hits: the overlay display list (null for none), `hits` at stride 6 (series, index, x, y, px, py) and the position in it of the nearest, or -1. */
+/** The pointer's hits: the overlay display list (null for none), `hits` at stride 10 (series, index, x, y, px, py, then open, high, low and rows, NaN unless a candle) and the position in it of the nearest, or -1. */
 export interface HitResult {
   overlay: Uint8Array | null;
   hits: Float64Array;
@@ -152,14 +152,17 @@ export class Bridge {
     const code = this.#chart.set_options(blob);
     if (code) return code;
     this.#chart.clear_series();
-    for (const { x, y } of series) {
-      if (!ArrayBuffer.isView(x)) {
-        this.#chart.add_series_regular(x.start, x.step, y);
-        continue;
+    for (const { x, y, candles } of series) {
+      if (!ArrayBuffer.isView(x)) this.#chart.add_series_regular(x.start, x.step, y);
+      else {
+        const dx = x.length > 1 && x.length === y.length ? step(x) : 0;
+        if (dx) this.#chart.add_series_regular(x[0]!, dx, y);
+        else this.#chart.add_series(x, y);
       }
-      const dx = x.length > 1 && x.length === y.length ? step(x) : 0;
-      if (dx) this.#chart.add_series_regular(x[0]!, dx, y);
-      else this.#chart.add_series(x, y);
+      if (candles) {
+        const refused = this.#chart.set_candles(candles.open, candles.high, candles.low);
+        if (refused) return refused;
+      }
     }
     // always sent: an empty list clears the labels of the last data, or a line would meet a stale category count
     return this.#chart.set_labels(labels?.joined ?? "", labels?.offsets ?? NO_LABELS);
@@ -242,7 +245,7 @@ export class Bridge {
 
   #readItems(): BridgeItem[] {
     const [units, meta] = [this.#chart.legend_units(), this.#chart.legend_meta()];
-    // four words per item: colour, axis, visible, kind (0 line, 1 bar, 2 area, 3 scatter)
+    // four words per item: colour, axis, visible, kind (the index in KINDS)
     return this.#chart.legend_names().map((name, i) => ({
       name,
       color: `#${meta[4 * i].toString(16).padStart(8, "0")}`,

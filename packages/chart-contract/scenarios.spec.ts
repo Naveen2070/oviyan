@@ -767,3 +767,11 @@ test("draws a scatter series as dots", async ({ page }) => {
   expect(svg).not.toContain("<polyline");
   expect(await errors(page)).toEqual([]);
 });
+
+test("draws a candlestick series with its own legend mark", async ({ page }) => {
+  await drawn(page, { series: [{ type: "candlestick", name: "Price", open: [10, 12], high: [15, 16], low: [8, 9], y: [14, 10] }], legend: true });
+  const svg = await page.evaluate(() => window.contract.toSvg("probe"));
+  expect(svg).toContain("#0a9e86");
+  expect(svg).toContain("#c4262e");
+  expect(await errors(page)).toEqual([]);
+});

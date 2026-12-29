@@ -1,1 +1,1 @@
-{ "wasmGzip": 94350, "wasmSimdGzip": 94010, "jsGzip": 17630, "interactJsGzip": 2900, "hoverJsGzip": 3000, "internalJsGzip": 1250, "svgJsGzip": 1800 }
+{ "wasmGzip": 100650, "wasmSimdGzip": 100350, "jsGzip": 18200, "interactJsGzip": 2900, "hoverJsGzip": 3000, "internalJsGzip": 1250, "svgJsGzip": 1800 }

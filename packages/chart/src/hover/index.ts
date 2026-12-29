@@ -70,10 +70,11 @@ export function attachHover(
     seq = chart.getViewport().seq;
     const d = control.describe();
     const hits: HoverHit[] = [];
-    for (let i = 0; i < result.hits.length; i += 6) {
-      const [series, index, x, y, px, py] = result.hits.subarray(i, i + 6);
+    for (let i = 0; i < result.hits.length; i += 10) {
+      const [series, index, x, y, px, py, open, high, low, rows] = result.hits.subarray(i, i + 10);
       const s = d.series[series];
-      hits.push({ series, name: s.name, color: css(s.color), kind: s.kind, index, x, y, px, py });
+      const candle = s.kind === "candlestick" ? { open, high, low, rows } : undefined;
+      hits.push({ series, name: s.name, color: css(s.color), kind: s.kind, index, x, y, px, py, ...candle });
     }
     const anchor = hits[Math.max(result.nearest, 0)];
     const event: HoverEvent = { mode: mode ? "solo" : "grouped", x: anchor.x, px: pos.x, py: pos.y, hits, nearest: result.nearest };

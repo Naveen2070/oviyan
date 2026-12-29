@@ -73,6 +73,12 @@ impl WasmChart {
         self.engine.add_series_regular(x0, dx, y);
     }
 
+    /// Makes the last added series a candlestick, its y the close. 0, or 9 when the lengths differ
+    /// or there is no series.
+    pub fn set_candles(&mut self, open: Vec<f32>, high: Vec<f32>, low: Vec<f32>) -> u32 {
+        self.engine.set_candles(open, high, low)
+    }
+
     /// Categories as one string plus n+1 UTF-8 byte offsets. 0, or 13 for bad offsets.
     pub fn set_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
         self.engine.set_labels(joined, offsets)
@@ -232,7 +238,7 @@ impl WasmChart {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar).
+    /// 1 bar, 2 area, 3 scatter, 4 candlestick).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.engine.legend_meta()
     }
@@ -254,7 +260,8 @@ impl WasmChart {
         self.engine.overlay_list.1 as u32
     }
 
-    /// Six values per hit: series, index, x, y, px, py.
+    /// Ten values per hit: series, index, x, y, px, py, open, high, low, rows (the last four are
+    /// NaN unless the hit is a candle).
     pub fn hits(&self) -> Vec<f64> {
         self.engine.hits_flat()
     }

@@ -1493,9 +1493,9 @@ describe("mixed charts", () => {
 describe("hover access", () => {
   const first = { type: "line" as const, x: [0, 1, 2], y: [1, 3, 2] };
 
-  it("speaks wasm API 10", async () => {
+  it("speaks wasm API 13", async () => {
     const { bridge } = await setup();
-    expect(bridge.WASM_API_VERSION).toBe(12);
+    expect(bridge.WASM_API_VERSION).toBe(13);
   });
 
   it("hitTest has no hit before a build", async () => {
@@ -1518,7 +1518,7 @@ describe("hover access", () => {
     const p = built.view!.plot;
     const r = b.hitTest(p.left + p.width / 2, p.top + p.height / 2, 0);
     expect(r.overlay).not.toBeNull();
-    expect(r.hits.length % 6).toBe(0);
+    expect(r.hits.length % 10).toBe(0);
     const copy = r.overlay!.slice();
     b.build(100, 100, 1);
     b.hitTest(-50, -50, 0);
@@ -1915,5 +1915,34 @@ describe("hidden series state", () => {
     t.chart.update({ series: bars().series.map((s) => ({ ...s, x: [0, 1], y: [1, 1] })) });
     t.dom.tick();
     expect(t.shown()).toEqual([true, true]);
+  });
+});
+
+describe("candlestick", () => {
+  const candle = (extra: object = {}) =>
+    ({ type: "candlestick", name: "p", x: [0, 1, 2], open: [2, 4, 3.5], high: [5, 6, 7], low: [1, 3, 3], y: [4, 3.5, 6], ...extra }) as ChartOptions["series"][number];
+  const fills = (box: FakeContainer) => named(calls(box), "set fillStyle").map((c) => c[1]);
+
+  it("draws rising and falling candles and names the kind", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [candle()], onError });
+    dom.tick();
+    expect(onError).not.toHaveBeenCalled();
+    expect(fills(box)).toEqual(expect.arrayContaining(["#0a9e86ff", "#c4262eff"]));
+    expect(chart.getLegendItems()[0]).toMatchObject({ kind: "candlestick", color: "#0a9e86ff" });
+    expect(canvasOf(box).attributes["aria-label"]).toBe("candlestick chart");
+  });
+
+  it("reports unequal lengths, refuses long arrays before copying them, and will not mix with bars", async () => {
+    const { dom, createChart, onError } = await setup();
+    const draw = (options: ChartOptions) => {
+      createChart(dom.container(), { ...options, onError });
+      dom.tick();
+      return onError.mock.calls.at(-1)?.[0];
+    };
+    expect(draw({ series: [candle({ high: [5, 6] })] })).toBe(ERRORS.LengthMismatch);
+    expect(draw({ series: [candle({ open: new Array(10).fill(1) })], maxPoints: 5 })).toBe(ERRORS.LengthMismatch);
+    expect(draw({ series: [candle(), { type: "bar", x: [0, 1, 2], y: [1, 2, 3] }], xAxis: { type: "value" } })).toBe(ERRORS.CandlestickMix);
   });
 });

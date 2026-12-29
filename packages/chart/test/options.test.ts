@@ -413,7 +413,7 @@ describe("area series", () => {
 
   it("is named when the type is wrong", () => {
     const wrong = { series: [{ type: "pie", y: [1] }] } as unknown as ChartOptions;
-    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar' or 'scatter'");
+    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar', 'scatter' or 'candlestick'");
   });
 
   it("sets flag 8", () => {
@@ -431,5 +431,28 @@ describe("scatter series", () => {
 
   it("sets flag 16", () => {
     expect(Array.from(encodeOptions(scatter.series))).toEqual([2, 0, 5, 0, 0, 0, 16, 0, 0, 0, 0]);
+  });
+});
+
+describe("candlestick", () => {
+  const candle = { type: "candlestick", open: [2], high: [5], low: [1], y: [4] } as const;
+  const series = (extra: object = {}) => [{ ...candle, ...extra }] as unknown as ChartOptions["series"];
+
+  it("writes the falling colour after the axis byte, before the name", () => {
+    const down = [0xff, 0x2e, 0x26, 0xc4]; // the default #c4262eff, little-endian
+    const head = (length: number) => [2, 0, length, 0, 0, 0];
+    expect(Array.from(encodeOptions(series({ name: "p" })))).toEqual([...head(10), 32, 0, 0, 0, 0, ...down, 112]);
+    const full = series({ name: "p", color: "#010203", downColor: "#040506", style: "ohlc", yAxis: 1 });
+    expect(Array.from(encodeOptions(full))).toEqual([...head(11), 1 | 4 | 32 | 64, 0xff, 3, 2, 1, 1, 0xff, 6, 5, 4, 112]);
+  });
+
+  it("needs open, high and low; style and downColor are checked when given", () => {
+    expect(checkOptions({ series: series() })).toBeNull();
+    expect(checkOptions({ series: series({ x: { start: 0, step: 1 }, style: "candle", downColor: "#000000" }) })).toBeNull();
+    for (const key of ["open", "high", "low"]) {
+      expect(checkOptions({ series: series({ [key]: undefined }) })).toContain("series[0]." + key);
+    }
+    expect(checkOptions({ series: series({ style: "bars" }) })).toContain(".style");
+    expect(checkOptions({ series: series({ downColor: "red" }) })).toContain(".downColor");
   });
 });

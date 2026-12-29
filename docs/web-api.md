@@ -590,6 +590,7 @@ Without the entry the build still succeeds, but the chart stays blank and report
 | 19   | `InvalidAxisIndex`     | A series names a y axis the chart does not have.                                                              |
 | 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                                                              |
 | 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                                                                   |
+| 22   | `CandlestickMix`       | A bar, area or scatter series cannot share a chart with a candlestick.                                        |
 | 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                          |
 | 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                              |
 | 1002 | `InvalidOption`        | An option has an invalid value, or a viewport request is invalid; the message names it. Raised by TypeScript. |
@@ -634,7 +635,7 @@ Rules:
 
 Series data does not cross in the blob: the engine is given one `x` and `y` pair per series record, in the same order, and a count that differs returns `OptionsBadValue`.
 
-The engine's WASM API version is 11 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
+The engine's WASM API version is 13 (`WASM_API_VERSION` in `oviyan-ffi` and in the bridge); the package refuses a module with another.
 
 What does not cross in the blob:
 

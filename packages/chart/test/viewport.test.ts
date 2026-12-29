@@ -255,3 +255,19 @@ describe("properties", () => {
     expect(width(cur)).toBe(50);
   });
 });
+
+describe("candlestick extent", () => {
+  const of = (x: number[] | undefined, byIndex = false) =>
+    shapeOf([{ type: "candlestick", x, y: (x ?? [0, 0, 0]).map(() => 0) }], byIndex).extent;
+
+  it("pads each end by half the median step", () => {
+    expect(of([0, 0.1, 1.1, 2.1, 3.1])).toEqual([-0.5, 3.6]);
+    expect(of([10, 30, 50])).toEqual([0, 60]);
+    expect(of([7])).toEqual([6.5, 7.5]);
+    expect(of(undefined, true)).toEqual([-0.5, 2.5]);
+  });
+
+  it("reads a declared regular x", () => {
+    expect(shapeOf([{ type: "candlestick", x: { start: 0, step: 10 }, y: [1, 2, 3] }], false).extent).toEqual([-5, 25]);
+  });
+});

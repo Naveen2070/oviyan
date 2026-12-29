@@ -1,8 +1,10 @@
 //! x/y series state shared by the JS-facing types. Native, so it is tested without a browser.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
+use oviyan_core::ConfigError;
 use oviyan_core::Xs;
 use oviyan_core::downsample::Pyramid;
+use oviyan_core::layout::candle::CandleData;
 use oviyan_core::layout::line::validate_x;
 
 /// Points taken from an `x`/`y` pair: the shorter length, so x and y never misalign (extra
@@ -62,6 +64,8 @@ pub(crate) struct Series {
     /// Inverted so that `Default` (an empty series) is valid.
     x_bad: bool,
     pyr: Option<Pyramid>,
+    /// Of a candlestick series; it then holds the close and `y` is empty.
+    candles: Option<CandleData>,
 }
 
 impl Series {
@@ -82,6 +86,27 @@ impl Series {
         if let XData::Regular { x0, dx, n } = self.x {
             self.x = XData::Stored((0..n).map(|i| x0 + i as f64 * dx).collect());
         }
+    }
+
+    /// Makes y the close of a candlestick series. Unequal lengths change nothing.
+    pub fn set_candles(
+        &mut self,
+        open: Vec<f32>,
+        high: Vec<f32>,
+        low: Vec<f32>,
+    ) -> Result<(), ConfigError> {
+        let n = self.y.len();
+        // checked first: `CandleData::new` takes y, which must stay on an error
+        if open.len() != n || high.len() != n || low.len() != n {
+            return Err(ConfigError::LengthMismatch);
+        }
+        let close = std::mem::take(&mut self.y);
+        self.candles = Some(CandleData::new(open, high, low, close)?);
+        Ok(())
+    }
+
+    pub fn candles(&self) -> Option<&CandleData> {
+        self.candles.as_ref()
     }
 
     /// Replaces y and drops the pyramid, which indexes the old values.
@@ -118,7 +143,7 @@ impl Series {
     }
 
     pub fn y(&self) -> &[f32] {
-        &self.y
+        self.candles.as_ref().map_or(&self.y, CandleData::close)
     }
 
     pub fn x_valid(&self) -> bool {

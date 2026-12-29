@@ -266,8 +266,9 @@ impl Ctx<'_> {
             .min_by(|a, b| a.dist.total_cmp(&b.dist))
     }
 
-    /// The drawn candle of series `si` nearest the pointer, counting no vertical distance between
-    /// its high and low; `column` as in `dot_cand`.
+    /// The drawn candle of series `si`. With `column` (as in `dot_cand`), the one closest to that
+    /// column, so moving the pointer up or down never changes the row. Without it, the one nearest
+    /// the pointer, counting no vertical distance between its high and low.
     fn candle_cand(&self, si: usize, s: &Series, column: Option<f64>) -> Option<Cand> {
         let p = self.frame.plot;
         let (top, bottom) = (f64::from(p.y), f64::from(p.y) + f64::from(p.h));
@@ -304,7 +305,10 @@ impl Ctx<'_> {
                     dist: (dx * dx + dy * dy).sqrt(),
                 })
             })
-            .min_by(|a, b| a.dist.total_cmp(&b.dist))
+            .min_by(|a, b| {
+                let off = |c: &Cand| column.map_or(0.0, |x| (f64::from(c.hit.px) - x).abs());
+                off(a).total_cmp(&off(b)).then(a.dist.total_cmp(&b.dist))
+            })
     }
 
     /// The bar of series `si` (place `k` of `n`) at the position `(bx, i)`.
@@ -1120,6 +1124,22 @@ mod tests {
         let h = at(&f, &sr, 75.0, 60.0, HitMode::Grouped);
         assert_eq!(h.anchor_px, Some(70.0));
         assert_eq!(idx(&h), [(0, 0)]);
+    }
+
+    #[test]
+    fn grouped_picks_the_candle_in_the_column_however_far_above_the_pointer() {
+        // candles 10 px apart, all inside the grouped reach; the neighbour reaches the pointer
+        let near = CandleMark {
+            high: 4.0,
+            low: 1.0,
+            open: 2.0,
+            close: 3.0,
+            ..mark(0, 0, 1, 140.0)
+        };
+        let f = candled(vec![near, mark(0, 1, 1, 150.0)]);
+        let sr = [candle_series()];
+        let h = at(&f, &sr, 141.0, 15.0, HitMode::Grouped);
+        assert_eq!((idx(&h), h.anchor_px), (vec![(0, 0)], Some(140.0)));
     }
 
     #[test]

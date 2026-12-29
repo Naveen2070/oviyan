@@ -10,6 +10,10 @@ use crate::xs::Xs;
 /// The side of a dot in CSS px; also the least size of the cell that holds at most one dot.
 pub const DOT_SIZE_PX: f32 = 6.0;
 
+/// Above this many dots on one chart they are square: a canvas draws about three times as many
+/// squares as circles in a frame, and dots this dense overlap anyway.
+const DENSE_DOTS: usize = 5_000;
+
 fn shown<'a, 'b>(series: &'a [Series<'b>]) -> impl Iterator<Item = (usize, &'a Series<'b>)> {
     series
         .iter()
@@ -89,6 +93,8 @@ pub(crate) fn draw_scatter(series: &[Series], f: &Frame, b: &mut Builder) -> Vec
     };
     let mut taken = vec![0u64; cols.saturating_mul(rows).div_ceil(64)];
     let mut rects: Vec<[f32; 4]> = Vec::new();
+    // one (series, end in `rects`) a batch: they are written once the whole chart is counted
+    let mut batches: Vec<(usize, usize)> = Vec::new();
     let half = DOT_SIZE_PX / 2.0;
     // the ends of the range must not be lost to rounding
     let edge = 0.01;
@@ -97,8 +103,6 @@ pub(crate) fn draw_scatter(series: &[Series], f: &Frame, b: &mut Builder) -> Vec
             continue;
         };
         taken.fill(0);
-        rects.clear();
-        let first = drawn.len();
         // the same mapping as `Linear::map`, with its division done once
         let factor = |m: &Linear| {
             let span = m.d1 - m.d0;
@@ -137,14 +141,24 @@ pub(crate) fn draw_scatter(series: &[Series], f: &Frame, b: &mut Builder) -> Vec
         if gaps {
             b.set_flag(FLAG_HAD_GAPS);
         }
+        batches.push((si, rects.len()));
+    }
+    let radius = if rects.len() > DENSE_DOTS { 0.0 } else { half };
+    let mut from = 0;
+    let mut kept = 0;
+    for (si, to) in batches {
+        let batch = rects.get(from..to).unwrap_or_default();
         // a batch the list cannot take is dropped whole: its dots are not on screen
         let (floats, ints) = b.room();
-        if floats <= rects.len() * 4 || ints <= rects.len() {
-            drawn.truncate(first);
+        if floats > batch.len() * 4 && ints > batch.len() {
+            drawn.copy_within(from..to, kept);
+            kept += batch.len();
         }
-        let rgba = s.rgba.unwrap_or(PALETTE[si % PALETTE.len()]);
-        b.rect_batch(half, &rects, rgba);
+        let rgba = series.get(si).and_then(|s| s.rgba);
+        b.rect_batch(radius, batch, rgba.unwrap_or(PALETTE[si % PALETTE.len()]));
+        from = to;
     }
+    drawn.truncate(kept);
     drawn
 }
 
@@ -230,6 +244,38 @@ mod tests {
         assert_eq!((*radius, w, h), (3.0, 6.0, 6.0));
         assert!((f64::from(x + 3.0) - m.x.map(0.0)).abs() < 0.01);
         assert!((f64::from(y + 3.0) - m.axes[0].y.map(0.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn dots_turn_square_when_the_chart_holds_too_many_to_draw_round() {
+        // a 100-wide grid of points, one to a cell
+        let grid = |n: usize| {
+            let x: Vec<f64> = (0..n).map(|i| (i % 100) as f64).collect();
+            let y: Vec<f32> = (0..n).map(|i| (i / 100) as f32).collect();
+            (x, y)
+        };
+        let cfg = ChartConfig {
+            width: 1000.0,
+            height: 600.0,
+            ..Default::default()
+        };
+        let radii = |sizes: &[usize]| -> Vec<f32> {
+            let data: Vec<_> = sizes.iter().map(|&n| grid(n)).collect();
+            let series: Vec<Series> = data.iter().map(|(x, y)| dots(x, y)).collect();
+            let (m, d) = run(&cfg, &series);
+            assert_eq!(m.dots.len(), sizes.iter().sum::<usize>());
+            d.ops
+                .iter()
+                .filter_map(|o| match o {
+                    Op::RectBatch { radius, .. } => Some(*radius),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(radii(&[5000]), [3.0]);
+        assert_eq!(radii(&[5100]), [0.0]);
+        // the count is of the whole chart, and every series gets the same shape
+        assert_eq!(radii(&[3000, 3000]), [0.0, 0.0]);
     }
 
     #[test]

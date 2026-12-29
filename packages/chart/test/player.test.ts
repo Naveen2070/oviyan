@@ -86,6 +86,14 @@ describe("player", () => {
     expect(names(run([polygon([1, 2, 3, 4])]))).not.toContain("fill");
   });
 
+  it("fills square batches one rectangle at a time", () => {
+    const batch: Op = { k: "rectBatch", radius: 0, rects: new Float32Array([1, 2, 6, 6, 9, 2, 6, 6, 20, 2, 6, 6]), rgba: new Uint32Array([255, 255, 0xff0000ff]) };
+    const calls = run([batch]);
+    expect(calls.filter((c) => c[0] === "fillRect")).toEqual([["fillRect", 1, 2, 6, 6], ["fillRect", 9, 2, 6, 6], ["fillRect", 20, 2, 6, 6]]);
+    expect(written(calls, "fillStyle")).toEqual(["#000000ff", "#ff0000ff"]);
+    expect(names(calls)).not.toContain("fill");
+  });
+
   it("fills a batch with one path a colour", () => {
     const batch: Op = { k: "rectBatch", radius: 3, rects: new Float32Array([1, 2, 6, 6, 9, 2, 6, 6, 20, 2, 6, 6]), rgba: new Uint32Array([255, 255, 0xff0000ff]) };
     const calls = run([batch]);

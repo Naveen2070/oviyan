@@ -42,6 +42,15 @@ export function draw(ctx: CanvasRenderingContext2D, list: DisplayList, dpr: numb
         break;
       case "rectBatch": {
         const { rects: r, rgba, radius } = op;
+        // square dots come by the ten thousand: one fillRect each draws far faster than one path
+        if (radius <= 0) {
+          let last: number | undefined;
+          for (let i = 0; i < rgba.length; i++) {
+            if (rgba[i] !== last) ctx.fillStyle = css((last = rgba[i]!));
+            ctx.fillRect(r[4 * i]!, r[4 * i + 1]!, r[4 * i + 2]!, r[4 * i + 3]!);
+          }
+          break;
+        }
         // one path for each run of one colour
         for (let i = 0; i < rgba.length; ) {
           const colour = rgba[i]!;
@@ -49,8 +58,7 @@ export function draw(ctx: CanvasRenderingContext2D, list: DisplayList, dpr: numb
           ctx.beginPath();
           for (; i < rgba.length && rgba[i] === colour; i++) {
             const [x, y, w, h] = [r[4 * i]!, r[4 * i + 1]!, r[4 * i + 2]!, r[4 * i + 3]!];
-            if (radius > 0) ctx.roundRect(x, y, w, h, radius);
-            else ctx.rect(x, y, w, h);
+            ctx.roundRect(x, y, w, h, radius);
           }
           ctx.fill();
         }

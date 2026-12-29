@@ -1,6 +1,7 @@
 //! Hover hit-testing: which samples sit under a pointer, for lines, bars and mixed charts.
 
 use super::bar::group_rect;
+use super::candle::CandleMark;
 use super::{Rect, Series, SeriesKind};
 use crate::dl::Builder;
 use crate::limits::MAX_HITS;
@@ -39,6 +40,8 @@ pub struct HitFrame {
     pub categories: bool,
     /// The scatter dots on screen, as (series, index); only these can be hit.
     pub dots: Vec<(u32, u32)>,
+    /// The candles on screen; only these can be hit.
+    pub candles: Vec<CandleMark>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +72,17 @@ pub struct Hit {
     pub py: f32,
     /// A bar's column as plot-clamped `(left, right, baseline)` canvas CSS px; `None` for a line.
     pub bar: Option<(f32, f32, f32)>,
+    /// The values of a candle; `y` is then its close and `index` its first row.
+    pub candle: Option<CandleHit>,
+}
+
+/// What a candle shows besides its close: of one row, or merged over `rows`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CandleHit {
+    pub open: f32,
+    pub high: f32,
+    pub low: f32,
+    pub rows: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -201,15 +215,30 @@ impl Ctx<'_> {
                 px: px as f32,
                 py: py as f32,
                 bar: None,
+                candle: None,
             },
             // not `hypot`: it pulls in a software `fma` that costs over a kilobyte of wasm
             dist: ((px - self.px).powi(2) + (py - self.py).powi(2)).sqrt(),
         })
     }
 
-    /// The nearer of the line and dot anchors to the pointer; the line wins a tie.
+    /// The nearest of the line, dot and candle anchors to the pointer; an earlier one wins a tie.
     fn point_anchor(&self) -> Option<f64> {
-        let both = self.line_anchor().into_iter().chain(self.dot_anchor());
+        let candles = self
+            .frame
+            .candles
+            .iter()
+            .filter(|m| {
+                self.series
+                    .get(m.series as usize)
+                    .is_some_and(|s| s.visible)
+            })
+            .map(|m| self.xs.invert(f64::from(m.cx)));
+        let both = self
+            .line_anchor()
+            .into_iter()
+            .chain(self.dot_anchor())
+            .chain(candles);
         both.min_by(|a, b| (a - self.pd).abs().total_cmp(&(b - self.pd).abs()))
     }
 
@@ -233,6 +262,47 @@ impl Ctx<'_> {
             .filter(|c| {
                 let near = |at: f64| (f64::from(c.hit.px) - at).abs() <= f64::from(GROUP_REACH_PX);
                 column.is_none_or(|a| near(a) || near(self.px))
+            })
+            .min_by(|a, b| a.dist.total_cmp(&b.dist))
+    }
+
+    /// The drawn candle of series `si` nearest the pointer, counting no vertical distance between
+    /// its high and low; `column` as in `dot_cand`.
+    fn candle_cand(&self, si: usize, s: &Series, column: Option<f64>) -> Option<Cand> {
+        let p = self.frame.plot;
+        let (top, bottom) = (f64::from(p.y), f64::from(p.y) + f64::from(p.h));
+        let ym = self.ymap(s.axis)?;
+        let at = |v: f32| ym.map(f64::from(v)).clamp(top, bottom);
+        self.frame
+            .candles
+            .iter()
+            .filter(|m| m.series as usize == si)
+            .filter(|m| {
+                let near = |a: f64| (f64::from(m.cx) - a).abs() <= f64::from(GROUP_REACH_PX);
+                column.is_none_or(|a| near(a) || near(self.px))
+            })
+            .filter_map(|m| {
+                let x = s.x.get(m.first as usize)?;
+                let dx = f64::from(m.cx) - self.px;
+                let dy = (at(m.high) - self.py).max(self.py - at(m.low)).max(0.0);
+                Some(Cand {
+                    hit: Hit {
+                        series: si as u32,
+                        index: m.first,
+                        x,
+                        y: f64::from(m.close),
+                        px: m.cx,
+                        py: at(m.close) as f32,
+                        bar: None,
+                        candle: Some(CandleHit {
+                            open: m.open,
+                            high: m.high,
+                            low: m.low,
+                            rows: m.rows,
+                        }),
+                    },
+                    dist: (dx * dx + dy * dy).sqrt(),
+                })
             })
             .min_by(|a, b| a.dist.total_cmp(&b.dist))
     }
@@ -273,6 +343,7 @@ impl Ctx<'_> {
                 px: ((l + r) / 2.0) as f32,
                 py: py as f32,
                 bar: Some((l as f32, r as f32, zero as f32)),
+                candle: None,
             },
             dist: (l - self.px).max(self.px - r).max(0.0),
         })
@@ -337,6 +408,7 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
                 // the anchor is set in grouped mode only
                 cx.dot_cand(si, s, anchor_px)
             }
+            SeriesKind::Candlestick if s.visible => cx.candle_cand(si, s, anchor_px),
             SeriesKind::Line | SeriesKind::Area | SeriesKind::Scatter | SeriesKind::Candlestick => {
                 None
             }
@@ -447,6 +519,7 @@ mod tests {
             slot: 0.0,
             categories: false,
             dots: Vec::new(),
+            candles: Vec::new(),
         }
     }
     /// Plot 300 wide at x -0.5..2.5: 100 px per unit, x = 0, 1, 2 at px 90, 190, 290.
@@ -1000,5 +1073,87 @@ mod tests {
         };
         let h = at(&f, &sr, 200.0, 90.0, HitMode::Grouped);
         assert_eq!(idx(&h), [(0, 0), (1, 0)]);
+    }
+
+    fn mark(series: u32, first: u32, rows: u32, cx: f32) -> CandleMark {
+        CandleMark {
+            series,
+            first,
+            rows,
+            cx,
+            open: 4.0,
+            high: 9.0,
+            low: 1.0,
+            close: 6.0,
+        }
+    }
+
+    fn candled(candles: Vec<CandleMark>) -> HitFrame {
+        HitFrame { candles, ..frame() }
+    }
+
+    fn candle_series<'a>() -> Series<'a> {
+        ser(SeriesKind::Candlestick, &X3, &Y3)
+    }
+
+    #[test]
+    fn grouped_reports_a_candle_beside_a_line() {
+        let f = candled(vec![mark(0, 1, 1, 140.0)]);
+        let sr = [candle_series(), line(&X3, &Y3)];
+        let h = at(&f, &sr, 141.0, 60.0, HitMode::Grouped);
+        assert_eq!(idx(&h), [(0, 1), (1, 1)]);
+        let c = h.hits[0];
+        assert_eq!((c.x, c.y, c.px, c.py), (1.0, 6.0, 140.0, 50.0));
+        let want = CandleHit {
+            open: 4.0,
+            high: 9.0,
+            low: 1.0,
+            rows: 1,
+        };
+        assert_eq!((c.candle, h.hits[1].candle), (Some(want), None));
+    }
+
+    #[test]
+    fn the_anchor_is_the_nearer_of_point_and_candle() {
+        let f = candled(vec![mark(0, 0, 1, 70.0)]);
+        let sr = [candle_series(), line(&[1.0], &[5.0])];
+        let h = at(&f, &sr, 75.0, 60.0, HitMode::Grouped);
+        assert_eq!(h.anchor_px, Some(70.0));
+        assert_eq!(idx(&h), [(0, 0)]);
+    }
+
+    #[test]
+    fn solo_hits_a_candle_anywhere_from_high_to_low() {
+        // high is at py 20, low at 100, close at 50
+        let f = candled(vec![mark(0, 0, 1, 90.0), mark(0, 1, 1, 160.0)]);
+        let sr = [candle_series()];
+        assert_eq!(idx(&at(&f, &sr, 158.0, 95.0, HitMode::Solo)), [(0, 1)]);
+        assert_eq!(idx(&at(&f, &sr, 92.0, 25.0, HitMode::Solo)), [(0, 0)]);
+    }
+
+    #[test]
+    fn a_merged_candle_reports_its_first_row_and_count() {
+        let f = candled(vec![mark(0, 1, 50, 140.0)]);
+        let h = at(&f, &[candle_series()], 141.0, 60.0, HitMode::Solo);
+        assert_eq!(h.hits[0].index, 1);
+        assert_eq!(h.hits[0].candle.map(|c| c.rows), Some(50));
+    }
+
+    #[test]
+    fn a_hidden_or_undrawn_candle_is_not_hit() {
+        let mut hidden = candle_series();
+        hidden.visible = false;
+        let f = candled(vec![mark(0, 1, 1, 140.0)]);
+        assert!(
+            at(&f, &[hidden], 141.0, 60.0, HitMode::Grouped)
+                .hits
+                .is_empty()
+        );
+        let none = candled(Vec::new());
+        assert!(
+            at(&none, &[candle_series()], 141.0, 60.0, HitMode::Grouped)
+                .hits
+                .is_empty()
+        );
     }
 }

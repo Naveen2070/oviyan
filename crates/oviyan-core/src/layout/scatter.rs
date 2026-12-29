@@ -4,6 +4,8 @@ use super::line::Frame;
 use super::{PALETTE, Series, SeriesKind};
 use crate::dl::Builder;
 use crate::dl::ops::FLAG_HAD_GAPS;
+use crate::scale::Linear;
+use crate::xs::Xs;
 
 /// The side of a dot in CSS px; also the least size of the cell that holds at most one dot.
 pub const DOT_SIZE_PX: f32 = 6.0;
@@ -15,32 +17,50 @@ fn shown<'a, 'b>(series: &'a [Series<'b>]) -> impl Iterator<Item = (usize, &'a S
         .filter(|(_, s)| s.visible && s.kind == SeriesKind::Scatter)
 }
 
-/// The points of a series as (index, x, y); either value may be non-finite.
-fn points<'a>(s: &'a Series) -> impl Iterator<Item = (usize, f64, f32)> + 'a {
-    (0..s.y.len()).filter_map(|i| Some((i, s.x.get(i)?, *s.y.get(i)?)))
+/// Calls `f` with each point as (index, x, y); either value may be non-finite. Internal iteration
+/// over the two slices: a 1M-point series is read three times a layout.
+#[inline(always)]
+fn each_point(s: &Series, mut f: impl FnMut(usize, f64, f32)) {
+    match s.x {
+        Xs::Slice(x) => {
+            for (i, (&x, &y)) in x.iter().zip(s.y).enumerate() {
+                f(i, x, y);
+            }
+        }
+        Xs::Regular { x0, dx, n } => {
+            for (i, &y) in s.y.iter().take(n).enumerate() {
+                f(i, x0 + i as f64 * dx, y);
+            }
+        }
+    }
 }
 
 /// The least and greatest finite x of the visible scatter series (x is in any order).
 pub(crate) fn x_extent(series: &[Series]) -> Option<(f64, f64)> {
-    shown(series)
-        .flat_map(|(_, s)| points(s))
-        .filter(|p| p.1.is_finite())
-        .fold(None, |e, (_, x, _)| {
-            let (a, b) = e.unwrap_or((x, x));
-            Some((a.min(x), b.max(x)))
-        })
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (_, s) in shown(series) {
+        each_point(s, |_, x, _| {
+            if x.is_finite() {
+                lo = if x < lo { x } else { lo };
+                hi = if x > hi { x } else { hi };
+            }
+        });
+    }
+    (lo <= hi).then_some((lo, hi))
 }
 
 /// The finite y range of the scatter points on `axis` whose x lies in `x0..=x1`.
 pub(crate) fn y_extent(series: &[Series], axis: usize, x0: f64, x1: f64) -> Option<(f32, f32)> {
-    shown(series)
-        .filter(|(_, s)| usize::from(s.axis) == axis)
-        .flat_map(|(_, s)| points(s))
-        .filter(|&(_, x, y)| x >= x0 && x <= x1 && y.is_finite())
-        .fold(None, |e, (_, _, y)| {
-            let (a, b) = e.unwrap_or((y, y));
-            Some((a.min(y), b.max(y)))
-        })
+    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+    for (_, s) in shown(series).filter(|(_, s)| usize::from(s.axis) == axis) {
+        each_point(s, |_, x, y| {
+            if x >= x0 && x <= x1 && y.is_finite() {
+                lo = if y < lo { y } else { lo };
+                hi = if y > hi { y } else { hi };
+            }
+        });
+    }
+    (lo <= hi).then_some((lo, hi))
 }
 
 /// One batch of dots per visible scatter series, after the frame and the lines. A dot is drawn when
@@ -79,28 +99,43 @@ pub(crate) fn draw_scatter(series: &[Series], f: &Frame, b: &mut Builder) -> Vec
         taken.fill(0);
         rects.clear();
         let first = drawn.len();
-        for (i, x, y) in points(s) {
-            if !(x.is_finite() && y.is_finite()) {
-                b.set_flag(FLAG_HAD_GAPS);
-                continue;
+        // the same mapping as `Linear::map`, with its division done once
+        let factor = |m: &Linear| {
+            let span = m.d1 - m.d0;
+            if span == 0.0 {
+                0.0
+            } else {
+                (m.r1 - m.r0) / span
             }
-            let (px, py) = (f.x.map(x), a.y.map(f64::from(y)));
+        };
+        let (kx, ky, per_cell) = (factor(&f.x), factor(&a.y), 1.0 / cell);
+        let mut gaps = false;
+        each_point(s, |i, x, y| {
+            if !(x.is_finite() && y.is_finite()) {
+                gaps = true;
+                return;
+            }
+            let px = f.x.r0 + (x - f.x.d0) * kx;
+            let py = a.y.r0 + (f64::from(y) - a.y.d0) * ky;
             if !(px >= l - edge && px <= l + w + edge && py >= t - edge && py <= t + h + edge) {
-                continue;
+                return;
             }
             // `as` saturates, so a point a hair outside lands in the first cell
-            let col = (((px - l) / cell) as usize).min(cols - 1);
-            let row = (((py - t) / cell) as usize).min(rows - 1);
+            let col = (((px - l) * per_cell) as usize).min(cols - 1);
+            let row = (((py - t) * per_cell) as usize).min(rows - 1);
             let at = row * cols + col;
             let Some(word) = taken.get_mut(at / 64) else {
-                continue;
+                return;
             };
             if *word & (1 << (at % 64)) != 0 {
-                continue;
+                return;
             }
             *word |= 1 << (at % 64);
             rects.push([px as f32 - half, py as f32 - half, DOT_SIZE_PX, DOT_SIZE_PX]);
             drawn.push((si as u32, i as u32));
+        });
+        if gaps {
+            b.set_flag(FLAG_HAD_GAPS);
         }
         // a batch the list cannot take is dropped whole: its dots are not on screen
         let (floats, ints) = b.room();

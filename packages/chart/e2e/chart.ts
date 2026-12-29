@@ -59,6 +59,11 @@ const charts = [
     ],
     onError,
   }),
+  createChart(box("heatmap"), {
+    // made-up hourly load, one row a day
+    series: [{ type: "heatmap", name: "Load", columns: 24, rows: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], y: Array.from({ length: 168 }, (_, i) => 40 + 35 * Math.sin(((i % 24) - 6) / 4)) }],
+    onError,
+  }),
   createChart(box("line"), { series: [{ type: "line", y }], onError }),
   createChart(box("bar"), { series: [{ type: "bar", y }], xAxis: { categories: ["a", "é", "ஒ", "d", "e"] }, onError }),
   createChart(box("bar-value"), { series: [{ type: "bar", x: [0, 1, 4, 5, 9], y: [3, 7, 5, 9, 1] }], xAxis: { type: "value" }, onError }),

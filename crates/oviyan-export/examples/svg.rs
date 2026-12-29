@@ -3,13 +3,14 @@
 //! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
 //!     [--font-family <name>] -o <file.svg>
 //!
-//! Demos: line, area, scatter, candlestick, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
+//! Demos: line, area, scatter, candlestick, heatmap, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
 //! `FixedWidth` measurer, so they match no real font; a real consumer lays its lists out with its
 //! own measurer and passes the family it used.
 
 use oviyan_core::dl::{Builder, decode};
 use oviyan_core::layout::candle::{CandleData, Candles};
 use oviyan_core::layout::chart::{Laid, build};
+use oviyan_core::layout::heatmap::{ColorScale, Heat, HeatData};
 use oviyan_core::layout::legend::LegendBox;
 use oviyan_core::layout::line::LineScratch;
 use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind};
@@ -25,7 +26,7 @@ const REVENUE: [f32; 5] = [30.0, 70.0, 50.0, 90.0, 10.0];
 const TREND: [f32; 5] = [40.0, 45.0, 60.0, 55.0, 80.0];
 
 fn usage() -> String {
-    "usage: svg --demo <line|area|scatter|candlestick|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
+    "usage: svg --demo <line|area|scatter|candlestick|heatmap|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
      [--font-family <name>] -o <file.svg>"
         .into()
 }
@@ -100,6 +101,12 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
     let low = (0..20).map(|i| open[i].min(close[i]) - 5.0).collect();
     let candles = CandleData::new(open.clone(), high, low, close.clone())
         .map_err(|e| format!("candles: {e:?}"))?;
+    // a made-up week of hourly load, one row a day
+    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let load: Vec<f32> = (0..168usize)
+        .map(|i| ((i * 37 % 41) + (i % 24) * 3) as f32)
+        .collect();
+    let week = HeatData::new(load, 24).map_err(|e| format!("heatmap: {e:?}"))?;
     let legend = |layout| {
         Some(Legend {
             position,
@@ -156,6 +163,25 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
             }],
             &[],
             None,
+        ),
+        "heatmap" => (
+            vec![Series {
+                kind: SeriesKind::Heatmap,
+                x: oviyan_core::Xs::Slice(&[]),
+                y: week.values(),
+                heat: Some(Heat {
+                    data: &week,
+                    x0: 0.0,
+                    dx: 1.0,
+                    row_names: &DAYS,
+                    y0: 0.0,
+                    dy: 1.0,
+                    scale: ColorScale::default(),
+                }),
+                ..line(&TREND, "Load")
+            }],
+            &[],
+            legend(LegendLayout::Grid),
         ),
         "legend-line" => (
             named(&["Phase L1", "Phase L2", "Phase L3"]),

@@ -100,6 +100,17 @@ export const prices = [
   { type: "line" as const, name: "5-day mean", y: closes.map((_, i) => closes.slice(Math.max(i - 4, 0), i + 1).reduce((a, b) => a + b, 0) / Math.min(i + 1, 5)) },
 ];
 
+/** A week of made-up hourly load, one row a day. */
+export const load = [
+  {
+    type: "heatmap" as const,
+    name: "Load",
+    columns: 24,
+    rows: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    y: Array.from({ length: 168 }, (_, i) => Math.round((40 + 35 * Math.sin(((i % 24) - 6) / 4)) * (i < 120 ? 1 : 0.6))),
+  },
+];
+
 /** Two filled areas on one value scale: the fill is see-through, so the one behind still shows. */
 export const areas = [
   { type: "area" as const, name: "Generation", y: [0, 6, 11, 14, 12, 7, 0] },

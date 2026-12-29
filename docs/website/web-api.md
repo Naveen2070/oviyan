@@ -40,31 +40,31 @@ function attachHover(
 
 ## ChartOptions
 
-| Field                  | Type                                      | Default                    | Meaning                                                                           |
-| ---------------------- | ----------------------------------------- | -------------------------- | --------------------------------------------------------------------------------- |
-| `series`               | `Series[]`                                | required                   | 1 to 32 series, any mix of line, area, bar, scatter; candlestick with lines only. |
-| `xAxis`                | `XAxis`                                   | see below                  | The x axis.                                                                       |
-| `yAxis`                | `YAxis[]`                                 | one left axis              | 1 to 4 axes.                                                                      |
-| `colorAxisUnits`       | `boolean`                                 | `false`                    | Writes each unit in the colour of the first visible series on its axis.           |
-| `legend`               | `boolean \| Legend`                       | shown for 2 or more series | `false` hides it.                                                                 |
-| `hiddenSeries`         | `string[]`                                | none                       | Keys of hidden series. You own the set (controlled).                              |
-| `defaultHiddenSeries`  | `string[]`                                | none                       | Hidden at the start. The chart owns the set. Only the first value counts.         |
-| `onHiddenSeriesChange` | `(keys: string[]) => void`                | none                       | A viewer hid or showed a series.                                                  |
-| `width`                | `number`                                  | container width            | CSS pixels.                                                                       |
-| `height`               | `number`                                  | container height           | CSS pixels.                                                                       |
-| `fontFamily`           | `string`                                  | `"sans-serif"`             | Font for labels.                                                                  |
-| `maxPoints`            | `number`                                  | `10_000_000`               | Points over all series. Whole number, at most `20_000_000`.                       |
-| `viewport`             | `ViewportRange`                           | all data                   | The x window to show.                                                             |
-| `defaultViewport`      | `ViewportRange`                           | all data                   | Where a reset goes. Also the start when `viewport` is absent.                     |
-| `group`                | `string`                                  | none                       | 1 to 256 characters. Charts with the same value share one x window.               |
-| `interactive`          | `boolean`                                 | `false`                    | Components only. Turns on zoom and pan.                                           |
-| `drag`                 | `"pan" \| "zoom"`                         | `"pan"`                    | Components only. What a mouse drag does.                                          |
-| `slider`               | `boolean`                                 | `false`                    | Components only. Range slider under the chart.                                    |
-| `tooltip`              | `false \| TooltipOptions`                 | off                        | Components only. Hover tooltip.                                                   |
-| `onHover`              | `(event: HoverEvent \| null) => void`     | none                       | Components only. Needs `tooltip`.                                                 |
-| `onViewportChange`     | `(event: ViewportEvent) => void`          | none                       | The drawn window changed.                                                         |
-| `onError`              | `(code: number, message: string) => void` | `console.warn`             | See Errors below.                                                                 |
-| `mode`                 | `"deferred" \| "async" \| "sync"`         | `"deferred"`               | Creation mode. `update` cannot change it.                                         |
+| Field                  | Type                                      | Default                    | Meaning                                                                                            |
+| ---------------------- | ----------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `series`               | `Series[]`                                | required                   | 1 to 32 series, any mix of line, area, bar, scatter; candlestick with lines only; a heatmap alone. |
+| `xAxis`                | `XAxis`                                   | see below                  | The x axis.                                                                                        |
+| `yAxis`                | `YAxis[]`                                 | one left axis              | 1 to 4 axes.                                                                                       |
+| `colorAxisUnits`       | `boolean`                                 | `false`                    | Writes each unit in the colour of the first visible series on its axis.                            |
+| `legend`               | `boolean \| Legend`                       | shown for 2 or more series | `false` hides it.                                                                                  |
+| `hiddenSeries`         | `string[]`                                | none                       | Keys of hidden series. You own the set (controlled).                                               |
+| `defaultHiddenSeries`  | `string[]`                                | none                       | Hidden at the start. The chart owns the set. Only the first value counts.                          |
+| `onHiddenSeriesChange` | `(keys: string[]) => void`                | none                       | A viewer hid or showed a series.                                                                   |
+| `width`                | `number`                                  | container width            | CSS pixels.                                                                                        |
+| `height`               | `number`                                  | container height           | CSS pixels.                                                                                        |
+| `fontFamily`           | `string`                                  | `"sans-serif"`             | Font for labels.                                                                                   |
+| `maxPoints`            | `number`                                  | `10_000_000`               | Points over all series. Whole number, at most `20_000_000`.                                        |
+| `viewport`             | `ViewportRange`                           | all data                   | The x window to show.                                                                              |
+| `defaultViewport`      | `ViewportRange`                           | all data                   | Where a reset goes. Also the start when `viewport` is absent.                                      |
+| `group`                | `string`                                  | none                       | 1 to 256 characters. Charts with the same value share one x window.                                |
+| `interactive`          | `boolean`                                 | `false`                    | Components only. Turns on zoom and pan.                                                            |
+| `drag`                 | `"pan" \| "zoom"`                         | `"pan"`                    | Components only. What a mouse drag does.                                                           |
+| `slider`               | `boolean`                                 | `false`                    | Components only. Range slider under the chart.                                                     |
+| `tooltip`              | `false \| TooltipOptions`                 | off                        | Components only. Hover tooltip.                                                                    |
+| `onHover`              | `(event: HoverEvent \| null) => void`     | none                       | Components only. Needs `tooltip`.                                                                  |
+| `onViewportChange`     | `(event: ViewportEvent) => void`          | none                       | The drawn window changed.                                                                          |
+| `onError`              | `(code: number, message: string) => void` | `console.warn`             | See Errors below.                                                                                  |
+| `mode`                 | `"deferred" \| "async" \| "sync"`         | `"deferred"`               | Creation mode. `update` cannot change it.                                                          |
 
 "Components only" means `createChart` checks the value but does not act on it. With `createChart`, use `attachInteraction` and `attachHover`.
 
@@ -77,20 +77,25 @@ A missing size comes from the content box of the container (padding excluded). A
 
 ## Series
 
-| Field                 | Type                                                      | Default                   | Meaning                                                                        |
-| --------------------- | --------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------ |
-| `type`                | `"line" \| "area" \| "bar" \| "scatter" \| "candlestick"` | required                  |                                                                                |
-| `y`                   | `Float32Array \| number[]`                                | required                  | Values. A value that is not finite is a gap.                                   |
-| `x`                   | `Float64Array \| number[] \| { start, step }`             | 0, 1, 2, ...              | See below.                                                                     |
-| `id`                  | `string`                                                  | `"#"` + 0-based index     | 1 to 256 UTF-16 units, unique, not starting with `#`. The key for hiding.      |
-| `name`                | `string`                                                  | `"Series N"`              | At most 256 bytes of UTF-8.                                                    |
-| `color`               | `string`                                                  | palette                   | `#RRGGBB` or `#RRGGBBAA`.                                                      |
-| `yAxis`               | `number`                                                  | `0`                       | Index into `ChartOptions.yAxis`.                                               |
-| `open`, `high`, `low` | `Float32Array \| number[]`                                | required on a candlestick | `y` is the close.                                                              |
-| `style`               | `"candle" \| "ohlc"`                                      | `"candle"`                | Candlestick only.                                                              |
-| `downColor`           | `string`                                                  | `#C4262E`                 | Candlestick only: the falling colour. `color` sets the rising one (`#0A9E86`). |
+| Field                 | Type                                                                   | Default                   | Meaning                                                                        |
+| --------------------- | ---------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------ |
+| `type`                | `"line" \| "area" \| "bar" \| "scatter" \| "candlestick" \| "heatmap"` | required                  |                                                                                |
+| `y`                   | `Float32Array \| number[]`                                             | required                  | Values. A value that is not finite is a gap.                                   |
+| `x`                   | `Float64Array \| number[] \| { start, step }`                          | 0, 1, 2, ...              | See below.                                                                     |
+| `id`                  | `string`                                                               | `"#"` + 0-based index     | 1 to 256 UTF-16 units, unique, not starting with `#`. The key for hiding.      |
+| `name`                | `string`                                                               | `"Series N"`              | At most 256 bytes of UTF-8.                                                    |
+| `color`               | `string`                                                               | palette                   | `#RRGGBB` or `#RRGGBBAA`.                                                      |
+| `yAxis`               | `number`                                                               | `0`                       | Index into `ChartOptions.yAxis`.                                               |
+| `open`, `high`, `low` | `Float32Array \| number[]`                                             | required on a candlestick | `y` is the close.                                                              |
+| `style`               | `"candle" \| "ohlc"`                                                   | `"candle"`                | Candlestick only.                                                              |
+| `columns`             | `number`                                                               | required on a heatmap     | Cells in one row of `y`.                                                       |
+| `rows`                | `string[] \| { start, step }`                                          | 0, 1, 2, ...              | Heatmap only: names top down, or positions bottom up.                          |
+| `colorScale`          | `{ type, min, max, center }`                                           | sequential, data's range  | Heatmap only. `type` is `"sequential"` or `"diverging"`.                       |
+| `downColor`           | `string`                                                               | `#C4262E`                 | Candlestick only: the falling colour. `color` sets the rising one (`#0A9E86`). |
 
 A candlestick chart may also hold lines, but no bar, area or scatter series (error 22). In the candle style only colour shows whether a candle rose or fell; use `style: "ohlc"` or your own colours where that matters. Two candlestick series are drawn over each other.
+
+A heatmap draws `y` as a grid of coloured cells, row by row. It is the only series of its chart (error 23), has no zoom or pan, and shows a colour key instead of a legend. Cells show values by colour only; numbers appear in the tooltip and the key's labels. A very large grid takes about a second to redraw. See the [full rules](https://github.com/Naveen2070/oviyan/blob/main/docs/web-api.md#heatmap).
 
 Rules for `x`:
 
@@ -162,15 +167,15 @@ Without `type`, the axis is `"category"` if there is a bar series or `categories
 
 ### LegendItem
 
-| Field     | Type                                                      | Meaning                           |
-| --------- | --------------------------------------------------------- | --------------------------------- |
-| `id`      | `string`                                                  | The series key.                   |
-| `name`    | `string`                                                  | The name, or `Series N`.          |
-| `color`   | `string`                                                  | As drawn, lower-case `#rrggbbaa`. |
-| `unit`    | `string`                                                  | Unit of its y axis, or `""`.      |
-| `axis`    | `number`                                                  | Y axis index.                     |
-| `visible` | `boolean`                                                 | `false` when hidden.              |
-| `kind`    | `"line" \| "area" \| "bar" \| "scatter" \| "candlestick"` |                                   |
+| Field     | Type                                                                   | Meaning                           |
+| --------- | ---------------------------------------------------------------------- | --------------------------------- |
+| `id`      | `string`                                                               | The series key.                   |
+| `name`    | `string`                                                               | The name, or `Series N`.          |
+| `color`   | `string`                                                               | As drawn, lower-case `#rrggbbaa`. |
+| `unit`    | `string`                                                               | Unit of its y axis, or `""`.      |
+| `axis`    | `number`                                                               | Y axis index.                     |
+| `visible` | `boolean`                                                              | `false` when hidden.              |
+| `kind`    | `"line" \| "area" \| "bar" \| "scatter" \| "candlestick" \| "heatmap"` |                                   |
 
 ### Tooltip types
 
@@ -204,7 +209,7 @@ interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar" | "scatter" | "candlestick";
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
   index: number; // of a merged candle, its first row
   x: number;
   y: number; // of a candle, its close
@@ -212,6 +217,11 @@ interface HoverHit {
   high?: number;
   low?: number;
   rows?: number; // rows merged into the candle
+  row?: string | number; // row, column, count, min and max: heatmap hits only
+  column?: string | number;
+  count?: number;
+  min?: number;
+  max?: number;
   px: number;
   py: number;
 }
@@ -249,6 +259,7 @@ When candlestick rows stand closer than 4 pixels, one candle is drawn for each 4
 | 20   | `UnitTooLong`          | A y axis unit is above 32 bytes.                                |
 | 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                     |
 | 22   | `CandlestickMix`       | A bar, area or scatter series shares a chart with candlesticks. |
+| 23   | `HeatmapMix`           | A heatmap shares a chart with another series.                   |
 | 1000 | `HostCallbackFailed`   | A time axis callback or text measuring threw.                   |
 | 1001 | `ChartEngineCrashed`   | The engine failed to load or stopped working.                   |
 | 1002 | `InvalidOption`        | An option or window request is invalid. The message names it.   |

@@ -305,3 +305,26 @@ test("setViewport changes no pixel of a heatmap", async ({ page }) => {
   expect((await scan(page, "h3")).hash).toBe(before.hash);
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });
+
+// a large grid is drawn as one image: it must be the picture that filling each cell gives
+test("a large heatmap has the same pixels with and without the image shortcut", async ({ page }) => {
+  // 6,000 cells of uneven sizes, a gap in every seventh
+  const big = { type: "heatmap", name: "l", columns: 100, y: Array.from({ length: 6000 }, (_, i) => (i % 7 ? (i * 37) % 101 : NaN)) };
+  const pixels = (id: string) => page.evaluate((id) => document.querySelector<HTMLCanvasElement>(`#${id} canvas`)!.toDataURL(), id);
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    Object.assign(window, { __images: 0 });
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
+      (window as unknown as { __images: number }).__images++;
+      return (draw as (...a: unknown[]) => void).apply(this, a);
+    };
+  });
+  const images = () => page.evaluate(() => (window as unknown as { __images: number }).__images);
+  await make(page, "s1", { series: [big] });
+  expect(await images()).toBeGreaterThan(0);
+  await page.evaluate(() => Object.assign(window, { OffscreenCanvas: undefined, __images: 0 }));
+  await make(page, "s2", { series: [big] });
+  expect(await images()).toBe(0);
+  expect((await pixels("s1")) === (await pixels("s2"))).toBe(true);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});

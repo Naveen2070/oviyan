@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { draw } from "../src/player.ts";
 import type { Op } from "../src/reader.ts";
 import { fakeContext, type Call } from "./doubles.ts";
@@ -100,5 +100,68 @@ describe("player", () => {
     expect(count(calls, "roundRect")).toBe(3);
     expect(count(calls, "fill")).toBe(2);
     expect(written(calls, "fillStyle")).toEqual(["#000000ff", "#ff0000ff"]);
+  });
+});
+
+describe("a large batch of solid rectangles", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** An OffscreenCanvas that keeps what was put into it. */
+  function offscreen() {
+    const made: { width: number; height: number; pixels?: Uint8ClampedArray }[] = [];
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        pixels?: Uint8ClampedArray;
+        constructor(
+          public width: number,
+          public height: number,
+        ) {
+          made.push(this);
+        }
+        getContext() {
+          return {
+            createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(4 * w * h) }),
+            putImageData: (image: { data: Uint8ClampedArray }) => (this.pixels = image.data),
+          };
+        }
+      },
+    );
+    return made;
+  }
+  /** `n` rectangles of 1 x 2 CSS px in a row from (10, 20), each of the next colour of `colours`. */
+  const batch = (n: number, colours: number[], shift = 0): Op => ({
+    k: "rectBatch",
+    radius: 0,
+    rects: Float32Array.from({ length: 4 * n }, (_, i) => [10 + Math.floor(i / 4) + shift, 20, 1, 2][i % 4]!),
+    rgba: Uint32Array.from({ length: n }, (_, i) => colours[i % colours.length]!),
+  });
+
+  it("is drawn as one image, pixel for device pixel", () => {
+    const made = offscreen();
+    const calls = run([batch(5000, [0x102030ff, 0x405060ff])], 2);
+    expect(count(calls, "fillRect")).toBe(0);
+    expect(made).toHaveLength(1);
+    const [image] = made;
+    expect([image!.width, image!.height]).toEqual([10_000, 4]);
+    expect([...image!.pixels!.slice(0, 12)]).toEqual([16, 32, 48, 255, 16, 32, 48, 255, 64, 80, 96, 255]);
+    expect([...image!.pixels!.slice(-4)]).toEqual([64, 80, 96, 255]); // the last row too
+    expect(calls.find((c) => c[0] === "drawImage")?.slice(2)).toEqual([10, 20, 5000, 2]);
+    expect(written(calls, "imageSmoothingEnabled")).toEqual([false]);
+    expect(count(calls, "save")).toBe(count(calls, "restore"));
+  });
+
+  it("is filled one by one when an image could not show it the same", () => {
+    const made = offscreen();
+    for (const op of [batch(100, [0xff]), batch(5000, [0x10203080]), batch(5000, [0xff], 0.5)]) {
+      const calls = run([op]);
+      expect(count(calls, "drawImage")).toBe(0);
+      expect(count(calls, "fillRect")).toBeGreaterThan(0);
+    }
+    expect(made).toHaveLength(0);
+  });
+
+  it("is filled one by one without an OffscreenCanvas", () => {
+    expect(count(run([batch(5000, [0xff])]), "fillRect")).toBe(5000);
   });
 });

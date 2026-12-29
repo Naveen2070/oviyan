@@ -160,7 +160,8 @@ fn mix(a: u32, b: u32, t: f64) -> u32 {
             f64::from((a >> shift) & 0xFF),
             f64::from((b >> shift) & 0xFF),
         );
-        ((a + (b - a) * t).round() as u32) << shift
+        // never below 0, so adding a half and cutting is rounding, without the call
+        ((a + (b - a) * t + 0.5) as u32) << shift
     };
     channel(24) | channel(16) | channel(8) | channel(0)
 }
@@ -405,6 +406,10 @@ pub(crate) fn draw(
     let most = across.saturating_mul(nrows.div_ceil(br));
     let mut rects: Vec<[f32; 4]> = Vec::with_capacity(most);
     let mut colours: Vec<u32> = Vec::with_capacity(most);
+    // the same columns for every row of blocks, so their edges are worked out once
+    let edges: Vec<f32> = (0..=across)
+        .map(|i| col_edge(i.saturating_mul(bc)))
+        .collect();
     // sums of one row of blocks
     let mut sums = vec![(0.0f64, 0u32); across];
     let (lo, hi) = span.unwrap_or_default();
@@ -424,7 +429,9 @@ pub(crate) fn draw(
             if n == 0 {
                 continue;
             }
-            let (from, to) = (col_edge(i * bc), col_edge(i * bc + bc));
+            let (Some(&from), Some(&to)) = (edges.get(i), edges.get(i + 1)) else {
+                continue;
+            };
             rects.push([from, top, to - from, bottom - top]);
             colours.push(heat.scale.colour((sum / f64::from(n)) as f32, lo, hi));
         }

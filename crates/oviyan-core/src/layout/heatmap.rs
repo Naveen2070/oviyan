@@ -8,9 +8,10 @@ use crate::dl::Builder;
 use crate::dl::ops::{FLAG_EMPTY_VIEWPORT, FLAG_HAD_GAPS, HAlign, VAlign};
 use crate::error::ConfigError;
 use crate::limits::MAX_BARS;
+use crate::math;
 use crate::scale::{Linear, snap_hairline};
 use crate::text::{TextMeasurer, safe_width};
-use crate::ticks::{format_tick, nice_ticks};
+use crate::ticks::{decade_exponent, format_fixed, format_tick, nice_ticks, tick_decimals};
 
 /// The width and height of one swatch of the colour key.
 const SWATCH_W: f64 = 24.0;
@@ -107,7 +108,8 @@ impl ColorScale {
     pub fn colour(&self, v: f32, lo: f32, hi: f32) -> u32 {
         if self.diverging {
             let [low, neutral, high] = DIVERGING_RGBA;
-            if hi <= lo {
+            // `clamp` panics on a range that is not one
+            if hi <= lo || lo.is_nan() || hi.is_nan() {
                 return neutral;
             }
             let v = f64::from(v.clamp(lo, hi));
@@ -202,7 +204,9 @@ impl Key {
     fn new(cfg: &ChartConfig, scale: &ColorScale, lo: f32, hi: f32, m: &dyn TextMeasurer) -> Key {
         let step = (f64::from(hi) - f64::from(lo)) / (SWATCHES - 1) as f64;
         let step = if step > 0.0 { step } else { 1.0 };
-        let text = |v: f32| format_tick(v.into(), step);
+        // the step's decimals, and up to 3 more when an end or the centre would be rounded away
+        let unit = math::pow10(decade_exponent(step));
+        let text = |v: f32| format_fixed(v.into(), tick_decimals(v.into(), unit));
         let end = |v: f32| {
             let s = text(v);
             let w = f64::from(safe_width(m, &s, cfg.font_size));
@@ -748,6 +752,43 @@ mod tests {
         let gone = (10 / l.block_cols * (10 / l.block_rows)) as usize;
         assert!(gone > 0);
         assert_eq!(cells(&d).0.len(), all - gone);
+    }
+
+    #[test]
+    fn key_labels_do_not_round_the_values_away() {
+        let labels = |values: Vec<f32>, scale: ColorScale| {
+            let key = Key::new(
+                &ChartConfig::default(),
+                &scale,
+                values[0],
+                values[1],
+                &FixedWidth::default(),
+            );
+            (key.low.0, key.high.0, key.centre)
+        };
+        let plain = ColorScale::default();
+        let both = |a: &str, b: &str| (a.to_string(), b.to_string(), None);
+        assert_eq!(labels(vec![0.4, 0.4], plain), both("0.4", "0.4"));
+        assert_eq!(labels(vec![0.98, 0.98], plain), both("0.98", "0.98"));
+        assert_eq!(labels(vec![0.6, 99.6], plain), both("0.6", "99.6"));
+        assert_eq!(labels(vec![0.0, 11.0], plain), both("0", "11"));
+        let split = ColorScale {
+            diverging: true,
+            center: 0.5,
+            ..plain
+        };
+        assert_eq!(labels(vec![-10.0, 10.0], split).2.as_deref(), Some("0.5"));
+    }
+
+    #[test]
+    fn colour_never_panics_on_a_range_that_is_not_one() {
+        let s = ColorScale {
+            diverging: true,
+            ..Default::default()
+        };
+        for (lo, hi) in [(f32::NAN, 1.0), (0.0, f32::NAN), (2.0, 1.0)] {
+            assert_eq!(s.colour(0.5, lo, hi), DIVERGING_RGBA[1]);
+        }
     }
 
     #[test]

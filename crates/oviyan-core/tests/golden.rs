@@ -658,6 +658,7 @@ fn lines_frame(l: &oviyan_core::layout::line::LineLayout) -> HitFrame {
         slot: 0.0,
         categories: false,
         dots: Vec::new(),
+        candles: Vec::new(),
     }
 }
 
@@ -720,6 +721,7 @@ fn mixed_frame(laid: &oviyan_core::layout::chart::Laid) -> HitFrame {
         slot: m.slot,
         categories: true,
         dots: Vec::new(),
+        candles: m.candles.clone(),
     }
 }
 

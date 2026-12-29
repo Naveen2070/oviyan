@@ -6,6 +6,7 @@ use crate::options::{self, Options};
 use crate::series::{Series, split_labels};
 use crate::view::View;
 use oviyan_core::dl::Builder;
+use oviyan_core::layout::candle::CandleMark;
 use oviyan_core::layout::chart::{Laid, build, validate};
 use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
 use oviyan_core::layout::legend::{LegendBox, LegendItem, legend_items};
@@ -66,6 +67,8 @@ pub(crate) struct Built {
     pub items: Vec<LegendItem>,
     /// The scatter dots drawn, moved into `frame` after the build.
     pub dots: Vec<(u32, u32)>,
+    /// The candles drawn, moved into `frame` after the build.
+    pub candles: Vec<CandleMark>,
     /// What `hit_test` needs; `None` after a failed build.
     pub frame: Option<HitFrame>,
 }
@@ -287,6 +290,7 @@ impl Engine {
                     slot: built.slot,
                     categories: !self.labels.is_empty(),
                     dots: std::mem::take(&mut built.dots),
+                    candles: std::mem::take(&mut built.candles),
                 });
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
@@ -368,6 +372,7 @@ impl Engine {
                     legend: m.legend,
                     items: m.items,
                     dots: m.dots,
+                    candles: m.candles,
                     ..Built::default()
                 },
             },

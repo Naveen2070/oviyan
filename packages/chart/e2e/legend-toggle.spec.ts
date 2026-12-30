@@ -183,11 +183,11 @@ test("a name with markup is shown as text", async ({ page }) => {
 });
 
 test("a click on a pie's legend entry hides the slice", async ({ page }) => {
-  await make(page, "pie", { series: [{ type: "pie", names: ["Solar", "Grid"], y: [3, 1] }] });
-  expect(await near(page, "pie", ORANGE)).toBeGreaterThan(0);
-  await entries(page, "pie").nth(1).click();
-  await expect(entries(page, "pie").nth(1)).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(() => near(page, "pie", ORANGE)).toBe(0);
-  expect(await page.evaluate(() => window.__events.pie)).toEqual([["Grid"]]);
+  await make(page, "slices", { series: [{ type: "pie", names: ["Solar", "Grid"], y: [3, 1] }] });
+  expect(await near(page, "slices", ORANGE)).toBeGreaterThan(0);
+  await entries(page, "slices").nth(1).click();
+  await expect(entries(page, "slices").nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => near(page, "slices", ORANGE)).toBe(0);
+  expect(await page.evaluate(() => window.__events.slices)).toEqual([["Grid"]]);
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });

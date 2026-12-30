@@ -111,6 +111,11 @@ export const load = [
   },
 ];
 
+/** Made-up supply shares; the two smallest are drawn together as Other. */
+export const supply = [
+  { type: "pie" as const, name: "Supply", innerRadius: 0.6, names: ["Solar", "Grid", "Wind", "Diesel", "Biogas"], y: [52, 31, 14, 1.5, 1.5] },
+];
+
 /** Two filled areas on one value scale: the fill is see-through, so the one behind still shows. */
 export const areas = [
   { type: "area" as const, name: "Generation", y: [0, 6, 11, 14, 12, 7, 0] },

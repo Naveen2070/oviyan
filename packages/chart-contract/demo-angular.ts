@@ -7,7 +7,7 @@ import { OviyanChartComponent, type Series } from "@oviyan/angular";
 import {
   areas,
   dotClouds,
-  load, prices,
+  load, prices, supply,
   hoverTip,
   istAxis,
   middle,
@@ -66,6 +66,7 @@ class Demo {
   readonly areas = areas;
   readonly dotClouds = dotClouds;
   readonly load = load;
+  readonly supply = supply;
   readonly prices = prices;
   private readonly values = signal(randomValues());
   // computed: a new series object copies the data into the engine again
@@ -125,6 +126,8 @@ Component({
     <oviyan-chart [series]="prices" [xAxis]="valueAxis" [tooltip]="hoverTip" [width]="600" [height]="260" />
     <h2>Heatmap: load by hour and day</h2>
     <oviyan-chart [series]="load" [tooltip]="hoverTip" [width]="600" [height]="260" />
+    <h2>Donut: supply by source</h2>
+    <oviyan-chart [series]="supply" [tooltip]="hoverTip" [width]="600" [height]="260" />
     <h2>Everything together: bars and a line, zoom, tooltip, slider and legend toggling</h2>
     <oviyan-chart [series]="zoomMixed" [xAxis]="valueAxis" [width]="600" [height]="260" [interactive]="true" [slider]="true" [tooltip]="hoverTip" />
     <h2>Window set by the host</h2>

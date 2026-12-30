@@ -1,18 +1,34 @@
 //! XML text and attribute escaping, and the number format.
 
-/// Text for element content or an attribute value. The canvas draws every ASCII whitespace
-/// character as a space, so those become U+0020; any other character XML 1.0 cannot hold
-/// becomes U+FFFD.
+/// The character actually drawn. The canvas draws every ASCII whitespace character as a space,
+/// so those become U+0020; any other character XML 1.0 cannot hold becomes U+FFFD.
+fn clean(c: char) -> char {
+    match c {
+        '\t' | '\n' | '\r' | '\u{c}' => ' ',
+        '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => '\u{fffd}',
+        c => c,
+    }
+}
+
+/// The text as it will be drawn, not yet escaped: what fonts are asked to shape.
+#[cfg(feature = "png")]
+pub(crate) fn normalise(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.chars().all(|c| clean(c) == c) {
+        s.into()
+    } else {
+        s.chars().map(clean).collect::<String>().into()
+    }
+}
+
+/// Text for element content or an attribute value.
 pub(crate) fn text(s: &str, out: &mut String) {
     for c in s.chars() {
-        match c {
-            '\t' | '\n' | '\r' | '\u{c}' => out.push(' '),
+        match clean(c) {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
-            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => out.push('\u{fffd}'),
             c => out.push(c),
         }
     }

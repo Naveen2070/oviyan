@@ -8,7 +8,7 @@ yanked = "warn"
 
 [licenses]
 # each crate needs one of these; a new licence is a decision, so it fails until listed
-allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "OFL-1.1"]
 
 [bans]
 multiple-versions = "warn"

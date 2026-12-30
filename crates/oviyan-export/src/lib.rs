@@ -5,10 +5,14 @@
 
 mod error;
 mod escape;
+#[cfg(feature = "png")]
+mod fonts;
 mod options;
 mod svg;
 
 pub use error::ExportError;
+#[cfg(feature = "png")]
+pub use fonts::FontSet;
 pub use options::{Options, Part};
 pub use oviyan_core::DISPLAY_LIST_VERSION;
 pub use svg::svg;

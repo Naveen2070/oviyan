@@ -259,3 +259,37 @@ fn an_arc_or_a_font_far_larger_than_the_picture_is_refused() {
         Err(ExportError::TooLarge)
     );
 }
+
+/// The builder keeps the inner radius inside the outer one; hand-made bytes need not.
+#[test]
+fn an_inner_radius_far_larger_than_the_picture_is_refused() {
+    let mut b = Builder::new();
+    b.reset(320.0, 40.0, 1.0);
+    b.arc(20.0, 20.0, 1.25, 10.0, 0.0, 1.0, 0xFF);
+    let mut list = b.finish().to_owned();
+    let at = list
+        .windows(4)
+        .position(|w| w == 1.25f32.to_le_bytes())
+        .unwrap();
+    list[at..at + 4].copy_from_slice(&1.0e10f32.to_le_bytes());
+    assert!(oviyan_core::dl::decode(&list).is_ok());
+    assert_eq!(draw(&list, 1.0), Err(ExportError::TooLarge));
+}
+
+/// The size is checked as it is written, with two decimals, not as it was given.
+#[test]
+fn a_side_that_grows_when_written_cannot_pass_the_pixel_limit() {
+    // an empty list: a label would be refused for its size first
+    let mut b = Builder::new();
+    b.reset(320.0, 40.0, 1.0);
+    let list = b.finish().to_owned();
+    let options = Options {
+        size: Some((0.0051, 0.0051)),
+        ..Options::default()
+    };
+    // 7,650 pixels a side as given, 15,000 as written
+    assert_eq!(
+        png(&[part(&list)], &options, &fonts(), 1.5e6),
+        Err(ExportError::TooLarge)
+    );
+}

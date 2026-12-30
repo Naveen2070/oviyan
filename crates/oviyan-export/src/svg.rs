@@ -108,6 +108,8 @@ fn write(
     let (mut margin, mut pixels) = (0.0_f32, 0.0_f64);
     #[cfg(feature = "png")]
     if let Some((_, target)) = raster {
+        // the library reads the size as written, which can round up
+        let (w, h) = (written(w), written(h));
         if w > MAX_LOGICAL || h > MAX_LOGICAL {
             return Err(ExportError::TooLarge);
         }
@@ -184,6 +186,14 @@ fn write(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{ws}\" height=\"{hs}\" viewBox=\"0 0 {ws} {hs}\" direction=\"ltr\">\n<defs>\n{}</defs>\n{}</svg>\n",
         w_.defs, w_.body
     ))
+}
+
+/// `v` as `num` writes it.
+#[cfg(feature = "png")]
+fn written(v: f32) -> f32 {
+    let mut s = String::new();
+    num(v, &mut s);
+    s.parse().unwrap_or(v)
 }
 
 fn check_options(o: &Options) -> Result<(), ExportError> {
@@ -455,6 +465,11 @@ impl Writer<'_> {
         match self.area {
             Some(a) => {
                 for piece in clip::polyline(a, p) {
+                    // one cut line can be larger than the cap on its own
+                    #[cfg(feature = "png")]
+                    if self.over_cap() {
+                        break;
+                    }
                     self.stroked(stroke_w, rgba, round, &piece);
                 }
             }
@@ -506,10 +521,12 @@ impl Writer<'_> {
         if outer <= 0.0 || sweep <= 0.0 {
             return;
         }
-        // a curve cannot be cut like a line; the core's pies lie inside the picture
+        // a curve cannot be cut like a line; the core's pies lie inside the picture. The inner
+        // radius is checked too: hand-made bytes can make it the larger one
         #[cfg(feature = "png")]
         if self.area.is_some_and(|a| {
-            !(clip::inside(a, cx - outer, cy - outer) && clip::inside(a, cx + outer, cy + outer))
+            let r = outer.max(inner);
+            !(clip::inside(a, cx - r, cy - r) && clip::inside(a, cx + r, cy + r))
         }) {
             self.failed.get_or_insert(ExportError::TooLarge);
             return;
@@ -803,6 +820,31 @@ mod raster_tests {
         w.text(0.0, 0.0, 12.0, 0xff, 0, "d");
         assert_eq!(w.failed, Some(ExportError::TooLarge));
         assert!(w.body.is_empty());
+    }
+
+    /// Cutting one polyline can make hundreds of thousands of them.
+    #[test]
+    fn one_cut_polyline_stops_at_the_text_cap() {
+        let fonts = FontSet::new();
+        let mut w = Writer {
+            prefix: "p",
+            family: "f",
+            defs: String::new(),
+            body: String::new(),
+            clips: 0,
+            area: Some([0.0, 0.0, 100.0, 100.0]),
+            margin: MARGIN_PX,
+            pixels: 0.0,
+            fonts: Some(&fonts),
+            failed: None,
+            label_bytes: 0,
+        };
+        let points: Vec<f32> = (0..1_200_000)
+            .flat_map(|i| [50.0, if i % 2 == 0 { 50.0 } else { 1.0e9 }])
+            .collect();
+        w.polyline(1.0, 0xff, false, &points);
+        assert_eq!(w.failed, Some(ExportError::TooLarge));
+        assert!(w.body.len() < MAX_RASTER_SVG + 1000, "{}", w.body.len());
     }
 
     /// Each open clip costs the drawing library a layer as large as the picture.

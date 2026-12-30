@@ -15,6 +15,8 @@ const OTHER: &str = "Other";
 const OTHER_RGBA: u32 = 0xA0AEC0FF;
 /// A value under this share of the total is small.
 const SMALL: f64 = 0.02;
+/// Values are f32, so a share meant to be exactly a threshold can come out this much under it.
+const ROUNDING: f64 = 1e-6;
 /// Room kept outside the ring for the hover outline.
 pub(super) const RING: f64 = 4.0;
 /// The radial and the flat part of a leader line, and the space to the text.
@@ -74,7 +76,7 @@ pub fn slices(values: &[f32], names: &[&str], hidden: &[&str]) -> Vec<Slice> {
         .map(|(i, (&v, &name))| (i, name, f64::from(v)))
         .collect();
     let total: f64 = valid.iter().map(|v| v.2).sum();
-    let small = |&(_, name, v): &(usize, &str, f64)| name != OTHER && v / total < SMALL;
+    let small = |&(_, name, v): &(usize, &str, f64)| name != OTHER && v / total < SMALL - ROUNDING;
     let group = valid.iter().filter(|v| small(v)).count() >= 2;
     let gathered = |v: &(usize, &str, f64)| group && (small(v) || v.1 == OTHER);
     let mut out: Vec<Slice> = Vec::new();
@@ -275,8 +277,12 @@ fn labels(
         let right = mid < FRAC_PI_2;
         let (sin, cos) = (math::sin(mid), math::cos(mid));
         let y = cy + (r + LEADER) * sin;
+        // the percentage is never cut, so in a narrow chart the text can still be too wide
+        let text = fit_label(&s.name, &percent(s.share), side, cfg.font_size, measurer);
+        let wide = f64::from(safe_width(measurer, &text, cfg.font_size)) > side;
         let outside = y - font / 2.0 < top || y + font / 2.0 > bottom;
         if outside
+            || wide
             || placed
                 .iter()
                 .any(|&(other, at)| other == right && (at - y).abs() < font)
@@ -300,7 +306,6 @@ fn labels(
         };
         line(cx + r * cos, cy + r * sin, elbow, y);
         line(elbow, y, end, y);
-        let text = fit_label(&s.name, &percent(s.share), side, cfg.font_size, measurer);
         b.text(
             (end + out * TEXT_GAP) as f32,
             y as f32,
@@ -315,7 +320,7 @@ fn labels(
 }
 
 fn percent(share: f64) -> String {
-    if share < 0.01 {
+    if share < 0.01 - ROUNDING {
         "<1%".into()
     } else {
         // an integer, so float formatting stays out of the wasm file
@@ -455,6 +460,24 @@ mod tests {
         // 2% itself is not small
         let s = slices(&[96.0, 2.0, 2.0], &NINE[..3], &[]);
         assert_eq!(names_of(&s), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn a_value_at_the_threshold_is_not_under_it() {
+        // fractions are not exact as f32: 0.02 is stored a little low
+        let s = slices(&[0.5, 0.46, 0.02, 0.02], &NINE[..4], &[]);
+        assert_eq!(names_of(&s), ["a", "b", "c", "d"]);
+        let (_, d) = draw_at(&cfg(400.0, 300.0), &[0.99, 0.01], &NINE[..2]);
+        assert_eq!(texts(&d), ["a (99%)", "b (1%)"]);
+    }
+
+    #[test]
+    fn a_label_wider_than_its_room_is_left_out() {
+        // room beside the ring is a quarter of the plot: 8 px, too little even for the percentage
+        let (_, d) = draw_at(&cfg(48.0, 400.0), &[1.0], &["a"]);
+        assert!(texts(&d).is_empty());
+        let (_, d) = draw_at(&cfg(176.0, 320.0), &[1.0], &["a long name indeed"]);
+        assert!(texts(&d).is_empty() && lines(&d) == 0, "{:?}", texts(&d));
     }
 
     #[test]

@@ -36,7 +36,7 @@ const div = (text: string, style: Record<string, string> = {}): HTMLElement => {
 };
 
 /** The percent rule of the slice labels (crates/oviyan-core/src/layout/pie.rs). */
-const percent = (share: number) => (share < 0.01 ? "<1%" : `${Math.floor(share * 100 + 0.5)}%`);
+const percent = (share: number) => (share < 0.01 - 1e-6 ? "<1%" : `${Math.floor(share * 100 + 0.5)}%`);
 
 /** Replaces the box's content: a bold x line (a pie's slice name), then a swatch, name and value for each hit. */
 export function fillBox(box: HTMLElement, event: HoverEvent, tooltip: TooltipOptions, ctx: HoverContext, units: (string | undefined)[]): void {

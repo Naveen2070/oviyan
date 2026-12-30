@@ -88,7 +88,7 @@ export interface Legend {
 
 /** What the legend says about one series. */
 export interface LegendItem {
-  id: string; // the series id, or "#" and its 0-based index
+  id: string; // the series id, or "#" and its 0-based index; for a pie slice, its name
   name: string; // the series name, or 'Series N'
   color: string; // as drawn, lower-case '#rrggbbaa'
   unit: string; // the unit of its y axis, or ''

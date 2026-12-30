@@ -3,11 +3,17 @@ use crate::{ExportError, Options, Part};
 #[cfg(feature = "png")]
 use crate::{FontSet, escape::normalise};
 use oviyan_core::dl::{Decoded, Op, decode};
+#[cfg(feature = "png")]
+use oviyan_core::limits::MAX_TEXT_BYTES;
 use oviyan_core::math;
 
 /// The most SVG text handed to the drawing library.
 #[cfg(feature = "png")]
 const MAX_RASTER_SVG: usize = 64 * 1024 * 1024;
+/// The most clips open at once: each costs the drawing library a layer the size of the picture.
+/// The core's charts open two, counting a part's own clip.
+#[cfg(feature = "png")]
+const MAX_CLIP_DEPTH: usize = 4;
 
 /// Writes the parts, in order, as one SVG string. Every part is validated first; on any error
 /// nothing is returned. See `docs/svg-export.md`.
@@ -182,6 +188,11 @@ impl Writer<'_> {
             }
             match op {
                 Op::ClipRect { x, y, w, h } => {
+                    #[cfg(feature = "png")]
+                    if self.fonts.is_some() && open + depth >= MAX_CLIP_DEPTH {
+                        self.failed.get_or_insert(ExportError::TooLarge);
+                        break;
+                    }
                     self.open_clip(*x, *y, *w, *h);
                     depth += 1;
                 }
@@ -449,6 +460,11 @@ impl Writer<'_> {
         flags: u32,
         label: &str,
     ) {
+        // the builder never makes a longer one, and shaping costs far more than writing
+        if label.len() > MAX_TEXT_BYTES {
+            self.failed.get_or_insert(ExportError::TooLarge);
+            return;
+        }
         let label = normalise(label);
         let (runs, missing) = fonts.runs(&label);
         if let Some(c) = missing {
@@ -472,6 +488,9 @@ impl Writer<'_> {
                 _ => -d / n,
             };
         for run in runs {
+            if self.over_cap() {
+                break;
+            }
             if !run.text.chars().all(char::is_whitespace) {
                 self.body.push_str("<text");
                 self.attr("x", x);
@@ -595,6 +614,60 @@ mod raster_tests {
         b.rect_batch(0.0, &rects, 0x000000FF);
         let list = b.finish().to_owned();
         assert_eq!(draw(&list, &FontSet::new()), Err(ExportError::TooLarge));
+    }
+
+    /// The builder cannot make such a label, but hand-made bytes can.
+    #[test]
+    fn a_label_longer_than_any_the_builder_makes_is_refused() {
+        let fonts = FontSet::new();
+        let mut w = Writer {
+            prefix: "p",
+            family: "f",
+            defs: String::new(),
+            body: String::new(),
+            clips: 0,
+            fonts: Some(&fonts),
+            failed: None,
+        };
+        let label = "a".repeat(oviyan_core::limits::MAX_TEXT_BYTES + 1);
+        w.text(0.0, 0.0, 12.0, 0xff, 0, &label);
+        assert_eq!(w.failed, Some(ExportError::TooLarge));
+        assert!(w.body.is_empty());
+    }
+
+    /// Each open clip costs the drawing library a layer as large as the picture.
+    #[test]
+    fn deeply_nested_clips_are_refused() {
+        let nested = |depth: usize| {
+            let mut b = Builder::new();
+            b.reset(200.0, 60.0, 1.0);
+            for _ in 0..depth {
+                b.clip_rect(0.0, 0.0, 200.0, 60.0);
+            }
+            for _ in 0..depth {
+                b.restore();
+            }
+            draw(&b.finish().to_owned(), &FontSet::new())
+        };
+        assert!(nested(4).is_ok());
+        assert_eq!(nested(5), Err(ExportError::TooLarge));
+    }
+
+    /// The limit leaves room for every chart the core lays out.
+    #[test]
+    fn every_core_golden_is_within_the_limits() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../oviyan-core/tests/golden");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "bin") {
+                continue;
+            }
+            seen += 1;
+            let got = draw(&std::fs::read(&path).unwrap(), &FontSet::new());
+            assert_ne!(got, Err(ExportError::TooLarge), "{path:?}");
+        }
+        assert!(seen > 20, "{seen}");
     }
 
     #[test]

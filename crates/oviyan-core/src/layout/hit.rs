@@ -3,11 +3,14 @@
 use super::bar::group_rect;
 use super::candle::CandleMark;
 use super::heatmap::HeatLayout;
+use super::pie::{PieLayout, RING};
 use super::{Rect, Series, SeriesKind};
 use crate::dl::Builder;
 use crate::limits::MAX_HITS;
+use crate::math;
 use crate::scale::Linear;
 use crate::xs::Xs;
+use core::f64::consts::{FRAC_PI_2, TAU};
 
 /// Reach of a grouped query around the anchor column, in CSS px.
 pub const GROUP_REACH_PX: f32 = 24.0;
@@ -47,6 +50,8 @@ pub struct HitFrame {
     pub candles: Vec<CandleMark>,
     /// Set for a heatmap: its cells are found from this and nothing else above.
     pub heat: Option<HeatLayout>,
+    /// Set for a pie: its slices are found from this and nothing else above.
+    pub pie: Option<PieLayout>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +87,9 @@ pub struct Hit {
     /// A heatmap cell or merged block; `y` is then its value or mean, `index` its first cell
     /// (`row * columns + column`), and `x, px, py` its centre.
     pub cell: Option<CellHit>,
+    /// A pie slice's share of the visible total, 0 to 1; `series` is then its number, `y` its
+    /// value, `index` its first value and `px, py` the middle of it.
+    pub share: Option<f64>,
 }
 
 /// The finite values of the cells a heatmap hit covers.
@@ -233,6 +241,7 @@ impl Ctx<'_> {
                 bar: None,
                 candle: None,
                 cell: None,
+                share: None,
             },
             // not `hypot`: it pulls in a software `fma` that costs over a kilobyte of wasm
             dist: ((px - self.px).powi(2) + (py - self.py).powi(2)).sqrt(),
@@ -319,6 +328,7 @@ impl Ctx<'_> {
                             rows: m.rows,
                         }),
                         cell: None,
+                        share: None,
                     },
                     dist: (dx * dx + dy * dy).sqrt(),
                 })
@@ -367,6 +377,7 @@ impl Ctx<'_> {
                 bar: Some((l as f32, r as f32, zero as f32)),
                 candle: None,
                 cell: None,
+                share: None,
             },
             dist: (l - self.px).max(self.px - r).max(0.0),
         })
@@ -454,9 +465,54 @@ fn heat_hit(h: &HeatLayout, values: &[f32], px: f64, py: f64) -> Hits {
             bar: None,
             candle: None,
             cell: Some(cell),
+            share: None,
         }],
         nearest: 0,
         anchor_px: Some(cx),
+    }
+}
+
+/// The slice of the ring under the pointer.
+fn pie_hit(l: &PieLayout, px: f64, py: f64) -> Hits {
+    let (dx, dy) = (px - f64::from(l.cx), py - f64::from(l.cy));
+    let (inner, outer) = (f64::from(l.r_inner), f64::from(l.r_outer));
+    let d2 = dx * dx + dy * dy;
+    if !(outer > 0.0 && d2 >= inner * inner && d2 <= outer * outer) {
+        return Hits::none();
+    }
+    // the slices run one turn from 12 o'clock
+    let mut a = math::atan2(dy, dx);
+    if a < -FRAC_PI_2 {
+        a += TAU;
+    }
+    let a = a as f32;
+    let found = l
+        .slices
+        .iter()
+        .enumerate()
+        .find(|(_, s)| a >= s.start && a < s.end);
+    let Some((k, s)) = found else {
+        return Hits::none();
+    };
+    let mid = (f64::from(s.start) + f64::from(s.end)) / 2.0;
+    let r = (inner + outer) / 2.0;
+    let px = (f64::from(l.cx) + r * math::cos(mid)) as f32;
+    let py = (f64::from(l.cy) + r * math::sin(mid)) as f32;
+    Hits {
+        hits: vec![Hit {
+            series: k as u32,
+            index: s.first,
+            x: k as f64,
+            y: s.value,
+            px,
+            py,
+            bar: None,
+            candle: None,
+            cell: None,
+            share: Some(s.share),
+        }],
+        nearest: 0,
+        anchor_px: Some(px),
     }
 }
 
@@ -475,6 +531,9 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
     if let Some(h) = &frame.heat {
         let values = series.first().map_or(&[][..], |s| s.y);
         return heat_hit(h, values, px, py);
+    }
+    if let Some(l) = &frame.pie {
+        return pie_hit(l, px, py);
     }
     let xs = Linear {
         d0: frame.x.0,
@@ -571,7 +630,7 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
 /// Writes the hover overlay into `b` (the caller has reset it and calls `finish`): clip to the
 /// plot, a crosshair at the anchor (grouped only), a fill over each hit bar, a round dot per hit
 /// (the nearest larger), restore. A heatmap hit is instead one outline of its block. No hits
-/// writes nothing. At most 3 + 2 x hits ops.
+/// writes nothing. A pie hit is instead one ring beyond its slice. At most 3 + 2 x hits ops.
 pub fn overlay(frame: &HitFrame, hits: &Hits, mode: HitMode, b: &mut Builder) {
     if hits.hits.is_empty() {
         return;
@@ -582,6 +641,21 @@ pub fn overlay(frame: &HitFrame, hits: &Hits, mode: HitMode, b: &mut Builder) {
         let [l, t, r, bt] = block_rect(heat, block_of(heat, hit.index));
         let outline = [l, t, r, t, r, bt, l, bt, l, t];
         b.polyline_runs(&outline, &[], HEAT_OUTLINE_PX, DOT_RGBA, 0);
+        b.restore();
+        return;
+    }
+    if let Some((l, hit)) = frame.pie.as_ref().zip(hits.hits.first()) {
+        if let Some(slice) = l.slices.get(hit.series as usize) {
+            b.arc(
+                l.cx,
+                l.cy,
+                l.r_outer,
+                l.r_outer + RING as f32,
+                slice.start,
+                slice.end,
+                slice.rgba,
+            );
+        }
         b.restore();
         return;
     }
@@ -649,6 +723,7 @@ mod tests {
             dots: Vec::new(),
             candles: Vec::new(),
             heat: None,
+            pie: None,
         }
     }
     /// Plot 300 wide at x -0.5..2.5: 100 px per unit, x = 0, 1, 2 at px 90, 190, 290.
@@ -1406,6 +1481,112 @@ mod tests {
             &[
                 190.0, 60.0, 240.0, 60.0, 240.0, 110.0, 190.0, 110.0, 190.0, 60.0
             ]
+        );
+    }
+
+    /// A donut at (200, 100), radii 40 and 80, in a plot of 100..300 by 10..190. Values 1, 4, 3
+    /// run -90..-45, -45..135 and 135..270 degrees, so the last one crosses 9 o'clock.
+    fn donut(hidden: &[&str]) -> HitFrame {
+        let mut f = frame();
+        f.plot = Rect {
+            x: 100.0,
+            y: 10.0,
+            w: 200.0,
+            h: 180.0,
+        };
+        f.y = Vec::new();
+        f.pie = Some(PieLayout {
+            plot: f.plot,
+            cx: 200.0,
+            cy: 100.0,
+            r_inner: 40.0,
+            r_outer: 80.0,
+            slices: crate::layout::pie::slices(&[1.0, 4.0, 3.0], &["a", "b", "c"], hidden),
+            legend: None,
+            items: Vec::new(),
+        });
+        f
+    }
+
+    /// The point `r` from the donut's centre at `degrees`.
+    fn polar(degrees: f64, r: f64) -> (f32, f32) {
+        let a = degrees.to_radians();
+        ((200.0 + r * a.cos()) as f32, (100.0 + r * a.sin()) as f32)
+    }
+
+    fn slice_at(f: &HitFrame, (px, py): (f32, f32), m: HitMode) -> Option<u32> {
+        at(f, &[], px, py, m).hits.first().map(|h| h.series)
+    }
+
+    #[test]
+    fn a_pie_hit_is_the_slice_under_the_pointer() {
+        let f = donut(&[]);
+        for (degrees, slice) in [
+            (-67.5, 0),
+            (0.0, 1),
+            (100.0, 1),
+            (170.0, 2),
+            (-170.0, 2),
+            (-100.0, 2),
+        ] {
+            let p = polar(degrees, 60.0);
+            assert_eq!(slice_at(&f, p, HitMode::Grouped), Some(slice), "{degrees}");
+        }
+        let (px, py) = polar(170.0, 60.0);
+        let got = at(&f, &[], px, py, HitMode::Grouped);
+        let h = got.hits[0];
+        assert_eq!(
+            (h.series, h.index, h.x, h.y, h.share),
+            (2, 2, 2.0, 3.0, Some(0.375))
+        );
+        // the middle of the slice: 202.5 degrees, halfway across the ring
+        let (mx, my) = polar(202.5, 60.0);
+        assert!((h.px - mx).abs() < 0.01 && (h.py - my).abs() < 0.01);
+        assert_eq!((got.anchor_px, got.nearest), (Some(h.px), 0));
+        assert_eq!(at(&f, &[], px, py, HitMode::Solo), got);
+    }
+
+    #[test]
+    fn a_pie_has_no_hit_off_the_ring() {
+        let f = donut(&[]);
+        for p in [
+            (200.0, 100.0),
+            polar(0.0, 39.0),
+            polar(0.0, 81.0),
+            (50.0, 100.0),
+        ] {
+            assert_eq!(slice_at(&f, p, HitMode::Grouped), None, "{p:?}");
+        }
+        assert_eq!(
+            slice_at(&donut(&["a", "b", "c"]), polar(0.0, 60.0), HitMode::Grouped),
+            None
+        );
+        // with b hidden, a runs -90..0 and c the rest
+        let f = donut(&["b"]);
+        assert_eq!(slice_at(&f, polar(-45.0, 60.0), HitMode::Grouped), Some(0));
+        assert_eq!(slice_at(&f, polar(45.0, 60.0), HitMode::Grouped), Some(2));
+    }
+
+    #[test]
+    fn a_pie_overlay_is_a_ring_beyond_the_slice() {
+        let f = donut(&[]);
+        let (px, py) = polar(0.0, 60.0);
+        let hits = at(&f, &[], px, py, HitMode::Grouped);
+        let got = ops(&hits, &f, HitMode::Grouped);
+        let slice = &f.pie.as_ref().unwrap().slices[1];
+        assert_eq!(got.len(), 3, "{got:?}");
+        assert!(matches!(got[0], Op::ClipRect { .. }) && matches!(got[2], Op::Restore));
+        assert_eq!(
+            got[1],
+            Op::Arc {
+                cx: 200.0,
+                cy: 100.0,
+                r_inner: 80.0,
+                r_outer: 84.0,
+                start: slice.start,
+                end: slice.end,
+                rgba: slice.rgba,
+            }
         );
     }
 }

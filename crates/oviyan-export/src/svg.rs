@@ -3,13 +3,15 @@ use crate::{ExportError, Options, Part};
 #[cfg(feature = "png")]
 use crate::{FontSet, escape::normalise};
 use oviyan_core::dl::{Decoded, Op, decode};
-#[cfg(feature = "png")]
-use oviyan_core::limits::MAX_TEXT_BYTES;
 use oviyan_core::math;
 
 /// The most SVG text handed to the drawing library.
 #[cfg(feature = "png")]
 const MAX_RASTER_SVG: usize = 64 * 1024 * 1024;
+/// The most label text in one picture, over all parts: four full lists. It bounds the shaping work,
+/// and the outlines a PDF holds, which are far larger than the SVG text.
+#[cfg(feature = "png")]
+const MAX_LABEL_BYTES: usize = 4 * oviyan_core::limits::MAX_TEXT_BYTES;
 /// The most clips open at once: each costs the drawing library a layer the size of the picture.
 /// The core's charts open two, counting a part's own clip.
 #[cfg(feature = "png")]
@@ -80,11 +82,13 @@ fn write(
         fonts,
         #[cfg(feature = "png")]
         failed: None,
+        #[cfg(feature = "png")]
+        label_bytes: 0,
     };
     for (p, d) in parts.iter().zip(&decoded) {
         w_.part(p, d);
         #[cfg(feature = "png")]
-        if w_.over_cap() {
+        if w_.over_cap() || w_.failed.is_some() {
             break;
         }
     }
@@ -127,6 +131,8 @@ struct Writer<'a> {
     fonts: Option<&'a FontSet>,
     #[cfg(feature = "png")]
     failed: Option<ExportError>,
+    #[cfg(feature = "png")]
+    label_bytes: usize,
 }
 
 impl Writer<'_> {
@@ -183,7 +189,7 @@ impl Writer<'_> {
         let mut depth = 0usize;
         for op in &d.ops {
             #[cfg(feature = "png")]
-            if self.over_cap() {
+            if self.over_cap() || self.failed.is_some() {
                 break;
             }
             match op {
@@ -460,8 +466,8 @@ impl Writer<'_> {
         flags: u32,
         label: &str,
     ) {
-        // the builder never makes a longer one, and shaping costs far more than writing
-        if label.len() > MAX_TEXT_BYTES {
+        self.label_bytes = self.label_bytes.saturating_add(label.len());
+        if self.label_bytes > MAX_LABEL_BYTES {
             self.failed.get_or_insert(ExportError::TooLarge);
             return;
         }
@@ -616,9 +622,10 @@ mod raster_tests {
         assert_eq!(draw(&list, &FontSet::new()), Err(ExportError::TooLarge));
     }
 
-    /// The builder cannot make such a label, but hand-made bytes can.
+    /// The builder holds a list to 64 KiB of labels; hand-made bytes, or many parts, are not held.
+    /// Every letter costs shaping, and in a PDF an outline of its own.
     #[test]
-    fn a_label_longer_than_any_the_builder_makes_is_refused() {
+    fn labels_are_limited_over_the_whole_picture() {
         let fonts = FontSet::new();
         let mut w = Writer {
             prefix: "p",
@@ -628,9 +635,12 @@ mod raster_tests {
             clips: 0,
             fonts: Some(&fonts),
             failed: None,
+            label_bytes: MAX_LABEL_BYTES - 3,
         };
-        let label = "a".repeat(oviyan_core::limits::MAX_TEXT_BYTES + 1);
-        w.text(0.0, 0.0, 12.0, 0xff, 0, &label);
+        w.text(0.0, 0.0, 12.0, 0xff, 0, "abc");
+        assert_eq!(w.failed, None);
+        w.body.clear();
+        w.text(0.0, 0.0, 12.0, 0xff, 0, "d");
         assert_eq!(w.failed, Some(ExportError::TooLarge));
         assert!(w.body.is_empty());
     }

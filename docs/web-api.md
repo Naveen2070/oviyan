@@ -84,7 +84,7 @@ export interface Legend {
 }
 
 export interface LegendItem {
-  id: string; // the series id, or '#' and its 0-based index
+  id: string; // the series id, or '#' and its 0-based index; for a pie slice, its name
   name: string; // the series name, or 'Series N'; never cut
   color: string; // as drawn, lower-case '#rrggbbaa'
   unit: string; // the unit of its y axis, or ''
@@ -455,7 +455,7 @@ createChart(box, { series, legend: { position: "right", width: 180 } });
 
 ### Legend toggling
 
-A viewer can hide a series, show it again, or see one series alone; a host can set the same view from code. Toggling is on for a chart with a legend and two or more series; `legend: { toggle: false }` turns it off. A chart with one series ignores `hiddenSeries` and shows no toggle.
+A viewer can hide a series, show it again, or see one series alone; a host can set the same view from code. Toggling is on for a chart with a legend and two or more series; `legend: { toggle: false }` turns it off. A chart with one series, other than a pie (whose legend and `hiddenSeries` go by slice name, see [Pie](#pie)), ignores `hiddenSeries` and shows no toggle.
 
 ```ts
 const chart = createChart(box, {

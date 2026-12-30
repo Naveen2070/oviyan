@@ -109,3 +109,50 @@ fn stored_pictures() {
         assert!(wrong * 200 <= inked, "{name}: {wrong} of {inked} differ");
     }
 }
+
+#[cfg(feature = "pdf")]
+mod pdf_output {
+    use super::*;
+    use oviyan_export::pdf;
+
+    fn page(list: &[u8]) -> Result<Vec<u8>, ExportError> {
+        pdf(&[part(list)], &Options::default(), &fonts())
+    }
+
+    fn has(bytes: &[u8], needle: &str) -> bool {
+        bytes.windows(needle.len()).any(|w| w == needle.as_bytes())
+    }
+
+    #[test]
+    fn a_pdf_holds_shapes_and_no_fonts_and_is_the_same_twice() {
+        let list = label("Sensor \u{633}\u{646}\u{633}\u{648}\u{631} 1");
+        let out = page(&list).unwrap();
+        assert!(out.starts_with(b"%PDF-"));
+        assert!(!has(&out, "/Font"));
+        assert_eq!(out, page(&list).unwrap());
+    }
+
+    /// 96 chart pixels are 72 points.
+    #[test]
+    fn the_page_is_three_quarters_of_the_pixel_size() {
+        let out = page(&label("a")).unwrap();
+        assert!(has(&out, "/MediaBox [0 0 240 30]"));
+    }
+
+    #[test]
+    fn a_huge_page_and_a_missing_glyph_are_refused() {
+        let options = Options {
+            size: Some((20_000.0, 40.0)),
+            ..Options::default()
+        };
+        let list = label("a");
+        assert_eq!(
+            pdf(&[part(&list)], &options, &fonts()),
+            Err(ExportError::TooLarge)
+        );
+        assert_eq!(
+            page(&label("\u{1f44d}")),
+            Err(ExportError::MissingGlyph('\u{1f44d}'))
+        );
+    }
+}

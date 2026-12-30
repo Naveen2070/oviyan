@@ -12,6 +12,7 @@ description = "SVG, PNG and PDF export for Oviyan display lists."
 
 [features]
 default = []
+pdf = ["png", "dep:svg2pdf"]
 png = ["dep:resvg", "dep:harfrust", "dep:skrifa", "dep:unicode-bidi", "dep:unicode-segmentation"]
 
 [dependencies]
@@ -21,6 +22,7 @@ harfrust = { version = "0.16", optional = true }
 skrifa = { version = "0.50", optional = true }
 unicode-bidi = { version = "0.3", optional = true }
 unicode-segmentation = { version = "1", optional = true }
+svg2pdf = { version = "0.13", default-features = false, optional = true }
 
 [dev-dependencies]
 roxmltree = "0.21"

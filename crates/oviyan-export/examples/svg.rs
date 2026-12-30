@@ -1,5 +1,5 @@
-//! Writes a demo chart as an SVG file, or as a PNG when the output ends in `.png` (feature
-//! `png`). PNG charts are laid out with the export fonts instead of the fake measurer.
+//! Writes a demo chart as an SVG file, or as PNG or PDF when the output ends in `.png` or
+//! `.pdf` (features `png` and `pdf`). Those charts are laid out with the export fonts instead of the fake measurer.
 //!
 //! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
 //!     [--font-family <name>] -o <file.svg>
@@ -75,6 +75,16 @@ fn run() -> Result<(), String> {
         }
         #[cfg(not(feature = "png"))]
         return Err("PNG output needs: cargo run --features png".into());
+    } else if out.ends_with(".pdf") {
+        #[cfg(feature = "pdf")]
+        {
+            let fonts = oviyan_export::FontSet::new();
+            demo_chart(&demo, position, options, &fonts, |parts, options| {
+                oviyan_export::pdf(parts, options, &fonts).map_err(|e| e.to_string())
+            })?
+        }
+        #[cfg(not(feature = "pdf"))]
+        return Err("PDF output needs: cargo run --features pdf".into());
     } else {
         demo_chart(
             &demo,

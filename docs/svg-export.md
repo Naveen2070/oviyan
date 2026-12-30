@@ -38,7 +38,29 @@ One `<svg>` with `width`, `height`, `viewBox` and `direction="ltr"`, one `<defs>
 - **Baselines.** Measured in Chromium with one font at 12 px: SVG `text-before-edge` puts the ink about 2 px lower than canvas `top`, `central` 1 px lower than `middle`, `text-after-edge` 1 px higher than `bottom`. On the line chart golden the x labels sit 2 to 3 px lower. Other renderers may ignore `text-before-edge` and `text-after-edge`; a consumer that needs exact text positions should test its viewer.
 - **Measurer.** Widths in a list come from the measurer that laid it out. `FixedWidth` counts chars, not clusters, so it over-counts combining and emoji sequences. A real consumer supplies a real measurer.
 - **Size.** The largest golden (`line_zoomed`, 8.5 KB as a display list) exports to 16.3 KB. There is no cap.
-- **Not included.** Font embedding, text to paths, PNG and PDF output and the hover overlay. In the browser, `toSvg` from `@oviyan/chart/svg` writes the same bytes ([`docs/web-api.md`](web-api.md#svg-export)).
+- **Not included.** Font embedding and text to paths in the SVG, and the hover overlay. PNG and PDF are separate functions, below. In the browser, `toSvg` from `@oviyan/chart/svg` writes the same bytes ([`docs/web-api.md`](web-api.md#svg-export)).
+
+## PNG and PDF
+
+Two features of the crate, both off by default: `png`, and `pdf` (which turns `png` on). They need Rust 1.89; nothing changes in the web packages. Decision: [ADR 0025](adr/0025-png-pdf-export.md).
+
+```rust
+use oviyan_export::{FontSet, Options, Part, pdf, png};
+
+let mut fonts = FontSet::new();           // Noto Sans Latin and Latin-ext are built in
+fonts.add(std::fs::read("NotoSansTamil.ttf")?)?;
+// lay the lists out with `&fonts` as the measurer, then:
+let image = png(&parts, &Options::default(), &fonts, 2.0)?;
+let page = pdf(&parts, &Options::default(), &fonts)?;
+```
+
+- **Fonts.** Only the built-in fonts and those added are used, never system fonts. Each character takes the first of them that can shape it; a character none can is `MissingGlyph`. `Options::font_family` is ignored.
+- **Widths.** `FontSet` is a `TextMeasurer`. Lists laid out with it get the widths that are drawn.
+- **Size.** A PNG is the picture size times `scale`, with a transparent background. A PDF page is the picture size at 96 dpi (1 pixel is 0.75 point).
+- **PDF text** is outlines: it cannot be selected, searched or read by a screen reader, and files are about twice as large as with real text.
+- **Limits**, each `TooLarge`: a font file over 32 MB, SVG text over 64 MB, more than 64,000,000 pixels, a PDF page side over 14,400 points, more than 256 KiB of label text in one picture, more than 4 clips open at once.
+- **Speed.** The worst case measured, a 1000 x 1000 cell heatmap at 1920 x 1080, took 2.4 s and 231 MB at its peak on a desktop PC.
+- **Not drawn or not exact:** colour emoji fonts do not draw; letters do not join across two fonts inside one word; a variable font may measure slightly differently from how it draws. Each line is laid out left to right, as on a left to right web page.
 
 ## Tests and fonts
 

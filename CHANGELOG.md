@@ -6,6 +6,7 @@ All notable changes to Oviyan are listed here. The format follows [Keep a Change
 
 ### Added
 
+- PNG and PDF export in `oviyan-export`, behind the `png` and `pdf` features: `FontSet`, `png` and `pdf`, with a bundled Noto Sans and more fonts added by the caller. PDF text is saved as shapes. `ExportError` has four new cases and is now `non_exhaustive`, and the crate needs Rust 1.89 ([ADR 0025](docs/adr/0025-png-pdf-export.md)).
 - Pie and donut charts: `type: 'pie'` with `names` and `innerRadius`, percentage labels with leader lines, small slices gathered into `Other`, a legend entry per slice and a tooltip with value and share. A pie is the only series of its chart (error 24). The wasm API version is 15.
 - `Arc` (opcode 31) in the display list, so a list with a pie needs a reader of the same version ([ADR 0024](docs/adr/0024-arc-opcode.md)).
 - Heatmap charts: `type: 'heatmap'` with `columns`, `rows` and `colorScale` (sequential or diverging), a colour key and a tooltip per cell. A grid too fine for the plot is merged into blocks of their mean. A heatmap is the only series of its chart (error 23). The wasm API version is 14. On a desktop PC, 700 x 700 cells redraw in about 50 to 130 ms.

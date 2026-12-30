@@ -17,6 +17,20 @@ let output = svg(&parts, &Options::default())?;
 - Configure `Options` with `font_family` (matching the measurer used during layout), `id_prefix` (to keep `<clipPath>` IDs unique when inlining multiple SVGs), and `size`.
 - Invalid display lists or non-finite sizes return an `ExportError` (`Decode`, `InvalidOption`, or `BadSize`).
 
+## PNG and PDF
+
+Turn on the `png` or `pdf` feature (Rust 1.89). `FontSet` holds the fonts and measures text, so lay charts out with it:
+
+```rust
+use oviyan_export::{png, pdf, FontSet, Options};
+
+let fonts = FontSet::new(); // Noto Sans Latin built in; fonts.add(bytes) for other scripts
+let image = png(&parts, &Options::default(), &fonts, 2.0)?;
+let page = pdf(&parts, &Options::default(), &fonts)?;
+```
+
+PDF text is saved as shapes, so it cannot be selected or searched.
+
 ## Try the CLI example
 
 ```bash
@@ -29,7 +43,7 @@ Available demos: `line`, `bar`, `mixed`, `legend-line`, and `legend-grid`.
 
 - **Text stays `<text>`:** Fonts are not embedded or converted to paths, so the viewer needs fonts covering your scripts.
 - **Deterministic output:** Numbers are rounded to two decimals, colors emit `#rrggbb` with opacity attributes, and identical inputs always produce byte-identical SVG.
-- **Scope:** Export covers the chart and legend display lists (never the interactive hover overlay). In the browser, use `toSvg` from `@oviyan/chart/svg`. PNG/PDF output is planned for v0.2.
+- **Scope:** Export covers the chart and legend display lists (never the interactive hover overlay). In the browser, use `toSvg` from `@oviyan/chart/svg`.
 
 ---
 

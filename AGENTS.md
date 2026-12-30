@@ -28,7 +28,7 @@ oviyan/
 │   │   ├── tests/golden.rs, tests/common/mod.rs, tests/golden/*.txt   golden dumps and the assert_golden! macro
 │   │   └── examples/perf_line.rs, perf_hit.rs, perf_scatter.rs, perf_candle.rs, perf_heatmap.rs   layout and hover perf guards (release)
 │   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 15 (15 added the pie series; 14 added the heatmap series; 13 added the candlestick series; 11 added the area series; adds add_series_regular: evenly spaced x is sent as x0, step and y; 9 added hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); C ABI later
-│   └── oviyan-export/            SVG exporter: svg(parts, options); src/{lib,svg,options,error,escape}.rs, examples/svg.rs, tests/conformance.rs and golden/*.svg (PNG/PDF later)
+│   └── oviyan-export/            SVG, PNG and PDF export: svg(parts, options); png and pdf behind features; src/{lib,svg,options,error,escape,fonts,png,pdf}.rs, fonts/ (bundled Noto Sans), examples/{svg,perf_raster}.rs, tests/{conformance,raster}.rs and golden/
 ├── bench-compare/                standalone (not a workspace member): Oviyan vs uPlot, Chart.js, ECharts, Highcharts; npm install, npm run build, npm run bench, node render.mjs writes docs/COMPARISON.md
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts
@@ -73,21 +73,22 @@ oviyan/
               0022                      the filled polygon opcode
               0023                      the rectangle batch opcode
               0024                      the arc opcode
+              0025                      PNG and PDF export
 └── website/                      Astro + Starlight landing page & docs site at https://oviyan.naveenr.in (demos/angular/ builds the Angular demo; fonts in public/fonts; .github/workflows/site.yml builds it with the wasm engine and deploys the static output to Vercel, DNS on Cloudflare)
 ```
 
 ## Where to look
 
-| Question                                               | File                                                |
-| ------------------------------------------------------ | --------------------------------------------------- |
-| What are we building, in what order, and what is done? | `ROADMAP.md`                                        |
-| Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`                  |
-| Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                       |
-| Web API, error codes, options blob                     | `docs/web-api.md`                                   |
-| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0019-*.md`                 |
-| How does SVG export work, and where does it differ?    | `docs/svg-export.md`, `docs/adr/0020-svg-export.md` |
-| Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                                  |
-| Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs`      |
+| Question                                               | File                                           |
+| ------------------------------------------------------ | ---------------------------------------------- |
+| What are we building, in what order, and what is done? | `ROADMAP.md`                                   |
+| Why was a design choice made?                          | `docs/adr/0001-display-list-v0.md`             |
+| Display-list bytes, opcodes, flags, header             | `docs/display-list-format.md`                  |
+| Web API, error codes, options blob                     | `docs/web-api.md`                              |
+| Why was a web layer choice made?                       | `docs/adr/0002-*.md` to `0019-*.md`            |
+| How does export work, and where does it differ?        | `docs/svg-export.md`, `docs/adr/0020`, `0025`  |
+| Performance numbers, device specs, GPU decision        | `docs/BASELINE.md`                             |
+| Numeric caps / error codes                             | `crates/oviyan-core/src/limits.rs`, `error.rs` |
 
 ## Key decisions and measured facts
 
@@ -113,6 +114,7 @@ cargo run --release -p oviyan-core --example perf_hit        # hover hit-test pl
 UPDATE_GOLDEN=1 cargo test -p oviyan-core --test golden      # regenerate goldens, then read the diff
 cargo run -p oviyan-export --example svg -- --demo legend-grid -o chart.svg   # write a demo chart as SVG
 UPDATE_GOLDEN=1 cargo test -p oviyan-export --test conformance                    # regenerate the SVG goldens and the web copy of line_basic.svg
+cargo test -p oviyan-export --all-features                                        # PNG and PDF tests (not in the workspace run)
 node scripts/subset-fonts.mjs          # rebuild the pinned Noto test fonts (network needed)
 pnpm install && pnpm exec playwright install chromium
 pnpm dev                               # bench page at http://localhost:5173

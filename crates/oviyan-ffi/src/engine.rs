@@ -12,6 +12,7 @@ use oviyan_core::layout::heatmap::{ColorScale, Heat, HeatLayout};
 use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
 use oviyan_core::layout::legend::{LegendBox, LegendItem, legend_items};
 use oviyan_core::layout::line::LineScratch;
+use oviyan_core::layout::pie::PieLayout;
 use oviyan_core::layout::{ChartConfig, Rect, Series as LineSeries, SeriesKind, TimeAxis};
 use oviyan_core::limits::MAX_LABELS;
 use oviyan_core::text::TextMeasurer;
@@ -90,6 +91,8 @@ pub(crate) struct Built {
     pub candles: Vec<CandleMark>,
     /// Where a heatmap's cells are, moved into `frame` after the build.
     pub heat: Option<HeatLayout>,
+    /// Set for a pie.
+    pub pie: Option<PieLayout>,
     /// What `hit_test` needs; `None` after a failed build.
     pub frame: Option<HitFrame>,
 }
@@ -402,6 +405,7 @@ impl Engine {
                     dots: std::mem::take(&mut built.dots),
                     candles: std::mem::take(&mut built.candles),
                     heat: built.heat.take(),
+                    pie: built.pie.take(),
                 });
                 let bytes = self.builder.finish().bytes;
                 self.list = (bytes.as_ptr() as usize, bytes.len());
@@ -502,7 +506,8 @@ impl Engine {
                 Laid::Pie(p) => Built {
                     view: View::of_pie(&p),
                     legend: p.legend,
-                    items: p.items,
+                    items: p.items.clone(),
+                    pie: Some(p),
                     ..Built::default()
                 },
                 Laid::Mixed(m) => Built {

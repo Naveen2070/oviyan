@@ -88,6 +88,7 @@ fn main() {
             dots: Vec::new(),
             candles: Vec::new(),
             heat: Some(h),
+            pie: None,
         };
         let mut hits = 0;
         let (p50, p95) = time(|i| {

@@ -16,7 +16,7 @@ const OTHER_RGBA: u32 = 0xA0AEC0FF;
 /// A value under this share of the total is small.
 const SMALL: f64 = 0.02;
 /// Room kept outside the ring for the hover outline.
-const RING: f64 = 4.0;
+pub(super) const RING: f64 = 4.0;
 /// The radial and the flat part of a leader line, and the space to the text.
 const LEADER: f64 = 8.0;
 const TEXT_GAP: f64 = 4.0;

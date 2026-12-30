@@ -90,6 +90,25 @@ const BASELINES = ["text-before-edge", "central", "alphabetic", "text-after-edge
 
 const points = (p: Float32Array) => Array.from({ length: p.length >> 1 }, (_, i) => `${num(p[2 * i]!)},${num(p[2 * i + 1]!)}`).join(" ");
 
+/** A ring slice as a path, with the same sums as the Rust writer. */
+function arc({ cx, cy, inner, outer, start, end, rgba }: Extract<Op, { k: "arc" }>): string {
+  const sweep = end - start;
+  if (outer <= 0 || sweep <= 0) return "";
+  const parts = sweep > Math.PI ? 2 : 1;
+  const at = (r: number, i: number) => {
+    const a = start + (sweep * i) / parts;
+    return `${num(Math.fround(cx + r * Math.cos(a)))},${num(Math.fround(cy + r * Math.sin(a)))}`;
+  };
+  const to = (r: number, clockwise: 0 | 1, i: number) => `A${num(r)},${num(r)} 0 0 ${clockwise} ${at(r, i)}`;
+  let d = `M${at(outer, 0)}`;
+  for (let i = 1; i <= parts; i++) d += to(outer, 1, i);
+  if (inner > 0) {
+    d += `L${at(inner, parts)}`;
+    for (let i = parts - 1; i >= 0; i--) d += to(inner, 0, i);
+  } else d += `L${num(cx)},${num(cy)}`;
+  return `<path${paint("fill", rgba)} d="${d}Z"/>\n`;
+}
+
 function element(op: Exclude<Op, { k: "clip" | "restore" }>, family: string): string {
   switch (op.k) {
     case "fillRect": {
@@ -120,6 +139,8 @@ function element(op: Exclude<Op, { k: "clip" | "restore" }>, family: string): st
     case "polygon":
       if (op.points.length < 6) return "";
       return `<polygon${paint("fill", op.rgba)} points="${points(op.points)}"/>\n`;
+    case "arc":
+      return arc(op);
     case "text": {
       if (!op.text) return "";
       const dir = (op.flags >> 4) & 3;

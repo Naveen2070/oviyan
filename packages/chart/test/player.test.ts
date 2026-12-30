@@ -165,3 +165,22 @@ describe("a large batch of solid rectangles", () => {
     expect(count(run([batch(5000, [0xff])]), "fillRect")).toBe(5000);
   });
 });
+
+describe("an arc", () => {
+  const path = (inner: number, outer: number, start: number, end: number) => {
+    const { ctx, calls } = fakeContext();
+    const header = { version: 0, nOps: 1, nFloats: 6, nInts: 1, textBytes: 0, flags: 0, epoch: 0, width: 10, height: 10, dpr: 1 };
+    draw(ctx, { header, ops: [{ k: "arc", cx: 5, cy: 6, inner, outer, start, end, rgba: 0x2c5282ff }] }, 1, "serif");
+    return calls.filter((c) => ["beginPath", "arc", "lineTo", "closePath", "fill"].includes(c[0]));
+  };
+
+  it("fills a ring slice: the outer arc, then the inner one back", () => {
+    expect(path(1, 4, 0, 2)).toEqual([["beginPath"], ["arc", 5, 6, 4, 0, 2], ["arc", 5, 6, 1, 2, 0, true], ["closePath"], ["fill"]]);
+  });
+
+  it("closes a pie slice at the centre, and draws nothing when empty", () => {
+    expect(path(0, 4, 0, 2)).toEqual([["beginPath"], ["arc", 5, 6, 4, 0, 2], ["lineTo", 5, 6], ["closePath"], ["fill"]]);
+    expect(path(0, 0, 0, 2)).toEqual([]);
+    expect(path(0, 4, 2, 2)).toEqual([]);
+  });
+});

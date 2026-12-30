@@ -135,6 +135,30 @@ pub fn dump(bytes: &[u8]) -> Result<String, DecodeError> {
                     pts.join(" ")
                 )
             }
+            Op::Arc {
+                cx,
+                cy,
+                r_inner,
+                r_outer,
+                start,
+                end,
+                rgba,
+            } => {
+                let angle = |v: f32| {
+                    let s = format!("{v:.4}");
+                    if s == "-0.0000" { "0.0000".into() } else { s }
+                };
+                writeln!(
+                    o,
+                    "Arc rgba=#{rgba:08X} c=({},{}) r=({},{}) a=({},{})",
+                    f(*cx),
+                    f(*cy),
+                    f(*r_inner),
+                    f(*r_outer),
+                    angle(*start),
+                    angle(*end)
+                )
+            }
             Op::Text {
                 x,
                 y,
@@ -244,6 +268,16 @@ Restore
         b.polygon_runs(&[1.0, 2.0, 3.0, 4.0], &[], 9.0, 0x2C52823F);
         let text = dump(b.finish().bytes).unwrap();
         let want = "Polygon rgba=#2C52823F n=4 pts=(1.00,2.00) (3.00,4.00) (3.00,9.00) (1.00,9.00)";
+        assert!(text.contains(want), "{text}");
+    }
+
+    #[test]
+    fn dumps_an_arc() {
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        b.arc(5.0, 6.0, 1.0, 4.0, -1.5, 2.0, 0x2C5282FF);
+        let text = dump(b.finish().bytes).unwrap();
+        let want = "Arc rgba=#2C5282FF c=(5.00,6.00) r=(1.00,4.00) a=(-1.5000,2.0000)";
         assert!(text.contains(want), "{text}");
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmt2 } from "../src/dump.ts";
+import { dump, fmt2 } from "../src/dump.ts";
 import { decode, DecodeError } from "../src/reader.ts";
 import { goldenBytes } from "./goldens.ts";
 
@@ -143,5 +143,29 @@ describe("rect batch", () => {
     const b = batchBytes([1, 2, 6, 6], 1);
     view(b).setUint32(b.length - 8, 2, true);
     expect(reason(b)).toBe("CursorMismatch");
+  });
+});
+
+/** A list holding one Arc: cx, cy, inner, outer, start, end. */
+function arcBytes(floats: number[], rgba: number): Uint8Array {
+  const b = new Uint8Array(HEADER + 4 + 4 * floats.length + 4);
+  const v = view(b);
+  [0x5949564f, 0, 1, floats.length, 1].forEach((w, i) => setWord(b, i, w));
+  b[HEADER] = 31;
+  floats.forEach((f, i) => v.setFloat32(HEADER + 4 + 4 * i, f, true));
+  v.setUint32(HEADER + 4 + 4 * floats.length, rgba, true);
+  return b;
+}
+
+describe("arc", () => {
+  it("is read with six floats and a colour, and dumps as Rust does", () => {
+    const list = decode(arcBytes([5, 6, 1, 4, -1.5, 0.03125], 0x2c5282ff));
+    expect(list.ops).toEqual([{ k: "arc", cx: 5, cy: 6, inner: 1, outer: 4, start: -1.5, end: 0.03125, rgba: 0x2c5282ff }]);
+    // 0.03125 is a tie at four decimals: to even, as Rust rounds it
+    expect(dump(list)).toContain("Arc rgba=#2C5282FF c=(5.00,6.00) r=(1.00,4.00) a=(-1.5000,0.0312)");
+  });
+
+  it("is refused when the floats run short", () => {
+    expect(reason(arcBytes([5, 6, 1, 4, 0], 1))).toBe("CursorMismatch");
   });
 });

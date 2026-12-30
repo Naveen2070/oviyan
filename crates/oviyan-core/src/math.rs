@@ -1,6 +1,18 @@
 //! The only place transcendental maths is called. Going through `libm` gives the same result on
 //! every target (Linux, macOS, WASM); the platform libm can differ in the last digit.
 
+pub fn sin(x: f64) -> f64 {
+    libm::sin(x)
+}
+
+pub fn cos(x: f64) -> f64 {
+    libm::cos(x)
+}
+
+pub fn atan2(y: f64, x: f64) -> f64 {
+    libm::atan2(y, x)
+}
+
 pub fn log10(x: f64) -> f64 {
     libm::log10(x)
 }

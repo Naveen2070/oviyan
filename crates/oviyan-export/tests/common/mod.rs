@@ -99,6 +99,12 @@ fn tag(op: &Op) -> Option<&'static str> {
             Some(if dot { "circle" } else { "polyline" })
         }
         Op::Polygon { points, .. } => (points.len() >= 6).then_some("polygon"),
+        Op::Arc {
+            r_outer,
+            start,
+            end,
+            ..
+        } => (*r_outer > 0.0 && end > start).then_some("path"),
         Op::Text { text, .. } => (!text.is_empty()).then_some("text"),
         Op::ClipRect { .. } | Op::Restore => None,
     }

@@ -1,6 +1,7 @@
 use crate::escape::{colour, num, text};
 use crate::{ExportError, Options, Part};
 use oviyan_core::dl::{Decoded, Op, decode};
+use oviyan_core::math;
 
 /// Writes the parts, in order, as one SVG string. Every part is validated first; on any error
 /// nothing is returned. See `docs/svg-export.md`.
@@ -183,6 +184,15 @@ impl Writer<'_> {
                     ..
                 } => self.polyline(*stroke_w, *rgba, flags & 1 != 0, points),
                 Op::Polygon { rgba, points } => self.polygon(*rgba, points),
+                Op::Arc {
+                    cx,
+                    cy,
+                    r_inner,
+                    r_outer,
+                    start,
+                    end,
+                    rgba,
+                } => self.arc([*cx, *cy], [*r_inner, *r_outer], [*start, *end], *rgba),
                 Op::Text {
                     x,
                     y,
@@ -254,6 +264,56 @@ impl Writer<'_> {
         self.body.push_str(" points=\"");
         self.points(p);
         self.body.push_str("\"/>\n");
+    }
+
+    /// A ring slice as a path; a sweep over half a turn is two arcs, since one cannot close a
+    /// circle. The web writer does the same sums, so both write the same bytes.
+    fn arc(
+        &mut self,
+        [cx, cy]: [f32; 2],
+        [inner, outer]: [f32; 2],
+        [start, end]: [f32; 2],
+        rgba: u32,
+    ) {
+        let sweep = f64::from(end) - f64::from(start);
+        if outer <= 0.0 || sweep <= 0.0 {
+            return;
+        }
+        let parts: u8 = if sweep > core::f64::consts::PI { 2 } else { 1 };
+        let at = |r: f32, i: u8| {
+            let a = f64::from(start) + sweep * f64::from(i) / f64::from(parts);
+            [
+                (f64::from(cx) + f64::from(r) * math::cos(a)) as f32,
+                (f64::from(cy) + f64::from(r) * math::sin(a)) as f32,
+            ]
+        };
+        self.body.push_str("<path");
+        self.paint("fill", rgba);
+        self.body.push_str(" d=\"M");
+        self.points(&at(outer, 0));
+        for i in 1..=parts {
+            self.arc_to(outer, '1', at(outer, i));
+        }
+        self.body.push('L');
+        if inner > 0.0 {
+            self.points(&at(inner, parts));
+            for i in (0..parts).rev() {
+                self.arc_to(inner, '0', at(inner, i));
+            }
+        } else {
+            self.points(&[cx, cy]);
+        }
+        self.body.push_str("Z\"/>\n");
+    }
+
+    /// One SVG arc command of radius `r` to `to`; `sweep` is '1' clockwise.
+    fn arc_to(&mut self, r: f32, sweep: char, to: [f32; 2]) {
+        self.body.push('A');
+        self.points(&[r, r]);
+        self.body.push_str(" 0 0 ");
+        self.body.push(sweep);
+        self.body.push(' ');
+        self.points(&to);
     }
 
     /// `x,y` pairs separated by spaces.

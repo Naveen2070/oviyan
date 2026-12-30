@@ -14,18 +14,21 @@ Every list is one contiguous block in logical CSS pixels (`y` pointing down):
 4. **Ints** — `4 * n_ints` bytes (`0xRRGGBBAA` colors, counts, byte offsets, flags).
 5. **Text blob** — UTF-8 string bytes referenced by `(text_off, text_len)`, 4-byte aligned.
 
-## The 6 v0 opcodes
+## The v0 opcodes
 
 Version `0` intentionally freezes a minimal instruction set:
 
-| Opcode     | Code | What it draws                                                                              |
-| ---------- | ---- | ------------------------------------------------------------------------------------------ |
-| `ClipRect` | `3`  | Pushes a rectangular clip (`x, y, w, h`).                                                  |
-| `Restore`  | `4`  | Pops the latest clip; every list must stay balanced.                                       |
-| `FillRect` | `10` | Filled rectangle (`x, y, w, h, radius`) used for bars, backgrounds, and legend swatches.   |
-| `Line`     | `20` | Single segment (`x0, y0, x1, y1, stroke_w`) used for axes, ticks, and gridlines.           |
-| `Polyline` | `27` | Connected path (`stroke_w`, `2 * count` coordinates) for downsampled series lines.         |
-| `Text`     | `30` | Label (`x, y, size`, alignment, and text direction flags) referencing the UTF-8 text blob. |
+| Opcode      | Code | What it draws                                                                                           |
+| ----------- | ---- | ------------------------------------------------------------------------------------------------------- |
+| `ClipRect`  | `3`  | Pushes a rectangular clip (`x, y, w, h`).                                                               |
+| `Restore`   | `4`  | Pops the latest clip; every list must stay balanced.                                                    |
+| `FillRect`  | `10` | Filled rectangle (`x, y, w, h, radius`) used for bars, backgrounds, and legend swatches.                |
+| `RectBatch` | `12` | Many rectangles, each with its own colour, used for scatter dots and heatmap cells.                     |
+| `Line`      | `20` | Single segment (`x0, y0, x1, y1, stroke_w`) used for axes, ticks, and gridlines.                        |
+| `Polyline`  | `27` | Connected path (`stroke_w`, `2 * count` coordinates) for downsampled series lines.                      |
+| `Polygon`   | `28` | Filled closed path, used for area fills.                                                                |
+| `Text`      | `30` | Label (`x, y, size`, alignment, and text direction flags) referencing the UTF-8 text blob.              |
+| `Arc`       | `31` | Filled slice of a ring or disc (`cx, cy, r_inner, r_outer, start, end`), used for pie and donut charts. |
 
 ## Safety & validation
 

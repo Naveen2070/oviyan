@@ -3,11 +3,16 @@ import type { DisplayList, Op } from "./reader.ts";
 
 /** Rust's `{:.2}`: an exact tie rounds to even (`toFixed` rounds it up), and never "-0.00". */
 export function fmt2(v: number): string {
+  return fixed(v, 2);
+}
+
+function fixed(v: number, places: number): string {
   const abs = Math.abs(v);
-  const scaled = abs * 100; // exact for any f32
+  const unit = 10 ** places;
+  const scaled = abs * unit; // exact for any f32
   const low = Math.floor(scaled);
-  const text = scaled - low === 0.5 ? ((low + (low % 2)) / 100).toFixed(2) : abs.toFixed(2);
-  return v < 0 && text !== "0.00" ? `-${text}` : text;
+  const text = scaled - low === 0.5 ? ((low + (low % 2)) / unit).toFixed(places) : abs.toFixed(places);
+  return v < 0 && /[1-9]/.test(text) ? `-${text}` : text;
 }
 
 const rgbaText = (v: number) => `#${v.toString(16).toUpperCase().padStart(8, "0")}`;
@@ -52,6 +57,8 @@ function line(op: Op): string {
       const pts = pairs(op.points);
       return `Polygon rgba=${rgbaText(op.rgba)} n=${pts.length} pts=${pts.join(" ")}`;
     }
+    case "arc":
+      return `Arc rgba=${rgbaText(op.rgba)} c=(${fmt2(op.cx)},${fmt2(op.cy)}) r=(${fmt2(op.inner)},${fmt2(op.outer)}) a=(${fixed(op.start, 4)},${fixed(op.end, 4)})`;
     case "text": {
       const h = named(["left", "center", "right"], op.flags & 3);
       const v = named(["top", "middle", "baseline", "bottom"], (op.flags >> 2) & 3);

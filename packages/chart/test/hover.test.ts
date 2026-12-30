@@ -471,3 +471,18 @@ describe("pie", () => {
     expect(formatX).not.toHaveBeenCalled();
   });
 });
+
+describe("pie tooltip percent", () => {
+  it("shows 1% for a value that is exactly 1% of the total", async () => {
+    const t = await setup();
+    const box = t.dom.container();
+    t.fillBox(
+      box as unknown as HTMLElement,
+      { mode: "grouped", x: 0, px: 0, py: 0, nearest: 0, hits: [{ series: 0, name: "b", color: "#000", kind: "pie", index: 1, x: 0, y: 1, px: 0, py: 0, share: Math.fround(0.01) }] },
+      {},
+      { axis: "value", index: 0 },
+      [],
+    );
+    expect(text(box)).toContain("(1%)");
+  });
+});

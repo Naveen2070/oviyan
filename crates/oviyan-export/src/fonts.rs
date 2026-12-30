@@ -114,6 +114,17 @@ impl FontSet {
         Ok(())
     }
 
+    /// Ascent and descent (both positive, in font units) of the first font, which place every
+    /// baseline.
+    pub(crate) fn ascent_descent(&self) -> (f32, f32) {
+        self.faces
+            .first()
+            .and_then(|f| f.font.metrics().hhea_line.as_ref())
+            .map(|line| (line.ascender.to_f32().abs(), line.descender.to_f32().abs()))
+            .filter(|(a, d)| a + d > 0.0)
+            .unwrap_or((0.8, 0.2))
+    }
+
     /// The label in left to right drawing order, and the first character no font covers.
     /// `label` must be normalised. Spaces are runs of their own.
     pub(crate) fn runs<'a>(&self, label: &'a str) -> (Vec<Run<'a>>, Option<char>) {

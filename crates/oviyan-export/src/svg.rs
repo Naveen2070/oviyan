@@ -1,11 +1,41 @@
 use crate::escape::{colour, num, text};
 use crate::{ExportError, Options, Part};
+#[cfg(feature = "png")]
+use crate::{FontSet, escape::normalise};
 use oviyan_core::dl::{Decoded, Op, decode};
 use oviyan_core::math;
+
+/// The most SVG text handed to the drawing library.
+#[cfg(feature = "png")]
+const MAX_RASTER_SVG: usize = 64 * 1024 * 1024;
 
 /// Writes the parts, in order, as one SVG string. Every part is validated first; on any error
 /// nothing is returned. See `docs/svg-export.md`.
 pub fn svg(parts: &[Part], options: &Options) -> Result<String, ExportError> {
+    write(
+        parts,
+        options,
+        #[cfg(feature = "png")]
+        None,
+    )
+}
+
+/// The SVG that PNG and PDF are made from: every label is placed run by run, one `<text>` per
+/// font, because the drawing library mixes two fonts in one element wrongly.
+#[cfg(feature = "png")]
+pub(crate) fn raster_svg(
+    parts: &[Part],
+    options: &Options,
+    fonts: &FontSet,
+) -> Result<String, ExportError> {
+    write(parts, options, Some(fonts))
+}
+
+fn write(
+    parts: &[Part],
+    options: &Options,
+    #[cfg(feature = "png")] fonts: Option<&FontSet>,
+) -> Result<String, ExportError> {
     check_options(options)?;
     let decoded = parts
         .iter()
@@ -40,9 +70,17 @@ pub fn svg(parts: &[Part], options: &Options) -> Result<String, ExportError> {
         defs: String::new(),
         body: String::new(),
         clips: 0,
+        #[cfg(feature = "png")]
+        fonts,
+        #[cfg(feature = "png")]
+        failed: None,
     };
     for (p, d) in parts.iter().zip(&decoded) {
         w_.part(p, d);
+    }
+    #[cfg(feature = "png")]
+    if let Some(e) = w_.failed.take() {
+        return Err(e);
     }
 
     let (mut ws, mut hs) = (String::new(), String::new());
@@ -74,6 +112,11 @@ struct Writer<'a> {
     defs: String,
     body: String,
     clips: u32,
+    /// Set for PNG and PDF: the fonts that place each label.
+    #[cfg(feature = "png")]
+    fonts: Option<&'a FontSet>,
+    #[cfg(feature = "png")]
+    failed: Option<ExportError>,
 }
 
 impl Writer<'_> {
@@ -129,6 +172,11 @@ impl Writer<'_> {
         }
         let mut depth = 0usize;
         for op in &d.ops {
+            #[cfg(feature = "png")]
+            if self.fonts.is_some() && self.body.len() + self.defs.len() > MAX_RASTER_SVG {
+                self.failed = Some(ExportError::TooLarge);
+                break;
+            }
             match op {
                 Op::ClipRect { x, y, w, h } => {
                     self.open_clip(*x, *y, *w, *h);
@@ -332,6 +380,10 @@ impl Writer<'_> {
         if s.is_empty() {
             return;
         }
+        #[cfg(feature = "png")]
+        if let Some(fonts) = self.fonts {
+            return self.runs(fonts, [x, y], size, rgba, flags, s);
+        }
         let dir = (flags >> 4) & 3;
         let rtl = dir == 2;
         // text-anchor start and end flip under direction rtl; keep the physical edge
@@ -365,5 +417,167 @@ impl Writer<'_> {
         self.body.push_str(" xml:space=\"preserve\">");
         text(s, &mut self.body);
         self.body.push_str("</text>\n");
+    }
+
+    /// One `<text>` per run, placed by the widths the fonts measure. Anchors are the physical
+    /// left edge: the drawing library ignores `direction`.
+    #[cfg(feature = "png")]
+    fn runs(
+        &mut self,
+        fonts: &FontSet,
+        [x, y]: [f32; 2],
+        size: f32,
+        rgba: u32,
+        flags: u32,
+        label: &str,
+    ) {
+        let label = normalise(label);
+        let (runs, missing) = fonts.runs(&label);
+        if let Some(c) = missing {
+            self.failed.get_or_insert(ExportError::MissingGlyph(c));
+            return;
+        }
+        let width: f32 = runs.iter().map(|r| r.width_em).sum::<f32>() * size;
+        let mut x = x - width
+            * match flags & 3 {
+                1 => 0.5,
+                2 => 1.0,
+                _ => 0.0,
+            };
+        let (a, d) = fonts.ascent_descent();
+        let n = a + d;
+        let y = y + size
+            * match (flags >> 2) & 3 {
+                0 => a / n,
+                1 => (a - d) / (2.0 * n),
+                2 => 0.0,
+                _ => -d / n,
+            };
+        for run in runs {
+            if !run.text.chars().all(char::is_whitespace) {
+                self.body.push_str("<text");
+                self.attr("x", x);
+                self.attr("y", y);
+                self.attr("font-size", size);
+                self.body
+                    .push_str(&format!(" font-family=\"f{}\"", run.font));
+                self.paint("fill", rgba);
+                self.body.push_str(
+                    " text-anchor=\"start\" dominant-baseline=\"alphabetic\" xml:space=\"preserve\">",
+                );
+                // marks keep brackets and other neutrals right to left when the library reorders
+                let mark = if run.rtl { "\u{200f}" } else { "" };
+                self.body.push_str(mark);
+                text(run.text, &mut self.body);
+                self.body.push_str(mark);
+                self.body.push_str("</text>\n");
+            }
+            x += run.width_em * size;
+        }
+    }
+}
+
+#[cfg(all(test, feature = "png"))]
+mod raster_tests {
+    use super::*;
+    use oviyan_core::dl::Builder;
+    use oviyan_core::dl::ops::{HAlign, VAlign};
+
+    fn list(label: &str, h: HAlign, v: VAlign) -> Vec<u8> {
+        let mut b = Builder::new();
+        b.reset(200.0, 60.0, 1.0);
+        b.text(100.0, 30.0, 20.0, 0x000000FF, 0, h, v, label);
+        b.finish().to_owned()
+    }
+
+    fn draw(list: &[u8], fonts: &FontSet) -> Result<String, ExportError> {
+        let part = Part {
+            list,
+            x: 0.0,
+            y: 0.0,
+            clip: None,
+        };
+        raster_svg(&[part], &Options::default(), fonts)
+    }
+
+    /// The value of `name` in every `<text>` element.
+    fn attrs(svg: &str, name: &str) -> Vec<String> {
+        svg.split("<text")
+            .skip(1)
+            .map(|t| {
+                let head = &t[..t.find('>').unwrap()];
+                let from = head.find(&format!(" {name}=\"")).unwrap() + name.len() + 3;
+                head[from..].split('"').next().unwrap().to_string()
+            })
+            .collect()
+    }
+
+    fn arabic() -> FontSet {
+        let mut f = FontSet::new();
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/chart/e2e/fixtures"
+        );
+        f.add(std::fs::read(format!("{dir}/noto-arabic.ttf")).unwrap())
+            .unwrap();
+        f
+    }
+
+    #[test]
+    fn each_vertical_alignment_moves_the_baseline_by_the_first_fonts_metrics() {
+        let fonts = FontSet::new();
+        let (a, d) = fonts.ascent_descent();
+        let n = a + d;
+        for (v, shift) in [
+            (VAlign::Top, 20.0 * a / n),
+            (VAlign::Middle, 20.0 * (a - d) / (2.0 * n)),
+            (VAlign::Baseline, 0.0),
+            (VAlign::Bottom, -20.0 * d / n),
+        ] {
+            let svg = draw(&list("Hi", HAlign::Left, v), &fonts).unwrap();
+            let y: f32 = attrs(&svg, "y")[0].parse().unwrap();
+            assert!((y - (30.0 + shift)).abs() < 0.01, "{y} {shift}");
+            assert_eq!(attrs(&svg, "dominant-baseline"), ["alphabetic"]);
+        }
+    }
+
+    #[test]
+    fn a_mixed_label_is_one_text_element_per_run_placed_from_its_own_width() {
+        let fonts = arabic();
+        let label = "Sensor \u{633}\u{646}\u{633}\u{648}\u{631}";
+        let svg = draw(&list(label, HAlign::Center, VAlign::Middle), &fonts).unwrap();
+        assert!(!svg.contains("<tspan"));
+        assert_eq!(attrs(&svg, "font-family"), ["f0", "f2"]);
+        assert_eq!(attrs(&svg, "text-anchor"), ["start", "start"]);
+        for t in svg.split("<text").skip(1) {
+            assert!(!t[..t.find('>').unwrap()].contains("direction"), "{t}");
+        }
+        let x: f32 = attrs(&svg, "x")[0].parse().unwrap();
+        let width = oviyan_core::text::TextMeasurer::measure(&fonts, label, 20.0);
+        assert!((x - (100.0 - width / 2.0)).abs() < 0.01, "{x} {width}");
+    }
+
+    #[test]
+    fn markup_is_escaped_and_a_missing_glyph_is_an_error() {
+        let fonts = FontSet::new();
+        let svg = draw(&list("<&\"", HAlign::Left, VAlign::Middle), &fonts).unwrap();
+        assert!(svg.contains("&lt;&amp;&quot;"), "{svg}");
+        assert_eq!(
+            draw(&list("a\u{1f44d}", HAlign::Left, VAlign::Middle), &fonts),
+            Err(ExportError::MissingGlyph('\u{1f44d}'))
+        );
+    }
+
+    #[test]
+    fn the_public_writer_is_unchanged() {
+        let list = include_bytes!("../../oviyan-core/tests/golden/line_basic.bin");
+        let part = Part {
+            list,
+            x: 0.0,
+            y: 0.0,
+            clip: None,
+        };
+        let golden = include_str!("../tests/golden/line_basic.svg").replace("\r\n", "\n");
+        assert_eq!(svg(&[part], &Options::default()).unwrap(), golden);
     }
 }

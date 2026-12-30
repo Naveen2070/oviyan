@@ -42,6 +42,7 @@ jobs:
           tool: wasm-pack@0.15.0
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy -p oviyan-export --all-features --all-targets -- -D warnings
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint:md
       # the type checks read the built engine and packages
@@ -64,10 +65,13 @@ jobs:
           targets: wasm32-unknown-unknown
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy -p oviyan-export --all-features --all-targets -- -D warnings
       # the cfg(wasm32) WasmSeries bindings are not compiled by the native steps
       - run: cargo check -p oviyan-ffi --target wasm32-unknown-unknown
         if: matrix.os == 'ubuntu-latest'
       - run: cargo test --workspace
+      # PNG and PDF are behind features the workspace run leaves off
+      - run: cargo test -p oviyan-export --all-features
       - run: cargo test --release -p oviyan-core
 
   web:

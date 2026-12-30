@@ -58,5 +58,8 @@ jobs:
       # keep in step with rust-version in Cargo.toml
       - run: rustup toolchain install 1.88.0 --profile minimal --target wasm32-unknown-unknown
       # the libraries only, as a user builds them: test dependencies may need a newer compiler
-      - run: cargo +1.88.0 check --workspace --locked
+      # oviyan-export declares 1.89 (its PNG library needs it), checked below
+      - run: cargo +1.88.0 check --workspace --exclude oviyan-export --locked
       - run: cargo +1.88.0 check -p oviyan-ffi --locked --target wasm32-unknown-unknown
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: cargo +1.89.0 check -p oviyan-export --all-features --locked

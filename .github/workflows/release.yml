@@ -48,7 +48,7 @@ jobs:
           tool: wasm-pack@0.15.0
       - run: node scripts/check-release.mjs
       # packages and compiles the crates as crates.io will, uploading nothing
-      - run: cargo publish --dry-run --locked -p oviyan-core -p oviyan-export -p oviyan-ffi
+      - run: cargo publish --dry-run --locked --all-features -p oviyan-core -p oviyan-export -p oviyan-ffi
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:wasm
       - run: pnpm build

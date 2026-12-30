@@ -17,7 +17,8 @@ let text = svg(&parts, &Options::default())?;
 - A `Part` is a display list with a position and an optional clip. You place the parts; a chart with a legend is two lists (chart and legend).
 - `Options` sets `font_family` (pass the family the lists were measured with), `id_prefix` (so several SVGs in one page do not collide) and `size`.
 - Errors are `ExportError::Decode`, `InvalidOption` and `BadSize`; nothing is produced on error.
-- The SVG holds text, not glyph paths, so the viewer's fonts decide the shapes. Font embedding, PNG and PDF are not included yet.
+- The SVG holds text, not glyph paths, so the viewer's fonts decide the shapes. Font embedding is not included.
+- PNG and PDF are behind the `png` and `pdf` features (Rust 1.89): `png(..)` and `pdf(..)` draw the same lists with the fonts of a `FontSet`. PDF text is saved as shapes. See the [export notes](https://github.com/Naveen2070/oviyan/blob/main/docs/svg-export.md#png-and-pdf).
 
 Try it: `cargo run -p oviyan-export --example svg -- --demo legend-grid -o chart.svg` (from the repository).
 

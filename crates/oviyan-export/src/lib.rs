@@ -1,4 +1,5 @@
-//! Headless SVG exporter for Oviyan display lists (PNG and PDF come later).
+//! Headless SVG, PNG and PDF export of Oviyan display lists (the last two behind the `png` and
+//! `pdf` features).
 //!
 //! `svg` replays finished display lists into one SVG string by the rules of
 //! `docs/web-draw-semantics.md`; `docs/svg-export.md` lists the differences.

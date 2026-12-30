@@ -840,7 +840,11 @@ mod raster_tests {
             label_bytes: 0,
         };
         let points: Vec<f32> = (0..1_200_000)
-            .flat_map(|i| [50.0, if i % 2 == 0 { 50.0 } else { 1.0e9 }])
+            .flat_map(|i| match i % 4 {
+                0 => [10.0, 50.0],
+                2 => [90.0, 50.0],
+                _ => [50.0, 1.0e9],
+            })
             .collect();
         w.polyline(1.0, 0xff, false, &points);
         assert_eq!(w.failed, Some(ExportError::TooLarge));

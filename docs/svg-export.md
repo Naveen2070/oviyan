@@ -58,7 +58,8 @@ let page = pdf(&parts, &Options::default(), &fonts)?;
 - **Widths.** `FontSet` is a `TextMeasurer`. Lists laid out with it get the widths that are drawn.
 - **Size.** A PNG is the picture size times `scale`, with a transparent background. A PDF page is the picture size at 96 dpi (1 pixel is 0.75 point).
 - **PDF text** is outlines: it cannot be selected, searched or read by a screen reader, and files are about twice as large as with real text.
-- **Limits**, each `TooLarge`: a font file over 32 MB, SVG text over 64 MB, more than 64,000,000 pixels, a PDF page side over 14,400 points, more than 256 KiB of label text in one picture, more than 4 clips open at once.
+- **Limits**, each `TooLarge`: a font file over 32 MB; SVG text over 64 MB; a PNG over 64,000,000 pixels or 32,767 on one side; a PDF page side over 14,400 points; a picture side over 1,000,000 pixels; a label over 4 KiB, or more than 64 KiB of labels in one picture; a font size over 1,024 drawn pixels; an arc reaching far outside the picture; more than 4 clips open at once; in a PNG, clips times pixels over 2,000,000,000. A part placed more than 1,000,000 pixels away is `BadSize`.
+- **Values far off the chart.** Lines and areas are cut a little outside the picture, so one wild value on a pinned axis draws like it does in a browser.
 - **Speed.** The worst case measured, a 1000 x 1000 cell heatmap at 1920 x 1080, took 2.4 s and 231 MB at its peak on a desktop PC.
 - **Not drawn or not exact:** colour emoji fonts do not draw; letters do not join across two fonts inside one word; a variable font may measure slightly differently from how it draws. Each line is laid out left to right, as on a left to right web page.
 

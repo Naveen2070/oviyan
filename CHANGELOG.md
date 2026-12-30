@@ -6,6 +6,8 @@ All notable changes to Oviyan are listed here. The format follows [Keep a Change
 
 ### Added
 
+- Pie and donut charts: `type: 'pie'` with `names` and `innerRadius`, percentage labels with leader lines, small slices gathered into `Other`, a legend entry per slice and a tooltip with value and share. A pie is the only series of its chart (error 24). The wasm API version is 15.
+- `Arc` (opcode 31) in the display list, so a list with a pie needs a reader of the same version ([ADR 0024](docs/adr/0024-arc-opcode.md)).
 - Heatmap charts: `type: 'heatmap'` with `columns`, `rows` and `colorScale` (sequential or diverging), a colour key and a tooltip per cell. A grid too fine for the plot is merged into blocks of their mean. A heatmap is the only series of its chart (error 23). The wasm API version is 14. On a desktop PC, 700 x 700 cells redraw in about 50 to 130 ms.
 - The web player draws a large batch of solid rectangles as one image where the picture is the same to the pixel.
 - Candlestick charts: `type: 'candlestick'` with `open`, `high`, `low` and `y` (the close), drawn as candles or, with `style: 'ohlc'`, as OHLC bars. Dense data is merged into one candle per 4 pixels. A candlestick shares a chart with lines only (error 22). The wasm API version is 13.

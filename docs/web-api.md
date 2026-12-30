@@ -24,7 +24,7 @@ Decisions behind this page are in [`docs/adr/`](adr/), 0002 to 0019.
 export type CreationMode = 'deferred' | 'async' | 'sync';
 
 export interface Series {
-  type: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick' | 'heatmap';
+  type: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick' | 'heatmap' | 'pie';
   id?: string; // the series key for hiddenSeries; 1 to 256 UTF-16 units, not starting with '#', unique; default '#' and the 0-based index
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'
@@ -38,6 +38,8 @@ export interface Series {
   columns?: number; // heatmap, required: cells in one row of y
   rows?: string[] | { start: number; step: number }; // heatmap: names top down, or positions bottom up
   colorScale?: { type?: 'sequential' | 'diverging'; min?: number; max?: number; center?: number }; // heatmap only
+  names?: string[]; // pie, required: one unique name per value
+  innerRadius?: number; // pie only: the hole, 0 (default) to 0.9 of the radius
   yAxis?: number; // index into yAxis, default 0
 }
 
@@ -88,11 +90,11 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick' | 'heatmap'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
+  kind: 'line' | 'area' | 'bar' | 'scatter' | 'candlestick' | 'heatmap' | 'pie'; // the mark: a 12 x 3 line, or a 12 x 8 filled box for the others
 }
 
 export interface ChartOptions {
-  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x; candlesticks mix with lines only; a heatmap is alone
+  series: Series[]; // up to 32 series, any mix of line, area, bar and scatter; bar series share one x; candlesticks mix with lines only; a heatmap or a pie is alone
   xAxis?: XAxis;
   yAxis?: YAxis[]; // 1 to 4
   colorAxisUnits?: boolean; // default false
@@ -189,6 +191,18 @@ A `heatmap` series draws a grid of coloured cells. `y` holds the grid row by row
 - **Cells show values by colour only.** The numbers appear in the tooltip and in the key's labels, so give readers who cannot tell the colours apart a tooltip.
 - There is no zoom or pan: `viewport` changes nothing, and the wheel and a drag scroll the page.
 - On a desktop PC in Chromium, a chart of 700 x 700 cells redraws in about 50 to 130 ms, and one of 1000 x 1000 cells, merged, in about 35 to 70 ms. A browser without `OffscreenCanvas` fills each cell separately and takes around a second at those sizes.
+
+### Pie
+
+A `pie` series draws one slice for each value of `y`, clockwise from 12 o'clock in input order. `innerRadius` above 0 (up to 0.9) makes a donut. A pie is the only series of its chart (error 24 `PieMix`).
+
+- `names` gives one unique name per value, at most 512 names of at most 256 bytes each. `x`, `xAxis.categories` and `xAxis.type` do not apply and are rejected; `yAxis`, `color` and `colorAxisUnits` are ignored.
+- A value that is not finite or not above 0 has no slice. When two or more values are each under 2% of the total, they are drawn as one slice `Other` at the end; a value named `Other` joins them.
+- Colours follow the series palette in slice order; `Other` is grey.
+- Each slice has a label `name (23%)` outside it with a leader line. A label that would overlap a larger slice's label is left out, and a chart too small for labels has none. The legend and the tooltip still name every slice.
+- The legend has one entry per slice and is shown also for one slice unless `legend: false`. A click hides or shows a slice, and `hiddenSeries` holds **slice names**. Shares are of the visible total.
+- A hover hit is a slice: `series` and `x` are its number, `y` its value, `share` its part of the visible total (0 to 1) and `index` the position of its value in `y`. For `Other`, `y` is the sum and `index` the first value in it.
+- There is no zoom or pan.
 
 ### Bars
 
@@ -348,7 +362,7 @@ interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap" | "pie";
   index: number; // of a merged candle, its first row
   x: number;
   y: number; // of a candle, its close
@@ -359,6 +373,7 @@ interface HoverHit {
   row?: string | number; // row, column, count, min and max: heatmap hits only
   column?: string | number;
   count?: number; // values in the block, 1 for one cell
+  share?: number; // pie hits only: 0 to 1
   min?: number;
   max?: number;
   px: number;
@@ -658,15 +673,15 @@ TypeScript writes it and `oviyan-ffi` decodes it. Each record is:
 
 Little-endian, no padding. An empty blob is valid.
 
-| Tag | Option                                | Value                                                                                                                                                                                                                                                                                                                                            | When absent                                                                                                                          |
-| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                                                                                                                                                                                                                                                                                  | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour                      |
-| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar, 4 names an axis, 8 an area, 16 a scatter, 32 a candlestick, 64 OHLC bars, 128 a heatmap, which takes no colour or axis), `u32` colour (0 when absent), with flag 4 a `u8` axis index, with flag 32 a `u32` falling colour, then the name in UTF-8. The web package sets flag 4 only for an index above 0 | no series, axis 0                                                                                                                    |
-| 3   | Point limit                           | `u32`, length 4                                                                                                                                                                                                                                                                                                                                  | 10,000,000                                                                                                                           |
-| 4   | One y axis; repeated, in axis order   | `u8` flags (1 has a min, 2 has a max, 4 right side), `f32` min, `f32` max (0 when absent), then the unit in UTF-8                                                                                                                                                                                                                                | one left axis                                                                                                                        |
-| 5   | Coloured units                        | `u8`, 0 or 1, length 1                                                                                                                                                                                                                                                                                                                           | 0                                                                                                                                    |
-| 6   | Legend                                | `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32` size (grid height or side width, 0 for the default), length 6                                                                                                                                                                                                     | no legend. The web package writes it when its rules above show one                                                                   |
-| 7   | Time axis                             | `u8`, 1, length 1                                                                                                                                                                                                                                                                                                                                | a linear x axis. The host callbacks `offset` and `formatTick` cross as `WasmChart.set_offset` and `set_format_tick`, not in the blob |
+| Tag | Option                                | Value                                                                                                                                                                                                                                                                                                                                                                        | When absent                                                                                                                          |
+| --- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Series colour                         | `u32` as `0xRRGGBBAA`, length 4                                                                                                                                                                                                                                                                                                                                              | the core default `line_rgba` (`0x2C5282FF`). Decoded, no longer written: a series record carries its own colour                      |
+| 2   | One series; repeated, in series order | `u8` flags (1 has a colour, 2 is a bar, 4 names an axis, 8 an area, 16 a scatter, 32 a candlestick, 64 OHLC bars, 128 a heatmap, 128 with 2 a pie, neither of which takes a colour or axis), `u32` colour (0 when absent), with flag 4 a `u8` axis index, with flag 32 a `u32` falling colour, then the name in UTF-8. The web package sets flag 4 only for an index above 0 | no series, axis 0                                                                                                                    |
+| 3   | Point limit                           | `u32`, length 4                                                                                                                                                                                                                                                                                                                                                              | 10,000,000                                                                                                                           |
+| 4   | One y axis; repeated, in axis order   | `u8` flags (1 has a min, 2 has a max, 4 right side), `f32` min, `f32` max (0 when absent), then the unit in UTF-8                                                                                                                                                                                                                                                            | one left axis                                                                                                                        |
+| 5   | Coloured units                        | `u8`, 0 or 1, length 1                                                                                                                                                                                                                                                                                                                                                       | 0                                                                                                                                    |
+| 6   | Legend                                | `u8` position (0 bottom, 1 left, 2 right), `u8` layout (0 grid, 1 line), `f32` size (grid height or side width, 0 for the default), length 6                                                                                                                                                                                                                                 | no legend. The web package writes it when its rules above show one                                                                   |
+| 7   | Time axis                             | `u8`, 1, length 1                                                                                                                                                                                                                                                                                                                                                            | a linear x axis. The host callbacks `offset` and `formatTick` cross as `WasmChart.set_offset` and `set_format_tick`, not in the blob |
 
 Example, one unnamed line series coloured `#2C5282`:
 

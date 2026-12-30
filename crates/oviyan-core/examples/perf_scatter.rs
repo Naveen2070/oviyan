@@ -37,6 +37,7 @@ fn main() {
         axis: 0,
         candles: None,
         heat: None,
+        pie: None,
     }];
     let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
     let m = FixedWidth::default();

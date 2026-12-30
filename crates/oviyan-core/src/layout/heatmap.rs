@@ -570,6 +570,7 @@ mod tests {
             axis: 0,
             candles: None,
             heat: Some(h),
+            pie: None,
         }
     }
 
@@ -913,11 +914,13 @@ mod tests {
         let line = Series {
             kind: SeriesKind::Line,
             heat: None,
+            pie: None,
             ..series(heat(&data))
         };
         assert_eq!(err(&[line, series(heat(&data))], &[]), HeatmapMix);
         let bare = Series {
             heat: None,
+            pie: None,
             ..series(heat(&data))
         };
         assert_eq!(err(&[bare], &[]), LengthMismatch);

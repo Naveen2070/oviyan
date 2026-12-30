@@ -190,6 +190,7 @@ fn plain<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         axis: 0,
         candles: None,
         heat: None,
+        pie: None,
     }
 }
 
@@ -497,6 +498,7 @@ fn part<'a>(kind: SeriesKind, x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         axis: 0,
         candles: None,
         heat: None,
+        pie: None,
     }
 }
 
@@ -800,6 +802,7 @@ fn area_chart(ys: &[Vec<f32>]) -> Vec<u8> {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         })
         .collect();
     let (mut b, mut s) = (Builder::new(), LineScratch::default());
@@ -844,6 +847,7 @@ fn scatter_basic() {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         },
         Series {
             x: oviyan_core::Xs::Slice(&x),
@@ -856,6 +860,7 @@ fn scatter_basic() {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         },
         Series {
             x: oviyan_core::Xs::Slice(&line_x),
@@ -868,6 +873,7 @@ fn scatter_basic() {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         },
     ];
     assert_golden!("scatter_basic", mixed_chart(&small(1.0), &series, &[]));
@@ -909,6 +915,7 @@ fn candlestick_basic() {
                 ohlc: false,
             }),
             heat: None,
+            pie: None,
         },
         Series {
             x: Xs::Slice(&x),
@@ -921,6 +928,7 @@ fn candlestick_basic() {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         },
     ];
     assert_golden!("candlestick_basic", mixed_chart(&small(1.0), &series, &[]));
@@ -954,6 +962,7 @@ fn heatmap_basic() {
             dy: 1.0,
             scale: ColorScale::default(),
         }),
+        pie: None,
     }];
     let cfg = ChartConfig {
         legend: Some(Legend::default()),
@@ -972,4 +981,45 @@ fn heatmap_basic() {
     )
     .unwrap();
     assert_golden!("heatmap_basic", b.finish().to_owned());
+}
+
+#[test]
+fn pie_basic() {
+    use oviyan_core::layout::Legend;
+    use oviyan_core::layout::pie::Pie;
+    // a donut with one slice hidden and two gathered into Other
+    let values = [50.0, 40.0, 8.0, 1.0, 1.0];
+    let series = [Series {
+        x: Xs::Slice(&[]),
+        y: &values,
+        pyr: None,
+        rgba: None,
+        name: "supply",
+        visible: true,
+        kind: SeriesKind::Pie,
+        axis: 0,
+        candles: None,
+        heat: None,
+        pie: Some(Pie {
+            inner: 0.6,
+            hidden: &["Grid"],
+        }),
+    }];
+    let cfg = ChartConfig {
+        legend: Some(Legend::default()),
+        ..small(1.0)
+    };
+    let (mut b, mut l) = (Builder::new(), Builder::new());
+    oviyan_core::layout::chart::build(
+        &cfg,
+        &series,
+        &["Solar", "Grid", "Diesel", "Wind", "Biogas"],
+        false,
+        &FixedWidth::default(),
+        &mut LineScratch::default(),
+        &mut b,
+        &mut l,
+    )
+    .unwrap();
+    assert_golden!("pie_basic", b.finish().to_owned());
 }

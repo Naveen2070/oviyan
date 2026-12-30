@@ -527,7 +527,8 @@ pub fn hit_test(frame: &HitFrame, series: &[Series], px: f32, py: f32, mode: Hit
             | SeriesKind::Area
             | SeriesKind::Scatter
             | SeriesKind::Candlestick
-            | SeriesKind::Heatmap => None,
+            | SeriesKind::Heatmap
+            | SeriesKind::Pie => None,
         };
         // grouped lines must lie within reach of the anchor column
         let near_anchor = |c: &Cand| match (mode, anchor_px) {
@@ -622,6 +623,7 @@ mod tests {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         }
     }
     fn line<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {

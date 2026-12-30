@@ -23,6 +23,7 @@ fn series<'a>(x: &'a [f64], y: &'a [f32]) -> Series<'a> {
         axis: 0,
         candles: None,
         heat: None,
+        pie: None,
     }
 }
 

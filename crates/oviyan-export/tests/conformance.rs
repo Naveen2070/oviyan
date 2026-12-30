@@ -421,3 +421,33 @@ fn a_rect_batch_writes_what_the_same_rects_one_by_one_write() {
     });
     assert_eq!(export(&batch), export(&single));
 }
+
+#[test]
+fn arcs_become_paths() {
+    use core::f32::consts::{FRAC_PI_2, PI};
+    let bytes = build(400.0, 300.0, |b| {
+        b.arc(100.0, 100.0, 0.0, 50.0, -FRAC_PI_2, 0.0, 0x2C5282FF);
+        b.arc(100.0, 100.0, 25.0, 50.0, -FRAC_PI_2, FRAC_PI_2, 0x2C5282FF);
+        b.arc(
+            100.0,
+            100.0,
+            0.0,
+            50.0,
+            -FRAC_PI_2,
+            PI + FRAC_PI_2,
+            0x2C5282FF,
+        );
+        b.arc(333.25, 217.5, 61.7, 402.9, 0.3, 5.1, 0x2C5282FF);
+        b.arc(100.0, 100.0, 0.0, 0.0, 0.0, 1.0, 0x2C5282FF);
+        b.arc(100.0, 100.0, 0.0, 50.0, 1.0, 1.0, 0x2C5282FF);
+    });
+    let out = export(&bytes);
+    let paths: Vec<&str> = out.lines().filter(|l| l.starts_with("<path")).collect();
+    let want = [
+        "<path fill=\"#2c5282\" d=\"M100,50A50,50 0 0 1 150,100L100,100Z\"/>",
+        "<path fill=\"#2c5282\" d=\"M100,50A50,50 0 0 1 150,100A50,50 0 0 1 100,150L100,125A25,25 0 0 0 125,100A25,25 0 0 0 100,75Z\"/>",
+        "<path fill=\"#2c5282\" d=\"M100,50A50,50 0 0 1 100,150A50,50 0 0 1 100,50L100,100Z\"/>",
+        "<path fill=\"#2c5282\" d=\"M718.16,336.57A402.9,402.9 0 0 1 -31,389.69A402.9,402.9 0 0 1 485.54,-155.51L356.57,160.38A61.7,61.7 0 0 0 277.47,243.87A61.7,61.7 0 0 0 392.19,235.73Z\"/>",
+    ];
+    assert_eq!(paths, want);
+}

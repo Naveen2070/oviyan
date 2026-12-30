@@ -20,6 +20,7 @@ How the Canvas 2D player (`packages/chart/src/player.ts`) draws a [display list]
 | `Polyline`  | round joins; round caps when flag bit 0 is set, otherwise butt; skipped with fewer than 2 points or zero width                                                                                                                                                                                              |
 | `Polygon`   | the closed path filled with `rgba`, nonzero rule; skipped with fewer than 3 points                                                                                                                                                                                                                          |
 | `Text`      | font `"{size}px {family}"`, the same string used to measure; default family `sans-serif`                                                                                                                                                                                                                    |
+| `Arc`       | the outer arc clockwise, then the inner arc back (a line to the centre when `r_inner` is 0), closed and filled; skipped when `r_outer <= 0` or `end <= start`                                                                                                                                               |
 
 - `dash_id` other than 0 draws solid.
 - A `Polyline` of two equal points with round caps draws a filled circle whose diameter is the stroke width. The overlay uses it for hover markers.

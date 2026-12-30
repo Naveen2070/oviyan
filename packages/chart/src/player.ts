@@ -162,6 +162,16 @@ export function draw(ctx: CanvasRenderingContext2D, list: DisplayList, dpr: numb
         ctx.fill();
         break;
       }
+      case "arc":
+        if (op.outer <= 0 || op.end <= op.start) break;
+        ctx.fillStyle = css(op.rgba);
+        ctx.beginPath();
+        ctx.arc(op.cx, op.cy, op.outer, op.start, op.end);
+        if (op.inner > 0) ctx.arc(op.cx, op.cy, op.inner, op.end, op.start, true);
+        else ctx.lineTo(op.cx, op.cy);
+        ctx.closePath();
+        ctx.fill();
+        break;
       case "text":
         ctx.fillStyle = css(op.rgba);
         ctx.font = fontCss(fontFamily, op.size);

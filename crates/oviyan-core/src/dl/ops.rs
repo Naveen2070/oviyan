@@ -19,6 +19,7 @@ pub const OP_LINE: u8 = 20;
 pub const OP_POLYLINE: u8 = 27;
 pub const OP_POLYGON: u8 = 28;
 pub const OP_TEXT: u8 = 30;
+pub const OP_ARC: u8 = 31;
 
 /// Polyline flags bit 0.
 pub const POLY_ROUND_CAPS: u32 = 1;
@@ -82,6 +83,7 @@ pub const OPS: &[OpSpec] = &[
     op(OP_POLYLINE, "Polyline", 1, 4, true),
     op(OP_POLYGON, "Polygon", 0, 2, true),
     op(OP_TEXT, "Text", 3, 5, false),
+    op(OP_ARC, "Arc", 6, 1, false),
 ];
 
 pub fn spec(code: u8) -> Option<&'static OpSpec> {

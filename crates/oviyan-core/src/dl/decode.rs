@@ -60,6 +60,15 @@ pub enum Op {
         rgba: u32,
         points: Vec<f32>,
     },
+    Arc {
+        cx: f32,
+        cy: f32,
+        r_inner: f32,
+        r_outer: f32,
+        start: f32,
+        end: f32,
+        rgba: u32,
+    },
     Text {
         x: f32,
         y: f32,
@@ -220,6 +229,15 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, DecodeError> {
             (OP_POLYGON, points, &[_, rgba]) => Op::Polygon {
                 rgba,
                 points: points.to_vec(),
+            },
+            (OP_ARC, &[cx, cy, r_inner, r_outer, start, end], &[rgba]) => Op::Arc {
+                cx,
+                cy,
+                r_inner,
+                r_outer,
+                start,
+                end,
+                rgba,
             },
             (OP_TEXT, &[x, y, size], &[rgba, font_id, off, len, flags]) => {
                 let (off, len) = (off as usize, len as usize);
@@ -783,5 +801,47 @@ mod tests {
         assert_eq!(decode(&bytes), Err(DecodeError::CursorMismatch));
         set_word(&mut bytes, i0, u32::MAX);
         assert_eq!(decode(&bytes), Err(DecodeError::CursorMismatch));
+    }
+
+    #[test]
+    fn an_arc_round_trips_with_its_limits() {
+        use core::f32::consts::TAU;
+        let mut b = Builder::new();
+        b.reset(10.0, 10.0, 1.0);
+        b.arc(5.0, 6.0, 1.0, 4.0, -1.0, 2.0, 0x2C5282FF);
+        b.arc(5.0, 6.0, -1.0, -2.0, 0.0, 9.0, 1);
+        b.arc(5.0, 6.0, 8.0, 4.0, 0.0, 1.0, 2);
+        let ops = decode(b.finish().bytes).unwrap().ops;
+        let arc = |r_inner, r_outer, start, end, rgba| Op::Arc {
+            cx: 5.0,
+            cy: 6.0,
+            r_inner,
+            r_outer,
+            start,
+            end,
+            rgba,
+        };
+        let want = [
+            arc(1.0, 4.0, -1.0, 2.0, 0x2C5282FF),
+            arc(0.0, 0.0, 0.0, TAU, 1),
+            arc(4.0, 4.0, 0.0, 1.0, 2),
+        ];
+        assert_eq!(ops, want);
+    }
+
+    #[test]
+    fn a_bad_arc_is_dropped() {
+        for [cx, r, start, end] in [
+            [f32::NAN, 1.0, 0.0, 1.0],
+            [0.0, f32::INFINITY, 0.0, 1.0],
+            [0.0, 1.0, 1.0, 0.5],
+        ] {
+            let mut b = Builder::new();
+            b.reset(10.0, 10.0, 1.0);
+            b.arc(cx, 0.0, 0.0, r, start, end, 1);
+            let list = decode(b.finish().bytes).unwrap();
+            assert!(list.ops.is_empty());
+            assert_ne!(list.header.flags & crate::dl::ops::FLAG_DROPPED_OPS, 0);
+        }
     }
 }

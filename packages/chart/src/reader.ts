@@ -10,6 +10,7 @@ export type Op =
   | { k: "line"; x0: number; y0: number; x1: number; y1: number; width: number; rgba: number; dash: number }
   | { k: "polyline"; width: number; rgba: number; dash: number; flags: number; points: Float32Array }
   | { k: "polygon"; rgba: number; points: Float32Array }
+  | { k: "arc"; cx: number; cy: number; inner: number; outer: number; start: number; end: number; rgba: number }
   | { k: "text"; x: number; y: number; size: number; rgba: number; font: number; flags: number; text: string };
 
 export interface Header {
@@ -52,7 +53,7 @@ export class DecodeError extends Error {
 const HEADER_BYTES = 48;
 const MAGIC = 0x5949564f; // "OVIY", little-endian
 const VERSION = 0;
-const [CLIP, RESTORE, FILL_RECT, RECT_BATCH, LINE, POLYLINE, POLYGON, TEXT] = [3, 4, 10, 12, 20, 27, 28, 30];
+const [CLIP, RESTORE, FILL_RECT, RECT_BATCH, LINE, POLYLINE, POLYGON, TEXT, ARC] = [3, 4, 10, 12, 20, 27, 28, 30, 31];
 /** [floats, ints] per opcode; a polyline or polygon adds two floats per point, a rect batch four floats and one int per rectangle. */
 const OPERANDS: Record<number, [number, number]> = {
   [CLIP]: [4, 0],
@@ -63,6 +64,7 @@ const OPERANDS: Record<number, [number, number]> = {
   [POLYLINE]: [1, 4],
   [POLYGON]: [0, 2],
   [TEXT]: [3, 5],
+  [ARC]: [6, 1],
 };
 const align4 = (n: number) => n + ((4 - (n % 4)) % 4);
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -152,6 +154,9 @@ export function decode(bytes: Uint8Array): DisplayList {
         ops.push({ k: "polygon", rgba: int(1), points });
         break;
       }
+      case ARC:
+        ops.push({ k: "arc", cx: f(0), cy: f(1), inner: f(2), outer: f(3), start: f(4), end: f(5), rgba: int(0) });
+        break;
       case TEXT: {
         const off = int(2);
         const len = int(3);

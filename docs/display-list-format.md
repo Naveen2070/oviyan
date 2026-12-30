@@ -33,18 +33,19 @@ Flag bits: `1<<0` EMPTY_VIEWPORT, `1<<1` HAD_GAPS, `1<<2` CLAMPED, `1<<3` TRUNCA
 
 ## Opcodes
 
-| Opcode    | Value | Floats                              | Ints                                     |
-| --------- | ----- | ----------------------------------- | ---------------------------------------- |
-| ClipRect  | 3     | x, y, w, h                          | none                                     |
-| Restore   | 4     | none                                | none                                     |
-| FillRect  | 10    | x, y, w, h, radius                  | rgba                                     |
-| RectBatch | 12    | radius, then `4*count` x,y,w,h      | count (first int), then `count` rgba     |
-| Line      | 20    | x0, y0, x1, y1, stroke_w            | rgba, dash_id                            |
-| Polyline  | 27    | stroke_w, then `2*count` x,y values | count (first int), rgba, dash_id, flags  |
-| Polygon   | 28    | `2*count` x,y values                | count (first int), rgba                  |
-| Text      | 30    | x, y, size                          | rgba, font_id, text_off, text_len, flags |
+| Opcode    | Value | Floats                               | Ints                                     |
+| --------- | ----- | ------------------------------------ | ---------------------------------------- |
+| ClipRect  | 3     | x, y, w, h                           | none                                     |
+| Restore   | 4     | none                                 | none                                     |
+| FillRect  | 10    | x, y, w, h, radius                   | rgba                                     |
+| RectBatch | 12    | radius, then `4*count` x,y,w,h       | count (first int), then `count` rgba     |
+| Line      | 20    | x0, y0, x1, y1, stroke_w             | rgba, dash_id                            |
+| Polyline  | 27    | stroke_w, then `2*count` x,y values  | count (first int), rgba, dash_id, flags  |
+| Polygon   | 28    | `2*count` x,y values                 | count (first int), rgba                  |
+| Text      | 30    | x, y, size                           | rgba, font_id, text_off, text_len, flags |
+| Arc       | 31    | cx, cy, r_inner, r_outer, start, end | rgba                                     |
 
-- Opcode numbers are frozen for v0. v0 emits only these eight.
+- Opcode numbers are frozen for v0. v0 emits only these nine.
 - `Polyline`, `Polygon` and `RectBatch` are the variable-length opcodes: a `Polyline` consumes `1 + 2*count` floats, a `Polygon` `2*count`, a `RectBatch` `1 + 4*count` floats and `1 + count` ints. `Polyline` flags: bit 0 = round caps. A one-point run is stored as two identical points with round caps.
 - `rgba` is `0xRRGGBBAA`. `dash_id` 0 means solid; there is no dash table in v0.
 - The builder stores a finite negative `radius`, `stroke_w` or text `size` as 0; a non-finite one drops the op and sets DROPPED_OPS.
@@ -64,6 +65,7 @@ A reader validates first (version, length, opcode operand counts, clip balance, 
 - **Short polylines:** a `Polyline` with fewer than 2 points is accepted by the reader; players must skip it. The builder never writes one.
 - **Rect batches:** each rectangle is drawn like a `FillRect` with the batch's radius and its own colour. The builder never writes an empty one.
 - **Polygons:** filled with the nonzero rule, closed from the last point to the first. One with fewer than 3 points is accepted and skipped.
+- **Arcs:** a slice of a ring, or of a disc when `r_inner` is 0. Angles are in radians, 0 is +x and they grow clockwise. The builder writes `0 <= r_inner <= r_outer` and `0 <= end - start <= 2π`. A reader checks none of these ranges; a player draws nothing when `r_outer <= 0` or `end <= start`.
 - **Out-of-range text flags:** a player falls back to Left for horizontal align 3 and Auto for direction 3; the 2-bit vertical field has no out-of-range value. The disassembler prints the raw number.
 
 ## Lifetime

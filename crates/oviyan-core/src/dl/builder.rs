@@ -113,6 +113,31 @@ impl Builder {
         self.push(OP_RESTORE, &[], &[]);
     }
 
+    /// A slice of a ring, clockwise from `start` to `end` in radians (0 is +x). Radii are clamped
+    /// to 0 or more, the inner one to the outer, and the sweep to one turn. A non-finite value or
+    /// `end < start` drops the op.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arc(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        r_inner: f32,
+        r_outer: f32,
+        start: f32,
+        end: f32,
+        rgba: u32,
+    ) {
+        use core::f32::consts::TAU;
+        // checked here too: the clamps below would hide a non-finite radius or end
+        if ![r_inner, r_outer, start, end].iter().all(|v| v.is_finite()) || end < start {
+            return self.drop_op();
+        }
+        let r_outer = non_neg(r_outer);
+        let r_inner = non_neg(r_inner).min(r_outer);
+        let end = if end - start > TAU { start + TAU } else { end };
+        self.push(OP_ARC, &[cx, cy, r_inner, r_outer, start, end], &[rgba]);
+    }
+
     /// Negative `w`/`h` are normalised so the stored `w, h >= 0`.
     pub fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, rgba: u32) {
         let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };

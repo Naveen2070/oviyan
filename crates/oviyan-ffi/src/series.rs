@@ -69,6 +69,8 @@ pub(crate) struct Series {
     candles: Option<CandleData>,
     /// Of a heatmap series; it then holds the values and `y` is empty.
     heat: Option<HeatGrid>,
+    /// Of a pie series, the hole as a fraction of the radius.
+    pub inner: f32,
 }
 
 /// A heatmap's values with where its cells sit and how they are coloured.

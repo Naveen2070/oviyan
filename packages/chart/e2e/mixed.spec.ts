@@ -328,3 +328,19 @@ test("a large heatmap has the same pixels with and without the image shortcut", 
   expect((await pixels("s1")) === (await pixels("s2"))).toBe(true);
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });
+
+test("pie slices take their colours and the donut's hole is empty", async ({ page }) => {
+  // two equal halves: the first on the right, the second on the left
+  await make(page, "p1", { series: [{ type: "pie", names: ["a", "b"], y: [1, 1], innerRadius: 0.6 }], legend: false });
+  const { out } = await scan(page, "p1", [
+    [0x2c, 0x52, 0x82],
+    [0xd9, 0x62, 0x1e],
+  ]);
+  expect(out[0]!.runs[0]![0]).toBeGreaterThanOrEqual(259);
+  expect(out[1]!.runs[0]![0]).toBeLessThan(259);
+  const centre = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>("#p1 canvas")!;
+    return c.getContext("2d")!.getImageData(c.width / 2, c.height / 2, 1, 1).data[3];
+  });
+  expect(centre).toBe(0);
+});

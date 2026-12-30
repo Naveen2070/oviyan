@@ -783,3 +783,11 @@ test("draws a heatmap and exports its cells", async ({ page }) => {
   expect(svg).toContain("#08519c");
   expect(await errors(page)).toEqual([]);
 });
+
+test("draws a pie and exports its slices", async ({ page }) => {
+  await drawn(page, { series: [{ type: "pie", names: ["Solar", "Grid"], y: [3, 1] }] });
+  const svg = await page.evaluate(() => window.contract.toSvg("probe"));
+  expect(svg).toContain('<path fill="#2c5282"');
+  expect(svg).toContain('<path fill="#d9621e"');
+  expect(await errors(page)).toEqual([]);
+});

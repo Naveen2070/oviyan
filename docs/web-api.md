@@ -639,6 +639,7 @@ Without the entry the build still succeeds, but the chart stays blank and report
 | 21   | `BarXMismatch`         | Bar series of one chart do not share one x.                                                                   |
 | 22   | `CandlestickMix`       | A bar, area or scatter series cannot share a chart with a candlestick.                                        |
 | 23   | `HeatmapMix`           | A heatmap cannot share a chart with another series.                                                           |
+| 24   | `PieMix`               | A pie cannot share a chart with another series.                                                               |
 | 1000 | `HostCallbackFailed`   | A host callback threw. Raised by TypeScript, at most once per build.                                          |
 | 1001 | `ChartEngineCrashed`   | The WASM module failed to load or trapped. Raised by TypeScript.                                              |
 | 1002 | `InvalidOption`        | An option has an invalid value, or a viewport request is invalid; the message names it. Raised by TypeScript. |

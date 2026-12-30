@@ -111,7 +111,10 @@ function heatData({ columns, x, rows, colorScale = {} }: Series): NonNullable<Bu
  * callback threw.
  */
 function toData(options: ChartOptions, failed: (what: string) => void): BuildData {
-  const { series, xAxis, yAxis, colorAxisUnits, maxPoints } = options;
+  const { series, xAxis, maxPoints } = options;
+  const pie = series[0]!.type === "pie" ? series[0] : undefined;
+  // a pie has no axes, so what was said about them is not sent
+  const { yAxis, colorAxisUnits } = pie ? ({} as ChartOptions) : options;
   const category = isCategory(options); // a category axis sends no x for any series: the engine builds the index
   const time = xAxis?.type === "time";
   const { offset, formatTick } = timeHooks(options, failed);
@@ -120,6 +123,7 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
     const y = floats(s.y);
     // a heatmap's x places columns, not values: nothing to send as x
     if (s.type === "heatmap") return { x: new Float64Array(0), y, heat: heatData(s) };
+    if (s.type === "pie") return { x: new Float64Array(0), y, pie: { inner: s.innerRadius ?? 0 } };
     const candles = s.type === "candlestick" ? { open: floats(s.open!), high: floats(s.high!), low: floats(s.low!) } : undefined;
     const x = category
       ? new Float64Array(0)
@@ -133,7 +137,8 @@ function toData(options: ChartOptions, failed: (what: string) => void): BuildDat
     return { x: dx ? { start: (x as Float64Array)[0]!, step: dx } : x, y, candles };
   });
   const blob = encodeOptions(series, maxPoints, yAxis, colorAxisUnits, resolveLegend(options), time);
-  return { series: data, blob, labels: category ? encodeLabels(xAxis?.categories ?? []) : undefined, offset, formatTick };
+  const names = pie ? pie.names : category ? (xAxis?.categories ?? []) : undefined;
+  return { series: data, blob, labels: names && encodeLabels(names), offset, formatTick };
 }
 
 /**
@@ -344,9 +349,12 @@ class Chart implements ChartHandle, groups.GroupMember {
   /** A viewer's toggle or solo, read from the drawn state. */
   #toggleSeries(index: number, solo: boolean): void {
     const options = this.#options;
-    if (this.#destroyed || !options || !(index >= 0 && index < options.series.length)) return;
-    const keys = options.series.map(keyOf);
-    const shown = (i: number): boolean => i >= 32 || ((this.#builtMask >>> i) & 1) === 0;
+    if (this.#destroyed || !options) return;
+    // a pie toggles its slices, keyed by name; anything else its series
+    const pie = options.series[0]!.type === "pie";
+    const keys = pie ? this.#items.map((item) => item.id) : options.series.map(keyOf);
+    if (!(index >= 0 && index < keys.length)) return;
+    const shown = (i: number): boolean => (pie ? this.#items[i]!.visible : i >= 32 || ((this.#builtMask >>> i) & 1) === 0);
     const visible = keys.filter((_, i) => shown(i));
     const key = keys[index]!;
     const now = this.#effective(options);
@@ -510,9 +518,10 @@ class Chart implements ChartHandle, groups.GroupMember {
     return this.#group === undefined ? this.#request : groups.get(this.#group);
   }
 
-  /** A heatmap has no x window: it takes no request, joins no group and sends no viewport event. */
+  /** A heatmap or a pie has no x window: it takes no request, joins no group and sends no viewport event. */
   get #flat(): boolean {
-    return (this.#options ?? this.#initial)?.series[0]?.type === "heatmap";
+    const type = (this.#options ?? this.#initial)?.series[0]?.type;
+    return type === "heatmap" || type === "pie";
   }
 
   #setReq(request: Request | null, final = true): void {
@@ -707,6 +716,8 @@ class Chart implements ChartHandle, groups.GroupMember {
       this.#drawn = true;
       const mask = this.#maskOf(options);
       this.#bridge.setHidden(mask);
+      const pie = options.series[0]!.type === "pie";
+      this.#bridge.setHiddenSlices(pie ? this.#effective(options) : []);
       const used = this.#sendWindow(this.#bridge, mask);
       const built = this.#bridge.build(cssWidth, cssHeight, dpr);
       this.#view = built.view;
@@ -757,13 +768,13 @@ class Chart implements ChartHandle, groups.GroupMember {
           fontFamily,
           rects: built.legend!.rects,
           visible: built.items.map((item) => item.visible),
-          toggle: settings.toggle !== false && options.series.length > 1,
+          toggle: settings.toggle !== false && (pie ? built.items.length : options.series.length) > 1,
           onToggle: (i, solo) => this.#toggleSeries(i, solo),
         });
       } else {
         this.#removeLegend();
       }
-      this.#items = built.items.map((item, i) => ({ ...item, id: keyOf(options.series[i]!, i) }));
+      this.#items = built.items.map((item, i) => ({ ...item, id: pie ? item.name : keyOf(options.series[i]!, i) }));
       this.#own = {
         drawn: [
           options.width === undefined ? cssWidth : undefined,

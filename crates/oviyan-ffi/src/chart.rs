@@ -108,6 +108,18 @@ impl WasmChart {
         )
     }
 
+    /// The hole of the pie series added last, as a fraction of its radius (0 to 0.9, checked by
+    /// `build`). 0, or a `ConfigError` code without a pie series. Its slice names are sent with
+    /// `set_labels`.
+    pub fn set_pie(&mut self, inner: f32) -> u32 {
+        self.engine.set_pie(inner)
+    }
+
+    /// The names of the pie slices not drawn, as for `set_labels`; kept until the next call.
+    pub fn set_hidden_slices(&mut self, joined: &str, offsets: &[u32]) -> u32 {
+        self.engine.set_hidden_slices(joined, offsets)
+    }
+
     /// The names of a heatmap's rows, as for `set_labels`; an empty list for numbered rows.
     /// Columns are named with `set_labels`.
     pub fn set_row_labels(&mut self, joined: &str, offsets: &[u32]) -> u32 {
@@ -273,7 +285,7 @@ impl WasmChart {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar, 2 area, 3 scatter, 4 candlestick).
+    /// 1 bar, 2 area, 3 scatter, 4 candlestick, 5 heatmap, 6 pie).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.engine.legend_meta()
     }

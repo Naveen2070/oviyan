@@ -35,11 +35,15 @@ const div = (text: string, style: Record<string, string> = {}): HTMLElement => {
   return e;
 };
 
-/** Replaces the box's content: a bold x line, then a swatch, name and value for each hit. */
+/** The percent rule of the slice labels (crates/oviyan-core/src/layout/pie.rs). */
+const percent = (share: number) => (share < 0.01 ? "<1%" : `${Math.floor(share * 100 + 0.5)}%`);
+
+/** Replaces the box's content: a bold x line (a pie's slice name), then a swatch, name and value for each hit. */
 export function fillBox(box: HTMLElement, event: HoverEvent, tooltip: TooltipOptions, ctx: HoverContext, units: (string | undefined)[]): void {
   const [fx, fy] = [tooltip.formatX ?? defaultFormatX, tooltip.formatY ?? defaultFormatY];
   box.replaceChildren(
-    div(fx(event.x, ctx), { fontWeight: "bold" }),
+    // a pie has no x: its header is the slice
+    div(event.hits[0]?.share === undefined ? fx(event.x, ctx) : event.hits[0].name, { fontWeight: "bold" }),
     ...event.hits.map((h) => {
       const line = div("");
       const swatch = document.createElement("span");
@@ -50,7 +54,9 @@ export function fillBox(box: HTMLElement, event: HoverEvent, tooltip: TooltipOpt
       const block = (h.count ?? 1) > 1 ? ` (min ${value(h.min!)}, max ${value(h.max!)}, ${h.count} cells)` : "";
       const row = typeof h.row === "number" ? defaultFormatY(h.row, { name: h.name, index: h.series }) : h.row;
       text.textContent =
-        row !== undefined
+        h.share !== undefined
+          ? `${value(h.y)} (${percent(h.share)})`
+          : row !== undefined
           ? `${row}: ${value(h.y)}${block}`
           : h.open === undefined
             ? `${h.name}: ${value(h.y)}`

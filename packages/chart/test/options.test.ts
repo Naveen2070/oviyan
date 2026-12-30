@@ -207,7 +207,7 @@ describe("checkOptions", () => {
     ["a NaN legend height", { ...line, legend: { height: NaN } }, "legend.height"],
     ["a legend width as text", { ...line, legend: { position: "left", width: "5" } }, "legend.width"],
     ["null entry", { series: [null] }, "series"],
-    ["unknown type", series({ type: "pie" }), "type"],
+    ["unknown type", series({ type: "radar" }), "type"],
     ["missing y", series({ y: undefined }), "y"],
     ["x not an array", series({ x: 5 }), "x"],
     ["bad colour", series({ color: "red" }), "color"],
@@ -412,8 +412,8 @@ describe("area series", () => {
   });
 
   it("is named when the type is wrong", () => {
-    const wrong = { series: [{ type: "pie", y: [1] }] } as unknown as ChartOptions;
-    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar', 'scatter', 'candlestick' or 'heatmap'");
+    const wrong = { series: [{ type: "radar", y: [1] }] } as unknown as ChartOptions;
+    expect(checkOptions(wrong)).toBe("series[0].type must be 'line', 'area', 'bar', 'scatter', 'candlestick', 'heatmap' or 'pie'");
   });
 
   it("sets flag 8", () => {
@@ -505,5 +505,49 @@ describe("heatmap", () => {
     const many = Array.from({ length: 513 }, String);
     expect(check({ columns: 513, y: new Array(513).fill(1) }, { xAxis: { categories: many } })).toContain("512");
     expect(check({ columns: 1, y: new Array(513).fill(1), rows: many })).toContain("512");
+  });
+});
+
+describe("pie", () => {
+  const pie = (extra: object = {}) =>
+    [{ type: "pie", names: ["a", "b"], y: [3, 1], ...extra }] as unknown as ChartOptions["series"];
+  const check = (extra: object = {}, more: object = {}) => checkOptions({ series: pie(extra), ...more } as ChartOptions);
+
+  it("writes flag 130 with no colour or axis", () => {
+    const blob = encodeOptions(pie({ name: "p", color: "#010203", yAxis: 1 }));
+    expect(Array.from(blob)).toEqual([2, 0, 6, 0, 0, 0, 130, 0, 0, 0, 0, 112]);
+  });
+
+  it("has a legend also for one slice, unless legend is false", () => {
+    expect(resolveLegend({ series: pie({ names: ["a"], y: [1] }) })).toEqual({});
+    expect(resolveLegend({ series: pie(), legend: { position: "left" } })).toEqual({ position: "left" });
+    expect(resolveLegend({ series: pie(), legend: false })).toBeUndefined();
+  });
+
+  it("accepts names, a hole, and ignores what only axes use", () => {
+    expect(check()).toBeNull();
+    expect(check({ innerRadius: 0.9, color: "red", yAxis: 9, open: "x" }, { yAxis: [], colorAxisUnits: "yes" })).toBeNull();
+    expect(checkOptions({ series: pie({ names: [], y: [] }) })).toBeNull();
+  });
+
+  it.each([
+    [{ names: undefined }, ".names"],
+    [{ names: ["a"] }, ".names"],
+    [{ names: ["a", "a"] }, ".names"],
+    [{ names: ["a", 2] }, ".names"],
+    [{ names: ["a", "é".repeat(129)] }, ".names"],
+    [{ innerRadius: -0.1 }, ".innerRadius"],
+    [{ innerRadius: 0.91 }, ".innerRadius"],
+    [{ innerRadius: NaN }, ".innerRadius"],
+    [{ x: [0, 1] }, ".x"],
+    [{ y: "12" }, ".y"],
+  ])("rejects %j", (extra, at) => expect(check(extra)).toContain("series[0]" + at));
+
+  it("rejects more than 512 names, a second series and x axis settings", () => {
+    const names = Array.from({ length: 513 }, String);
+    expect(check({ names, y: names.map(() => 1) })).toContain(".names");
+    expect(checkOptions({ series: [...pie(), { type: "line", y: [1] }] })).toContain("pie");
+    expect(check({}, { xAxis: { categories: ["a", "b"] } })).toContain("xAxis");
+    expect(check({}, { xAxis: { type: "value" } })).toContain("xAxis");
   });
 });

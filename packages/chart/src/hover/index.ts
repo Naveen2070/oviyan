@@ -82,9 +82,11 @@ export function attachHover(
       const [series, index, x, y, px, py, open, high, low, rows] = result.hits.subarray(i, i + 10);
       const s = d.series[series];
       const candle = s.kind === "candlestick" ? { open, high, low, rows } : undefined;
+      // a pie slice has its share in the open slot
+      const slice = s.kind === "pie" ? { share: open } : undefined;
       // a heatmap's high, low and rows are its block's max, min and count
       const cell = d.heat && { ...cellOf(d, index), min: low, max: high, count: rows };
-      hits.push({ series, name: s.name, color: css(s.color), kind: s.kind, index, x, y, px, py, ...candle, ...cell });
+      hits.push({ series, name: s.name, color: css(s.color), kind: s.kind, index, x, y, px, py, ...candle, ...cell, ...slice });
     }
     const anchor = hits[Math.max(result.nearest, 0)];
     const event: HoverEvent = { mode: mode ? "solo" : "grouped", x: anchor.x, px: pos.x, py: pos.y, hits, nearest: result.nearest };

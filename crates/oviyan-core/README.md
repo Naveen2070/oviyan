@@ -60,6 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         axis: 0,
         candles: None,
         heat: None,
+        pie: None,
     }];
     let config = ChartConfig {
         width: 480.0,

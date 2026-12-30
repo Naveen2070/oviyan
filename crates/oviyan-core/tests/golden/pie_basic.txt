@@ -1,0 +1,13 @@
+version 0
+size 320.00x158.00 dpr 1.00
+flags 0x00000000
+counts ops=9 floats=44 ints=21 text=24
+Arc rgba=#2C5282FF c=(160.00,79.00) r=(30.60,51.00) a=(-1.5708,3.6652)
+Arc rgba=#0A9E86FF c=(160.00,79.00) r=(30.60,51.00) a=(3.6652,4.5029)
+Arc rgba=#A0AEC0FF c=(160.00,79.00) r=(30.60,51.00) a=(4.5029,4.7124)
+Line x0=185.50 y0=123.17 x1=189.50 y1=130.10 w=1.00 rgba=#4A5568FF dash=0
+Line x0=189.50 y0=130.10 x1=197.50 y1=130.10 w=1.00 rgba=#4A5568FF dash=0
+Text x=201.50 y=130.10 size=12.00 rgba=#1A202CFF font=0 align=left/middle dir=auto "Sol… (83%)"
+Line x0=130.02 y0=37.74 x1=125.32 y1=31.27 w=1.00 rgba=#4A5568FF dash=0
+Line x0=125.32 y0=31.27 x1=117.32 y1=31.27 w=1.00 rgba=#4A5568FF dash=0
+Text x=113.32 y=31.27 size=12.00 rgba=#1A202CFF font=0 align=right/middle dir=auto "Die… (13%)"

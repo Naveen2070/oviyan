@@ -6,10 +6,12 @@ use super::candle::{CandleMark, draw_candles};
 use super::heatmap::{self, HeatLayout};
 use super::legend::{
     ChartLayout, LegendBox, LegendItem, build_chart, build_chart_prevalidated, compose,
+    legend_items,
 };
 use super::line::{
     AxisLayout, BarSet, Frame, Framed, LineScratch, draw_lines, frame, validate_lines,
 };
+use super::pie::{self, PieLayout};
 use super::scatter::draw_scatter;
 use super::{ChartConfig, PALETTE, Rect, Series, SeriesKind, validate_view, widen};
 use crate::dl::Builder;
@@ -28,6 +30,7 @@ pub(crate) enum Route {
     PureBar,
     Mixed,
     Heatmap,
+    Pie,
 }
 
 /// Which layout a chart takes. All series count, hidden ones too.
@@ -35,6 +38,9 @@ pub(crate) fn route(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Ro
     // first: a heatmap takes none of the other routes' checks
     if series.iter().any(|s| s.kind == SeriesKind::Heatmap) {
         return Route::Heatmap;
+    }
+    if series.iter().any(|s| s.kind == SeriesKind::Pie) {
+        return Route::Pie;
     }
     if series.is_empty() || (labels.is_empty() && series.iter().all(|s| s.kind.is_path())) {
         return Route::PureLine;
@@ -69,6 +75,7 @@ pub enum Laid {
     Bar(BarLayout),
     Mixed(MixedLayout),
     Heatmap(HeatLayout),
+    Pie(PieLayout),
 }
 
 /// The checks that need no data scan (O(series)); the same order as `validate_lines` for a
@@ -77,6 +84,9 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
     use ConfigError::*;
     if route(cfg, series, labels) == Route::Heatmap {
         return validate_heatmap(cfg, series, labels);
+    }
+    if route(cfg, series, labels) == Route::Pie {
+        return validate_pie(cfg, series, labels);
     }
     if route(cfg, series, labels) == Route::PureLine {
         return validate_lines(cfg, series);
@@ -149,6 +159,36 @@ pub fn validate(cfg: &ChartConfig, series: &[Series], labels: &[&str]) -> Result
     }
     if !within_point_budget(series.iter().map(|s| s.y.len()), cfg.max_points) {
         return Err(TooManyItems);
+    }
+    Ok(())
+}
+
+/// A pie stands alone; its labels are the slice names. `y_axes`, the domains and `visible` are
+/// ignored.
+fn validate_pie(cfg: &ChartConfig, series: &[Series], names: &[&str]) -> Result<(), ConfigError> {
+    use ConfigError::*;
+    validate_view(cfg)?;
+    let [s] = series else {
+        return Err(PieMix);
+    };
+    if s.name.len() > MAX_NAME_BYTES {
+        return Err(NameTooLong);
+    }
+    if s.y.len() > MAX_SERIES_LEN || !within_point_budget([s.y.len()], cfg.max_points) {
+        return Err(TooManyItems);
+    }
+    let p = s.pie.ok_or(LengthMismatch)?;
+    if names.len() > MAX_LABELS {
+        return Err(TooManyItems);
+    }
+    if names.len() != s.y.len() {
+        return Err(LengthMismatch);
+    }
+    if names.iter().any(|n| n.len() > MAX_NAME_BYTES) {
+        return Err(NameTooLong);
+    }
+    if !(0.0..=0.9).contains(&p.inner) {
+        return Err(InvalidDomain);
     }
     Ok(())
 }
@@ -240,6 +280,14 @@ pub fn build(
             let h = h.ok_or(ConfigError::LengthMismatch)?;
             Ok(Laid::Heatmap(heatmap::draw(cfg, &h, labels, measurer, b)))
         }
+        Route::Pie => {
+            b.reset(cfg.width, cfg.height, cfg.dpr);
+            legend.reset(0.0, 0.0, cfg.dpr);
+            validate(cfg, series, labels)?;
+            let s = series.first().ok_or(ConfigError::LengthMismatch)?;
+            let p = s.pie.ok_or(ConfigError::LengthMismatch)?;
+            pie::draw(cfg, &p, s.y, labels, measurer, b, legend).map(Laid::Pie)
+        }
         Route::Mixed => {
             b.reset(cfg.width, cfg.height, cfg.dpr);
             legend.reset(0.0, 0.0, cfg.dpr);
@@ -309,47 +357,49 @@ pub fn build(
                     SeriesKind::Bar
                     | SeriesKind::Scatter
                     | SeriesKind::Candlestick
-                    | SeriesKind::Heatmap => 0,
+                    | SeriesKind::Heatmap
+                    | SeriesKind::Pie => 0,
                 })
                 .sum();
             let room = MAX_BARS.saturating_sub(lines.saturating_mul(cfg.width as usize));
             if in_window.saturating_mul(set.members.len()) > room {
                 return Err(ConfigError::TooManyItems);
             }
-            let (mut laid, legend_box, items) = compose(cfg, series, measurer, legend, |c| {
-                let f = match frame(c, series, measurer, b, Some(&set))? {
-                    Framed::Empty(l) => {
-                        return Ok(MixedLayout {
-                            plot: l.plot,
-                            x: l.x,
-                            slot,
-                            axes: l.axes,
-                            x_ticks: l.x_ticks,
-                            // placeholders: `compose` fills the legend and items in below
-                            legend: None,
-                            items: Vec::new(),
-                            dots: Vec::new(),
-                            candles: Vec::new(),
-                        });
-                    }
-                    Framed::Ready(f) => f,
-                };
-                draw_bars(series, &set, &f, b);
-                let candles = draw_candles(series, &f, !labels.is_empty(), b);
-                draw_lines(c, series, &f, scratch, b)?;
-                let dots = draw_scatter(series, &f, b);
-                Ok(MixedLayout {
-                    plot: f.plot,
-                    x: f.x,
-                    slot,
-                    axes: f.axes,
-                    x_ticks: f.x_ticks,
-                    legend: None,
-                    items: Vec::new(),
-                    dots,
-                    candles,
-                })
-            })?;
+            let (mut laid, legend_box, items) =
+                compose(cfg, legend_items(cfg, series), measurer, legend, |c| {
+                    let f = match frame(c, series, measurer, b, Some(&set))? {
+                        Framed::Empty(l) => {
+                            return Ok(MixedLayout {
+                                plot: l.plot,
+                                x: l.x,
+                                slot,
+                                axes: l.axes,
+                                x_ticks: l.x_ticks,
+                                // placeholders: `compose` fills the legend and items in below
+                                legend: None,
+                                items: Vec::new(),
+                                dots: Vec::new(),
+                                candles: Vec::new(),
+                            });
+                        }
+                        Framed::Ready(f) => f,
+                    };
+                    draw_bars(series, &set, &f, b);
+                    let candles = draw_candles(series, &f, !labels.is_empty(), b);
+                    draw_lines(c, series, &f, scratch, b)?;
+                    let dots = draw_scatter(series, &f, b);
+                    Ok(MixedLayout {
+                        plot: f.plot,
+                        x: f.x,
+                        slot,
+                        axes: f.axes,
+                        x_ticks: f.x_ticks,
+                        legend: None,
+                        items: Vec::new(),
+                        dots,
+                        candles,
+                    })
+                })?;
             laid.legend = legend_box;
             laid.items = items;
             Ok(Laid::Mixed(laid))
@@ -413,6 +463,7 @@ mod tests {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         }
     }
 

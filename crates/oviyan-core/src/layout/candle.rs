@@ -381,6 +381,7 @@ mod tests {
                 ohlc: false,
             }),
             heat: None,
+            pie: None,
         }
     }
 
@@ -396,6 +397,7 @@ mod tests {
             axis: 0,
             candles: None,
             heat: None,
+            pie: None,
         }
     }
 

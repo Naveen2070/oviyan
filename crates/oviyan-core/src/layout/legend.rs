@@ -221,7 +221,8 @@ pub fn build_chart_prevalidated(
     b.reset(cfg.width, cfg.height, cfg.dpr);
     legend.reset(0.0, 0.0, cfg.dpr);
     validate_lines(cfg, series)?; // bounds the series count and the names before any work
-    let (lines, legend, items) = compose(cfg, series, measurer, legend, |c| {
+    let items = legend_items(cfg, series);
+    let (lines, legend, items) = compose(cfg, items, measurer, legend, |c| {
         build_lines_prevalidated(c, series, measurer, scratch, b)
     })?;
     Ok(ChartLayout {
@@ -237,12 +238,11 @@ pub fn build_chart_prevalidated(
 /// validated the series.
 pub(crate) fn compose<L>(
     cfg: &ChartConfig,
-    series: &[Series],
+    mut items: Vec<LegendItem>,
     measurer: &dyn TextMeasurer,
     legend: &mut Builder,
     inner: impl FnOnce(&ChartConfig) -> Result<L, ConfigError>,
 ) -> Result<(L, Option<LegendBox>, Vec<LegendItem>), ConfigError> {
-    let mut items = legend_items(cfg, series);
     // with one axis the unit already stands above it
     let units = cfg.y_axes.len() > 1;
     let unit = |item: &'_ LegendItem| {
@@ -303,7 +303,8 @@ pub(crate) fn compose<L>(
             | SeriesKind::Area
             | SeriesKind::Scatter
             | SeriesKind::Candlestick
-            | SeriesKind::Heatmap => BAR_MARK_HEIGHT,
+            | SeriesKind::Heatmap
+            | SeriesKind::Pie => BAR_MARK_HEIGHT,
             SeriesKind::Line => MARK_HEIGHT,
         };
         legend.fill_rect(
@@ -451,6 +452,7 @@ mod tests {
             axis,
             candles: None,
             heat: None,
+            pie: None,
         }
     }
 
@@ -589,7 +591,14 @@ mod tests {
         };
         let cfg = view(640.0, 360.0, Legend::default());
         let mut l = Builder::new();
-        compose(&cfg, &[area], &FixedWidth::default(), &mut l, |_| Ok(())).unwrap();
+        compose(
+            &cfg,
+            legend_items(&cfg, &[area]),
+            &FixedWidth::default(),
+            &mut l,
+            |_| Ok(()),
+        )
+        .unwrap();
         let list = decode(l.finish().bytes).unwrap();
         let mark = list.ops.iter().find_map(|op| match *op {
             Op::FillRect { w, h, .. } => Some((w, h)),
@@ -608,7 +617,7 @@ mod tests {
         let mut l = Builder::new();
         compose(
             &cfg,
-            &[bar, series("b", 0)],
+            legend_items(&cfg, &[bar, series("b", 0)]),
             &FixedWidth::default(),
             &mut l,
             |_| Ok(()),

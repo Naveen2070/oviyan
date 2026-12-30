@@ -92,6 +92,7 @@ fn main() {
                 ohlc: false,
             }),
             heat: None,
+            pie: None,
         }];
         let whole = n as f64;
         for (name, x_domain) in [

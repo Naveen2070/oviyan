@@ -9,6 +9,7 @@ pub mod hit;
 pub mod labels;
 pub mod legend;
 pub mod line;
+pub mod pie;
 pub(crate) mod scatter;
 pub use scatter::DOT_SIZE_PX;
 
@@ -55,6 +56,8 @@ pub enum SeriesKind {
     Candlestick,
     /// A grid of values drawn as colours; `Series::y` is the grid and `Series::heat` the rest.
     Heatmap,
+    /// Slices of a disc or a ring; `Series::y` is the values and `Series::pie` the rest.
+    Pie,
 }
 
 impl SeriesKind {
@@ -136,6 +139,8 @@ pub struct Series<'a> {
     pub candles: Option<candle::Candles<'a>>,
     /// Set for a heatmap series.
     pub heat: Option<heatmap::Heat<'a>>,
+    /// Set for a pie series.
+    pub pie: Option<pie::Pie<'a>>,
 }
 
 /// The colour series `i` is drawn in (its rising colour for a candlestick).

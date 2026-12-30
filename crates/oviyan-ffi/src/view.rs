@@ -6,6 +6,7 @@ use oviyan_core::layout::bar::BarLayout;
 use oviyan_core::layout::chart::MixedLayout;
 use oviyan_core::layout::heatmap::HeatLayout;
 use oviyan_core::layout::line::LineLayout;
+use oviyan_core::layout::pie::PieLayout;
 
 /// Zero everywhere, with no axes, for a failed build and a zero-size build.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -68,6 +69,19 @@ impl View {
         }
     }
 
+    /// No axes at all; the plot is for hover.
+    pub fn of_pie(layout: &PieLayout) -> View {
+        View {
+            plot_left: layout.plot.x,
+            plot_top: layout.plot.y,
+            plot_width: layout.plot.w,
+            plot_height: layout.plot.h,
+            x_min: 0.0,
+            x_max: 1.0,
+            y: Vec::new(),
+        }
+    }
+
     /// No y domain, so a host sees nothing to zoom; the plot and x domain are for hover.
     pub fn of_heatmap(layout: &HeatLayout) -> View {
         View {
@@ -120,6 +134,7 @@ mod tests {
                 axis,
                 candles: None,
                 heat: None,
+                pie: None,
             })
             .collect();
         let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());
@@ -218,6 +233,7 @@ mod tests {
             axis,
             candles: None,
             heat: None,
+            pie: None,
         };
         let series = [mk(SeriesKind::Bar, 0), mk(SeriesKind::Line, 1)];
         let (mut b, mut l, mut s) = (Builder::new(), Builder::new(), LineScratch::default());

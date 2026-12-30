@@ -56,6 +56,7 @@ fn main() {
                 dy: 1.0,
                 scale: ColorScale::default(),
             }),
+            pie: None,
         }];
         let cfg = ChartConfig {
             width,

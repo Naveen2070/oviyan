@@ -3,7 +3,7 @@
 //! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
 //!     [--font-family <name>] -o <file.svg>
 //!
-//! Demos: line, area, scatter, candlestick, heatmap, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
+//! Demos: line, area, scatter, candlestick, heatmap, pie, bar, mixed, legend-line, legend-grid. The widths come from the core's fake
 //! `FixedWidth` measurer, so they match no real font; a real consumer lays its lists out with its
 //! own measurer and passes the family it used.
 
@@ -13,6 +13,7 @@ use oviyan_core::layout::chart::{Laid, build};
 use oviyan_core::layout::heatmap::{ColorScale, Heat, HeatData};
 use oviyan_core::layout::legend::LegendBox;
 use oviyan_core::layout::line::LineScratch;
+use oviyan_core::layout::pie::Pie;
 use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind};
 use oviyan_core::text::FixedWidth;
 use oviyan_export::{Options, Part, svg};
@@ -26,7 +27,7 @@ const REVENUE: [f32; 5] = [30.0, 70.0, 50.0, 90.0, 10.0];
 const TREND: [f32; 5] = [40.0, 45.0, 60.0, 55.0, 80.0];
 
 fn usage() -> String {
-    "usage: svg --demo <line|area|scatter|candlestick|heatmap|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
+    "usage: svg --demo <line|area|scatter|candlestick|heatmap|pie|bar|mixed|legend-line|legend-grid> [--position bottom|left|right] \
      [--font-family <name>] -o <file.svg>"
         .into()
 }
@@ -91,6 +92,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                 axis: 0,
                 candles: None,
                 heat: None,
+                pie: None,
             })
             .collect()
     };
@@ -160,6 +162,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                     ohlc: false,
                 }),
                 heat: None,
+                pie: None,
             }],
             &[],
             None,
@@ -178,9 +181,24 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                     dy: 1.0,
                     scale: ColorScale::default(),
                 }),
+                pie: None,
                 ..line(&TREND, "Load")
             }],
             &[],
+            legend(LegendLayout::Grid),
+        ),
+        "pie" => (
+            vec![Series {
+                kind: SeriesKind::Pie,
+                x: oviyan_core::Xs::Slice(&[]),
+                y: &REVENUE,
+                pie: Some(Pie {
+                    inner: 0.6,
+                    hidden: &[],
+                }),
+                ..line(&TREND, "Revenue")
+            }],
+            &MONTHS,
             legend(LegendLayout::Grid),
         ),
         "legend-line" => (
@@ -219,6 +237,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
     let boxed = match &laid {
         Laid::Line(c) => c.legend,
         Laid::Mixed(m) => m.legend,
+        Laid::Pie(p) => p.legend,
         Laid::Bar(_) | Laid::Heatmap(_) => None,
     };
     // the full frame: the chart was laid out in what the legend left
@@ -303,6 +322,7 @@ fn bar(v: &'static [f32]) -> Series<'static> {
         axis: 0,
         candles: None,
         heat: None,
+        pie: None,
     }
 }
 

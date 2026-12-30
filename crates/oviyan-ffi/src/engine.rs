@@ -69,6 +69,7 @@ fn line_series<'a>(
                     dy: h.dy,
                     scale: h.scale,
                 }),
+            pie: None,
         })
         .collect()
 }
@@ -289,6 +290,7 @@ impl Engine {
                     SeriesKind::Scatter => 3,
                     SeriesKind::Candlestick => 4,
                     SeriesKind::Heatmap => 5,
+                    SeriesKind::Pie => 6,
                 };
                 [i.rgba, i.axis.into(), i.visible.into(), kind]
             })
@@ -495,6 +497,12 @@ impl Engine {
                     heat: Some(h),
                     // no legend box, but the hover layer names the series by these
                     items: legend_items(cfg, &lines),
+                    ..Built::default()
+                },
+                Laid::Pie(p) => Built {
+                    view: View::of_pie(&p),
+                    legend: p.legend,
+                    items: p.items,
                     ..Built::default()
                 },
                 Laid::Mixed(m) => Built {

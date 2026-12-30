@@ -1,4 +1,5 @@
-//! Writes a demo chart as an SVG file.
+//! Writes a demo chart as an SVG file, or as a PNG when the output ends in `.png` (feature
+//! `png`). PNG charts are laid out with the export fonts instead of the fake measurer.
 //!
 //! cargo run -p oviyan-export --example svg -- --demo <name> [--position bottom|left|right]
 //!     [--font-family <name>] -o <file.svg>
@@ -15,7 +16,7 @@ use oviyan_core::layout::legend::LegendBox;
 use oviyan_core::layout::line::LineScratch;
 use oviyan_core::layout::pie::Pie;
 use oviyan_core::layout::{ChartConfig, Legend, LegendLayout, LegendPosition, Series, SeriesKind};
-use oviyan_core::text::FixedWidth;
+use oviyan_core::text::{FixedWidth, TextMeasurer};
 use oviyan_export::{Options, Part, svg};
 
 /// The width of the scroll arrows of an overflowing legend (the host's `ARROW` in `legend.ts`).
@@ -64,11 +65,39 @@ fn run() -> Result<(), String> {
     if let Some(f) = family {
         options.font_family = f;
     }
-    let svg = demo_svg(&demo, position, options)?;
-    std::fs::write(&out, svg).map_err(|e| format!("{out}: {e}"))
+    let bytes = if out.ends_with(".png") {
+        #[cfg(feature = "png")]
+        {
+            let fonts = oviyan_export::FontSet::new();
+            demo_chart(&demo, position, options, &fonts, |parts, options| {
+                oviyan_export::png(parts, options, &fonts, 2.0).map_err(|e| e.to_string())
+            })?
+        }
+        #[cfg(not(feature = "png"))]
+        return Err("PNG output needs: cargo run --features png".into());
+    } else {
+        demo_chart(
+            &demo,
+            position,
+            options,
+            &FixedWidth::default(),
+            |parts, options| {
+                svg(parts, options)
+                    .map(String::into_bytes)
+                    .map_err(|e| e.to_string())
+            },
+        )?
+    };
+    std::fs::write(&out, bytes).map_err(|e| format!("{out}: {e}"))
 }
 
-fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Result<String, String> {
+fn demo_chart(
+    demo: &str,
+    position: LegendPosition,
+    mut options: Options,
+    measure: &dyn TextMeasurer,
+    write: impl Fn(&[Part], &Options) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
     let x: Vec<f64> = (0..20).map(f64::from).collect();
     let ys: Vec<Vec<f32>> = (0..6)
         .map(|k| {
@@ -227,7 +256,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
         &series,
         labels,
         false,
-        &FixedWidth::default(),
+        measure,
         &mut scratch,
         &mut b,
         &mut l,
@@ -243,7 +272,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
     // the full frame: the chart was laid out in what the legend left
     options.size = Some((cfg.width, cfg.height));
     let Some(lb) = boxed else {
-        return svg(
+        return write(
             &[Part {
                 list: &chart,
                 x: 0.0,
@@ -251,8 +280,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
                 clip: None,
             }],
             &options,
-        )
-        .map_err(|e| e.to_string());
+        );
     };
     let list = l.finish().to_owned();
     let chart_size = {
@@ -262,7 +290,7 @@ fn demo_svg(demo: &str, position: LegendPosition, mut options: Options) -> Resul
     let sideways = position == LegendPosition::Bottom
         && legend.is_some_and(|g| g.layout == LegendLayout::Line);
     let parts = place(&chart, &list, chart_size, lb, position, sideways);
-    svg(&parts, &options).map_err(|e| e.to_string())
+    write(&parts, &options)
 }
 
 fn place<'a>(

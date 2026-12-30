@@ -5,7 +5,7 @@ use harfrust::{Buffer, Direction, ShapeOptions, ShaperFont};
 use oviyan_core::text::TextMeasurer;
 use skrifa::Font;
 use std::sync::Arc;
-use unicode_bidi::BidiInfo;
+use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 const MAX_FONT_BYTES: usize = 32 * 1024 * 1024;
@@ -129,7 +129,7 @@ impl FontSet {
     /// `label` must be normalised. Spaces are runs of their own.
     pub(crate) fn runs<'a>(&self, label: &'a str) -> (Vec<Run<'a>>, Option<char>) {
         let (mut out, mut missing) = (Vec::new(), None);
-        let bidi = BidiInfo::new(label, None);
+        let bidi = BidiInfo::new(label, Some(Level::ltr()));
         for paragraph in &bidi.paragraphs {
             let (levels, runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
             for range in runs {
@@ -261,6 +261,16 @@ mod tests {
             words(&f.runs(&label).0),
             [(2, second), (0, " "), (2, first)]
         );
+    }
+
+    /// As a browser does on a left to right page, whatever the first letter is.
+    #[test]
+    fn a_line_is_laid_out_left_to_right() {
+        let f = arabic();
+        let (runs, _) = f.runs("(\u{633}\u{646}) 25%");
+        assert_eq!(runs.first().map(|r| r.text), Some("("));
+        let line: String = runs.iter().map(|r| r.text).collect();
+        assert!(line.ends_with(" 25%"), "{line}");
     }
 
     #[test]

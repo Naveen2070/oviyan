@@ -8,6 +8,8 @@ mod escape;
 #[cfg(feature = "png")]
 mod fonts;
 mod options;
+#[cfg(feature = "png")]
+mod png;
 mod svg;
 
 pub use error::ExportError;
@@ -15,4 +17,6 @@ pub use error::ExportError;
 pub use fonts::FontSet;
 pub use options::{Options, Part};
 pub use oviyan_core::DISPLAY_LIST_VERSION;
+#[cfg(feature = "png")]
+pub use png::png;
 pub use svg::svg;

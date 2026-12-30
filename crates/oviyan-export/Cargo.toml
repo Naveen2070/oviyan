@@ -24,3 +24,7 @@ unicode-segmentation = { version = "1", optional = true }
 
 [dev-dependencies]
 roxmltree = "0.21"
+
+[[example]]
+name = "perf_raster"
+required-features = ["png"]

@@ -11,7 +11,7 @@ export interface RegularX {
 
 export interface Series {
   id?: string; // names the series in hiddenSeries; 1 to 256 UTF-16 code units, unique, not starting with #
-  type: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
+  type: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap" | "pie";
   name?: string;
   color?: string; // '#RRGGBB' or '#RRGGBBAA'; on a candlestick, the rising colour
   x?: Float64Array | number[] | RegularX; // RegularX: nothing to read or copy; omitted: 0 to n-1
@@ -25,6 +25,8 @@ export interface Series {
   columns?: number; // heatmap, required: y holds the grid row by row, this many cells to a row
   rows?: string[] | RegularX; // heatmap: row names, top down, or positions, bottom up; default { start: 0, step: 1 }
   colorScale?: ColorScale; // heatmap only
+  names?: string[]; // pie, required: one unique name per value, at most 512 of at most 256 bytes
+  innerRadius?: number; // pie only: the hole as a fraction of the radius, 0 (default) to 0.9
 }
 
 /** How a heatmap's values become colours. */
@@ -92,7 +94,7 @@ export interface LegendItem {
   unit: string; // the unit of its y axis, or ''
   axis: number;
   visible: boolean;
-  kind: "area" | "bar" | "candlestick" | "heatmap" | "line" | "scatter";
+  kind: "area" | "bar" | "candlestick" | "heatmap" | "line" | "pie" | "scatter";
 }
 
 /** What a formatter is told about the x it formats. */
@@ -113,7 +115,7 @@ export interface HoverHit {
   series: number;
   name: string;
   color: string;
-  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap";
+  kind: "line" | "area" | "bar" | "scatter" | "candlestick" | "heatmap" | "pie";
   index: number; // of a merged candle, its first row
   x: number;
   y: number; // of a candle, its close
@@ -125,6 +127,7 @@ export interface HoverHit {
   rows?: number; // rows merged into the candle, 1 when it is one row
   row?: string | number; // heatmap hits only: the name or position of the row and the column
   column?: string | number;
+  share?: number; // pie hits only: of the visible total, 0 to 1; series is then the slice
   count?: number; // cells merged into the block; y is their mean
   min?: number;
   max?: number;
@@ -234,13 +237,26 @@ function checkHeat({ y, x, columns, rows, colorScale }: Series): string | null {
   return null;
 }
 
+/** What is wrong with a pie series. */
+function checkPie({ y, x, names, innerRadius: hole }: Series): string | null {
+  const encoder = new TextEncoder();
+  const fits = (n: unknown) => typeof n === "string" && encoder.encode(n).length <= 256;
+  if (!(Array.isArray(names) && names.length === y.length && names.length <= MAX_NAMES && names.every(fits) && new Set(names).size === names.length)) {
+    return `.names must be one unique string of at most 256 bytes per value, at most ${MAX_NAMES} of them`;
+  }
+  if (hole !== undefined && !(Number.isFinite(hole) && hole >= 0 && hole <= 0.9)) return ".innerRadius must be a number from 0 to 0.9";
+  return x === undefined ? null : ".x does not apply to a pie";
+}
+
 /** What is wrong with one series, as the rest of a message that starts with its name. */
 function checkSeries(s: Series): string | null {
   if (!s || typeof s !== "object") return " must be an object";
-  if (!["line", "area", "bar", "scatter", "candlestick", "heatmap"].includes(s.type)) {
-    return ".type must be 'line', 'area', 'bar', 'scatter', 'candlestick' or 'heatmap'";
+  if (!["line", "area", "bar", "scatter", "candlestick", "heatmap", "pie"].includes(s.type)) {
+    return ".type must be 'line', 'area', 'bar', 'scatter', 'candlestick', 'heatmap' or 'pie'";
   }
   if (!isNumbers(s.y)) return ".y must be an array of numbers";
+  // a pie has no axes, and its colours are by slice: the rest is ignored
+  if (s.type === "pie") return checkPie(s) ?? (s.name === undefined || typeof s.name === "string" ? null : ".name must be a string");
   if (s.type === "heatmap") {
     const problem = checkHeat(s);
     if (problem) return problem;
@@ -322,6 +338,8 @@ export function resolveLegend({ legend, series }: ChartOptions): Legend | undefi
   if (legend === false) return undefined;
   // a heatmap's setting asks for its colour key, which is shown by default
   if (series[0]?.type === "heatmap") return {};
+  // the slices are the entries, so one is enough
+  if (series[0]?.type === "pie") legend ??= true;
   if (legend === undefined) return series.length > 1 ? {} : undefined;
   return legend === true ? {} : legend;
 }
@@ -413,7 +431,11 @@ export function checkOptions(o: ChartOptions): string | null {
     return "xAxis.type must be 'category', 'value' or 'time'";
   }
   const heat = series.find((s) => s.type === "heatmap");
-  if (heat) {
+  const pie = series.some((s) => s.type === "pie");
+  if (pie) {
+    if (series.length > 1) return "a pie must be the only series";
+    if (categories !== undefined || axis !== undefined) return "xAxis.categories and xAxis.type do not apply to a pie";
+  } else if (heat) {
     if (series.length > 1) return "a heatmap must be the only series";
     if (categories !== undefined) {
       if (axis !== undefined && axis !== "category") return "xAxis.categories applies to a category axis only";
@@ -443,7 +465,7 @@ export function checkOptions(o: ChartOptions): string | null {
     const different = barXMismatch(o);
     if (different) return different;
   }
-  const problem = checkAxes(o) ?? checkLegend(o);
+  const problem = (pie ? null : checkAxes(o)) ?? checkLegend(o);
   if (problem) return problem;
   if (!isSize(o.width)) return "width must be a finite number, 0 or more";
   if (!isSize(o.height)) return "height must be a finite number, 0 or more";
@@ -465,7 +487,8 @@ export function mergeOptions(prev: ChartOptions, next: Partial<Omit<ChartOptions
 /**
  * The options blob: `(tag u16, length u32, value)`, little-endian. Tag 2 is one series, repeated
  * in series order: flags (1 has a colour, 2 is a bar, 4 names an axis, 8 is an area, 16 a scatter, 32 a candlestick,
- * 64 drawn as OHLC bars, 128 is a heatmap), the colour, the axis index when flagged, the falling colour on a candlestick, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
+ * 64 drawn as OHLC bars, 128 is a heatmap,
+ * 128 with 2 is a pie), the colour, the axis index when flagged, the falling colour on a candlestick, the name. Tag 3 is the point limit. Tag 4 is one y axis, repeated in axis order:
  * flags (1 has min, 2 has max, 4 right side, 8 has a least label width), min, max, the label width
  * when flagged, the unit. Tag 5 colours the units. Tag 6
  * asks for a legend: position (bottom, left, right), layout (grid, line), size (0 for default). Tag 7
@@ -481,8 +504,9 @@ export function encodeOptions(
 ): Uint8Array {
   const encoder = new TextEncoder();
   const names = series.map((s) => encoder.encode(s.name ?? ""));
-  // a heatmap's colour and axis are ignored, so neither is written
-  const axes = series.map((s) => (s.type === "heatmap" ? 0 : (s.yAxis ?? 0)));
+  // the colour and axis of a heatmap or a pie are ignored, so neither is written
+  const plain = (s: Series) => s.type === "heatmap" || s.type === "pie";
+  const axes = series.map((s) => (plain(s) ? 0 : (s.yAxis ?? 0)));
   const units = yAxis.map((a) => encoder.encode(a.unit ?? ""));
   const size =
     names.reduce((n, name, i) => n + 11 + (axes[i] ? 1 : 0) + (series[i].type === "candlestick" ? 4 : 0) + name.length, 0) +
@@ -503,13 +527,13 @@ export function encodeOptions(
     return value;
   };
   series.forEach((s, i) => {
-    const rgba = s.color === undefined || s.type === "heatmap" ? null : parseColor(s.color);
+    const rgba = s.color === undefined || plain(s) ? null : parseColor(s.color);
     const axis = axes[i];
     // axis 0 is not written, so a chart without axes encodes as it always has
     const candle = s.type === "candlestick";
     const head = (axis ? 6 : 5) + (candle ? 4 : 0);
     const value = record(2, head + names[i].length);
-    const kind = { line: 0, bar: 2, area: 8, scatter: 16, candlestick: 32, heatmap: 128 }[s.type];
+    const kind = { line: 0, bar: 2, area: 8, scatter: 16, candlestick: 32, heatmap: 128, pie: 130 }[s.type];
     view.setUint8(value, (rgba === null ? 0 : 1) | (axis ? 4 : 0) | kind | (candle && s.style === "ohlc" ? 64 : 0));
     view.setUint32(value + 1, rgba ?? 0, true);
     if (axis) view.setUint8(value + 5, axis);

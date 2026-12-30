@@ -1493,9 +1493,9 @@ describe("mixed charts", () => {
 describe("hover access", () => {
   const first = { type: "line" as const, x: [0, 1, 2], y: [1, 3, 2] };
 
-  it("speaks wasm API 14", async () => {
+  it("speaks wasm API 15", async () => {
     const { bridge } = await setup();
-    expect(bridge.WASM_API_VERSION).toBe(14);
+    expect(bridge.WASM_API_VERSION).toBe(15);
   });
 
   it("hitTest has no hit before a build", async () => {
@@ -2030,5 +2030,72 @@ describe("heatmap", () => {
     expect(onError).not.toHaveBeenCalled();
     expect(fills(box)).toContain("#b2182bff");
     expect(chart.getLegendItems()).toHaveLength(1);
+  });
+});
+
+describe("pie", () => {
+  const pie = (extra: object = {}) =>
+    ({ type: "pie", names: ["a", "b", "c"], y: [5, 3, 2], ...extra }) as ChartOptions["series"][number];
+  const fills = (box: FakeContainer) => named(calls(box), "set fillStyle").map((c) => c[1]);
+  const arcs = (box: FakeContainer) => named(calls(box), "arc").length;
+
+  it("draws slices and a legend, with slice names as ids and nothing to zoom", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const log: unknown[] = [];
+    const chart = createChart(box, { series: [pie({ innerRadius: 0.5 })], group: "g", onViewportChange: (e) => log.push(e), onError });
+    dom.tick();
+    expect(onError).not.toHaveBeenCalled();
+    expect(arcs(box)).toBeGreaterThan(0);
+    expect(fills(box)).toEqual(expect.arrayContaining(["#2c5282ff", "#d9621eff", "#0a9e86ff"]));
+    expect(chart.getLegendItems().map((i) => [i.id, i.kind, i.visible])).toEqual([["a", "pie", true], ["b", "pie", true], ["c", "pie", true]]);
+    expect(canvasOf(box).attributes["aria-label"]).toBe("pie chart");
+    chart.setViewport({ min: 1, max: 2 });
+    dom.tick();
+    expect(chart.getViewport()).toMatchObject({ min: 0, max: 1 });
+    expect(log).toEqual([]);
+  });
+
+  it("toggles and solos slices by name, and keeps the last one", async () => {
+    const { dom, createChart, viewportControl } = await setup();
+    const events: string[][] = [];
+    const chart = createChart(dom.container(), { series: [pie()], onHiddenSeriesChange: (k) => events.push(k) });
+    dom.tick();
+    const toggle = (i: number, solo = false) => {
+      viewportControl(chart).toggleSeries(i, solo);
+      dom.tick();
+      return chart.getLegendItems().map((item) => item.visible);
+    };
+    expect(toggle(0)).toEqual([false, true, true]);
+    expect(toggle(1)).toEqual([false, false, true]);
+    expect(toggle(2)).toEqual([false, false, true]); // the last visible slice stays
+    expect(toggle(1, true)).toEqual([false, true, false]);
+    expect(toggle(1, true)).toEqual([true, true, true]);
+    expect(events).toEqual([["a"], ["a", "b"], ["a", "c"], []]);
+  });
+
+  it("hides the names the host gives, ignoring unknown ones", async () => {
+    const { dom, createChart, onError } = await setup();
+    const chart = createChart(dom.container(), { series: [pie()], hiddenSeries: ["b", "zz"], onError });
+    dom.tick();
+    expect(chart.getLegendItems().map((i) => i.visible)).toEqual([true, false, true]);
+    chart.update({ hiddenSeries: [] });
+    dom.tick();
+    expect(chart.getLegendItems().map((i) => i.visible)).toEqual([true, true, true]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("goes to a line chart and back", async () => {
+    const { dom, createChart, onError } = await setup();
+    const box = dom.container();
+    const chart = createChart(box, { series: [pie()], onError });
+    dom.tick();
+    chart.update(line());
+    dom.tick();
+    expect(chart.getLegendItems().map((i) => i.id)).toEqual(["#0"]);
+    chart.update({ series: [pie({ names: ["<&\"", "b", "c"] })] });
+    dom.tick();
+    expect(chart.getLegendItems()[0]!.name).toBe("<&\"");
+    expect(onError).not.toHaveBeenCalled();
   });
 });

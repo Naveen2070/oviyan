@@ -12,7 +12,7 @@ use oviyan_core::layout::heatmap::{ColorScale, Heat, HeatLayout};
 use oviyan_core::layout::hit::{HitFrame, HitMode, Hits, hit_test, overlay};
 use oviyan_core::layout::legend::{LegendBox, LegendItem, legend_items};
 use oviyan_core::layout::line::LineScratch;
-use oviyan_core::layout::pie::PieLayout;
+use oviyan_core::layout::pie::{Pie, PieLayout};
 use oviyan_core::layout::{ChartConfig, Rect, Series as LineSeries, SeriesKind, TimeAxis};
 use oviyan_core::limits::MAX_LABELS;
 use oviyan_core::text::TextMeasurer;
@@ -21,7 +21,7 @@ use oviyan_core::{ConfigError, Xs};
 use std::rc::Rc;
 
 /// Bumped when the JavaScript-facing surface changes; the web package compares it at init.
-pub(crate) const WASM_API_VERSION: u32 = 14;
+pub(crate) const WASM_API_VERSION: u32 = 15;
 
 /// The core's view of the series: their data, the pyramids built so far and their records. A series
 /// sent without x on a chart with categories takes the shared index x. Bit `i` of
@@ -33,6 +33,7 @@ fn line_series<'a>(
     categories: bool,
     hidden: u32,
     row_names: &'a [&'a str],
+    hidden_slices: &'a [&'a str],
 ) -> Vec<LineSeries<'a>> {
     series
         .iter()
@@ -70,7 +71,10 @@ fn line_series<'a>(
                     dy: h.dy,
                     scale: h.scale,
                 }),
-            pie: None,
+            pie: (m.kind == SeriesKind::Pie).then_some(Pie {
+                inner: s.inner,
+                hidden: hidden_slices,
+            }),
         })
         .collect()
 }
@@ -115,6 +119,8 @@ pub(crate) struct Engine {
     pub view: Option<(f64, f64)>,
     /// Bit `i` set hides series `i` (see `line_series`). Kept here for the same reason as `view`.
     pub hidden: u32,
+    /// The names of the pie slices not drawn; kept over new data.
+    pub hidden_slices: Vec<String>,
     pub scratch: LineScratch,
     pub builder: Builder,
     /// Address and length of the last successful display list; zero after a failed build.
@@ -144,6 +150,32 @@ impl Engine {
     pub fn set_hidden(&mut self, mask: u32) {
         self.invalidate();
         self.hidden = mask;
+    }
+
+    /// Sets the hole of the pie series; see `WasmChart::set_pie`.
+    pub fn set_pie(&mut self, inner: f32) -> u32 {
+        self.invalidate();
+        let n = self.series.len();
+        let kind = n.checked_sub(1).and_then(|i| self.options.series.get(i));
+        match self.series.last_mut() {
+            Some(s) if kind.is_some_and(|m| m.kind == SeriesKind::Pie) => {
+                s.inner = inner;
+                0
+            }
+            _ => ConfigError::OptionsBadValue.code(),
+        }
+    }
+
+    /// Hides the pie slices of these names until the next call.
+    pub fn set_hidden_slices(&mut self, joined: &str, offsets: &[u32]) -> u32 {
+        self.invalidate();
+        match split_labels(joined, offsets) {
+            Some(names) => {
+                self.hidden_slices = names.into_iter().map(str::to_owned).collect();
+                0
+            }
+            None => ConfigError::OptionsBadValue.code(),
+        }
     }
 
     pub fn set_options(&mut self, blob: &[u8]) -> u32 {
@@ -280,7 +312,7 @@ impl Engine {
     }
 
     /// Four words per item: colour (`0xRRGGBBAA`), axis index, 1 when visible, kind (0 line,
-    /// 1 bar, 2 area, 3 scatter, 4 candlestick, 5 heatmap).
+    /// 1 bar, 2 area, 3 scatter, 4 candlestick, 5 heatmap, 6 pie).
     pub fn legend_meta(&self) -> Vec<u32> {
         self.built
             .items
@@ -320,6 +352,7 @@ impl Engine {
             categories,
             self.hidden,
             &[],
+            &[],
         );
         let mode = HitMode::from_u8(mode);
         self.hits = hit_test(frame, &lines, px, py, mode);
@@ -335,7 +368,8 @@ impl Engine {
     }
 
     /// Ten values per hit: series, index, x, y, px, py (CSS px of the chart canvas), then open,
-    /// high, low and rows, NaN unless the hit is a candle; for a heatmap cell NaN, max, min and count.
+    /// high, low and rows, NaN unless the hit is a candle; for a heatmap cell NaN, max, min and
+    /// count; for a pie slice its share of the total, then NaN.
     pub fn hits_flat(&self) -> Vec<f64> {
         self.hits
             .hits
@@ -345,6 +379,9 @@ impl Engine {
                 let cell = h.cell.map_or([f64::NAN; 4], |c| {
                     [f64::NAN, c.max.into(), c.min.into(), c.count.into()]
                 });
+                let cell = h
+                    .share
+                    .map_or(cell, |share| [share, f64::NAN, f64::NAN, f64::NAN]);
                 let [open, high, low, rows] = h.candle.map_or(cell, |c| {
                     [c.open.into(), c.high.into(), c.low.into(), c.rows.into()]
                 });
@@ -438,6 +475,7 @@ impl Engine {
         let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
         let meta = &self.options.series;
         let rows: Vec<&str> = self.row_labels.iter().map(String::as_str).collect();
+        let hidden: Vec<&str> = self.hidden_slices.iter().map(String::as_str).collect();
         // bars read x as a slice
         for (s, m) in self.series.iter_mut().zip(meta) {
             if m.kind == SeriesKind::Bar {
@@ -452,6 +490,7 @@ impl Engine {
             categories,
             self.hidden,
             &rows,
+            &hidden,
         );
         validate(cfg, &lines, &labels)?;
         // scatter x is in any order, so it does not count against the lines
@@ -475,6 +514,7 @@ impl Engine {
             categories,
             self.hidden,
             &rows,
+            &hidden,
         );
         let (s, b, l) = (
             &mut self.scratch,
@@ -571,8 +611,70 @@ mod tests {
     }
 
     #[test]
-    fn api_version_is_14() {
-        assert_eq!(WASM_API_VERSION, 14);
+    fn api_version_is_15() {
+        assert_eq!(WASM_API_VERSION, 15);
+    }
+
+    /// An engine with one pie series of the values 3 and 1, named a and b.
+    fn pie_engine() -> Engine {
+        let mut e = Engine::default();
+        assert_eq!(e.set_options(&record(2, &[130, 0, 0, 0, 0])), 0);
+        e.add_series(Vec::new(), vec![3.0, 1.0]);
+        labels(&mut e, &["a", "b"]);
+        e
+    }
+
+    #[test]
+    fn a_pie_builds_and_answers_hover() {
+        let mut e = pie_engine();
+        assert_eq!(e.set_pie(0.5), 0);
+        assert_eq!(build_it(&mut e), 0);
+        let radii: Vec<(f32, f32)> = ops(&mut e)
+            .iter()
+            .filter_map(|o| match o {
+                Op::Arc {
+                    r_inner, r_outer, ..
+                } => Some((*r_inner, *r_outer)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(radii.len(), 2);
+        assert_eq!(radii[0].0, radii[0].1 / 2.0);
+        assert!(e.built.view.y.is_empty() && e.built.view.plot_width > 0.0);
+        assert_eq!(e.legend_meta()[3], 6);
+        // right of the centre, inside the first slice
+        let (cx, cy) = (200.0, 150.0);
+        assert_ne!(e.hit_test(cx + radii[0].1 * 0.75, cy, 0), (0, 0));
+        let hit = e.hits_flat();
+        assert_eq!((hit[0], hit[1], hit[3], hit[6]), (0.0, 0.0, 3.0, 0.75));
+        assert!(hit[7..10].iter().all(|v| v.is_nan()));
+    }
+
+    #[test]
+    fn hidden_slice_names_are_kept_over_new_data() {
+        let mut e = pie_engine();
+        assert_eq!(e.set_hidden_slices("a", &[0, 1]), 0);
+        e.clear_series();
+        e.add_series(Vec::new(), vec![3.0, 1.0]);
+        assert_eq!(build_it(&mut e), 0);
+        assert_eq!(e.legend_meta()[2], 0);
+        assert_eq!(e.legend_meta()[6], 1);
+        assert_eq!(e.set_hidden_slices("", &[0]), 0);
+        assert_eq!(build_it(&mut e), 0);
+        assert_eq!(e.legend_meta()[2], 1);
+        assert_ne!(e.set_hidden_slices("a", &[0, 9]), 0);
+    }
+
+    #[test]
+    fn pie_settings_need_a_pie_and_the_right_names() {
+        let mut e = heat_engine(&[1.0]);
+        assert_eq!(e.set_pie(0.5), ConfigError::OptionsBadValue.code());
+        let mut e = pie_engine();
+        labels(&mut e, &["a"]);
+        assert_eq!(build_it(&mut e), ConfigError::LengthMismatch.code());
+        labels(&mut e, &["a", "b"]);
+        assert_eq!(e.set_pie(0.95), 0);
+        assert_eq!(build_it(&mut e), ConfigError::InvalidDomain.code());
     }
 
     /// An engine with one heatmap series record and its values.
@@ -700,7 +802,7 @@ mod tests {
 
     fn shown(e: &Engine) -> Vec<bool> {
         let (c, m) = (&e.options.series, &e.series);
-        let lines = line_series(m, c, &e.index_x, false, e.hidden, &[]);
+        let lines = line_series(m, c, &e.index_x, false, e.hidden, &[], &[]);
         lines.iter().map(|l| l.visible).collect()
     }
 
@@ -1203,6 +1305,7 @@ mod tests {
             &e.index_x,
             false,
             e.hidden,
+            &[],
             &[],
         );
         let want = hit_test(

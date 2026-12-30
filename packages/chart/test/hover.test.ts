@@ -449,3 +449,25 @@ describe("heatmap", () => {
     expect(hit).toMatchObject({ row: 150, column: 15, x: 15, y: 4 });
   });
 });
+
+describe("pie", () => {
+  it("shows the slice name, its value and share", async () => {
+    const formatX = vi.fn(() => "x");
+    const t = await started(
+      { series: [{ type: "pie", names: ["<b>", "rest"], y: [3, 1] }], legend: false },
+      { formatX, formatY: (v) => v + " kWh" },
+    );
+    // no view: a pie has nothing to zoom. Right of the centre is the first slice, which covers
+    // three quarters from 12 o'clock
+    const style = t.canvas.style as unknown as Record<string, string>;
+    t.pointer("pointermove", [100 + parseFloat(style.width) / 2 + 30, 50 + parseFloat(style.height) / 2]);
+    t.dom.tick();
+    const event = t.state.onHover.mock.calls[0]![0]!;
+    expect(event.hits).toHaveLength(1);
+    expect(event.hits[0]).toMatchObject({ series: 0, name: "<b>", kind: "pie", index: 0, y: 3, share: 0.75 });
+    expect(event.hits[0]!.open).toBeUndefined();
+    expect(text(t.tip()!)).toContain("<b>");
+    expect(text(t.tip()!)).toContain("3 kWh (75%)");
+    expect(formatX).not.toHaveBeenCalled();
+  });
+});

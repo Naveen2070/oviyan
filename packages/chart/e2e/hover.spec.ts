@@ -301,3 +301,26 @@ test("wheel and drag over an interactive heatmap scroll the page and change noth
   expect(await base(page, id).evaluate((c: HTMLCanvasElement) => c.toDataURL())).toBe(before);
   expect(await page.evaluate(() => window.__errors)).toEqual([]);
 });
+
+const pie = { series: [{ type: "pie", names: ["Solar", "Grid"], y: [3, 1] }], legend: false };
+
+test("the tooltip names a pie slice, its value and share", async ({ page }) => {
+  const id = await make(page, pie, {});
+  await move(page, id, 0.54, 0.5); // just right of the centre: the first slice
+  await expect(tip(page, id)).toBeVisible();
+  const t = await tip(page, id).innerText();
+  expect(t).toContain("Solar");
+  expect(t).toContain("(75%)");
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});
+
+test("wheel over an interactive pie scrolls the page", async ({ page }) => {
+  await page.evaluate(() => (document.body.style.height = "3000px"));
+  const id = await make(page, { ...pie, interactive: true });
+  await base(page, id).scrollIntoViewIfNeeded();
+  await move(page, id, 0.5, 0.5);
+  const start = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(start);
+  expect(await page.evaluate(() => window.__errors)).toEqual([]);
+});

@@ -23,6 +23,7 @@ const TABLE: [code: number, name: string, meaning: string][] = [
   [21, "BarXMismatch", "bar series of one chart must share one x"],
   [23, "HeatmapMix", "a heatmap cannot share a chart with another series"],
   [22, "CandlestickMix", "a bar, area or scatter series cannot share a chart with a candlestick"],
+  [24, "PieMix", "a pie cannot share a chart with another series"],
   [1000, "HostCallbackFailed", "a host callback threw"],
   [1001, "ChartEngineCrashed", "the chart engine failed to load or stopped working"],
   [1002, "InvalidOption", "an option has an invalid value"],

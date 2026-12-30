@@ -36,6 +36,9 @@ const FLAG_CANDLE: u8 = 32;
 const FLAG_OHLC: u8 = 64;
 /// A heatmap; no other kind flag. Its colour and axis are ignored.
 const FLAG_HEAT: u8 = 128;
+/// A pie: the heatmap and bar bits together, the eight bits being taken. Its colour and axis are
+/// ignored.
+const FLAG_PIE: u8 = FLAG_HEAT | FLAG_BAR;
 
 const AXIS_HAS_MIN: u8 = 1;
 const AXIS_HAS_MAX: u8 = 2;
@@ -78,6 +81,7 @@ fn series_record(value: &[u8]) -> Option<SeriesMeta> {
         FLAG_SCATTER => SeriesKind::Scatter,
         FLAG_CANDLE => SeriesKind::Candlestick,
         FLAG_HEAT => SeriesKind::Heatmap,
+        FLAG_PIE => SeriesKind::Pie,
         _ => return None,
     };
     let (axis, name) = if flags & FLAG_HAS_AXIS != 0 {
@@ -92,11 +96,12 @@ fn series_record(value: &[u8]) -> Option<SeriesMeta> {
     } else {
         (None, name)
     };
-    let heat = kind == SeriesKind::Heatmap;
+    // no colour or axis of their own
+    let plain = matches!(kind, SeriesKind::Heatmap | SeriesKind::Pie);
     Some(SeriesMeta {
-        rgba: (flags & FLAG_HAS_COLOR != 0 && !heat).then(|| u32::from_le_bytes(*rgba)),
+        rgba: (flags & FLAG_HAS_COLOR != 0 && !plain).then(|| u32::from_le_bytes(*rgba)),
         kind,
-        axis: if heat { 0 } else { axis },
+        axis: if plain { 0 } else { axis },
         name: std::str::from_utf8(name).ok()?.to_owned(),
         down_rgba,
         ohlc,
@@ -274,9 +279,23 @@ mod tests {
             assert_eq!(m.kind, SeriesKind::Heatmap);
             assert_eq!((m.rgba, m.axis, m.name.as_str()), (None, 0, "load"));
         }
-        for flags in [128 | 2, 128 | 8, 128 | 16, 128 | 32, 128 | 64] {
+        for flags in [128 | 2 | 8, 128 | 8, 128 | 16, 128 | 32, 128 | 64] {
             let r = decoded(&series(flags, 0, b"\0\0\0\0")).0;
             assert_eq!(r, Err(ConfigError::OptionsBadValue), "{flags}");
+        }
+    }
+
+    #[test]
+    fn heat_and_bar_together_mean_a_pie() {
+        for flags in [130u8, 130 | 1, 130 | 4] {
+            let mut v = vec![flags, 9, 8, 7, 6];
+            v.extend((flags & 4 != 0).then_some(1u8));
+            v.extend(b"supply");
+            let (r, out) = decoded(&record(2, &v));
+            assert_eq!(r, Ok(()), "{flags}");
+            let m = &out.series[0];
+            assert_eq!(m.kind, SeriesKind::Pie);
+            assert_eq!((m.rgba, m.axis, m.name.as_str()), (None, 0, "supply"));
         }
     }
 

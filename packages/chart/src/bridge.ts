@@ -1,11 +1,11 @@
 // The only file that touches WASM.
 import init, { initSync, version, WasmChart } from "./wasm/oviyan_ffi.js";
-import type { LegendItem, RegularX } from "./options.ts";
+import { encodeLabels, type LegendItem, type RegularX } from "./options.ts";
 
-const KINDS = ["line", "bar", "area", "scatter", "candlestick", "heatmap"] as const;
+const KINDS = ["line", "bar", "area", "scatter", "candlestick", "heatmap", "pie"] as const;
 
 /** Must equal `WASM_API_VERSION` in crates/oviyan-ffi/src/engine.rs. */
-export const WASM_API_VERSION = 14;
+export const WASM_API_VERSION = 15;
 
 let memory: WebAssembly.Memory | null = null;
 let pending: Promise<void> | null = null;
@@ -82,6 +82,8 @@ export interface BuildData {
       center: number;
       rowNames?: { joined: string; offsets: Uint32Array };
     };
+    /** y is then the values and `labels` the slice names. */
+    pie?: { inner: number };
   }[];
   labels?: { joined: string; offsets: Uint32Array };
   blob: Uint8Array;
@@ -131,7 +133,7 @@ export interface Built {
   items: BridgeItem[];
 }
 
-/** The pointer's hits: the overlay display list (null for none), `hits` at stride 10 (series, index, x, y, px, py, then open, high, low and rows, NaN unless a candle) and the position in it of the nearest, or -1. */
+/** The pointer's hits (for a pie slice, `open` is its share): the overlay display list (null for none), `hits` at stride 10 (series, index, x, y, px, py, then open, high, low and rows, NaN unless a candle) and the position in it of the nearest, or -1. */
 export interface HitResult {
   overlay: Uint8Array | null;
   hits: Float64Array;
@@ -156,6 +158,9 @@ export class Bridge {
   /** The last hidden mask sent (bit i hides series i); the engine starts with none. */
   #mask = 0;
 
+  /** The last hidden slice names sent; the engine starts with none. */
+  #slices = "[]";
+
   constructor(measure: (text: string, size: number) => number) {
     this.#chart = new WasmChart();
     this.#chart.set_measure(measure);
@@ -169,7 +174,7 @@ export class Bridge {
     const code = this.#chart.set_options(blob);
     if (code) return code;
     this.#chart.clear_series();
-    for (const { x, y, candles, heat } of series) {
+    for (const { x, y, candles, heat, pie } of series) {
       if (!ArrayBuffer.isView(x)) this.#chart.add_series_regular(x.start, x.step, y);
       else {
         const dx = x.length > 1 && x.length === y.length ? step(x) : 0;
@@ -184,6 +189,10 @@ export class Bridge {
           const bad = this.#chart.set_row_labels(rowNames.joined, rowNames.offsets);
           if (bad) return bad;
         }
+      }
+      if (pie) {
+        const refused = this.#chart.set_pie(pie.inner);
+        if (refused) return refused;
       }
       if (candles) {
         const refused = this.#chart.set_candles(candles.open, candles.high, candles.low);
@@ -212,6 +221,16 @@ export class Bridge {
     this.#mask = mask;
     this.#items = null; // their visible flags changed
     this.#chart.set_hidden(mask);
+  }
+
+  /** Hides the pie slices of these names; does nothing for the names already sent. */
+  setHiddenSlices(names: string[]): void {
+    const sent = JSON.stringify(names);
+    if (sent === this.#slices) return;
+    this.#slices = sent;
+    this.#items = null; // their visible flags changed
+    const { joined, offsets } = encodeLabels(names);
+    this.#chart.set_hidden_slices(joined, offsets);
   }
 
   /** Back to laying out the whole data. */

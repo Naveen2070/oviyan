@@ -77,6 +77,10 @@ fn write(
     };
     for (p, d) in parts.iter().zip(&decoded) {
         w_.part(p, d);
+        #[cfg(feature = "png")]
+        if w_.over_cap() {
+            break;
+        }
     }
     #[cfg(feature = "png")]
     if let Some(e) = w_.failed.take() {
@@ -173,8 +177,7 @@ impl Writer<'_> {
         let mut depth = 0usize;
         for op in &d.ops {
             #[cfg(feature = "png")]
-            if self.fonts.is_some() && self.body.len() + self.defs.len() > MAX_RASTER_SVG {
-                self.failed = Some(ExportError::TooLarge);
+            if self.over_cap() {
                 break;
             }
             match op {
@@ -202,6 +205,11 @@ impl Writer<'_> {
                     rgba,
                 } => {
                     for (&[x, y, w, h], &c) in rects.iter().zip(rgba) {
+                        // one batch can be larger than the cap on its own
+                        #[cfg(feature = "png")]
+                        if self.over_cap() {
+                            break;
+                        }
                         self.fill_rect(x, y, w, h, *radius, c);
                     }
                 }
@@ -256,6 +264,16 @@ impl Writer<'_> {
             self.body.push_str("</g>\n");
         }
         self.body.push_str("</g>\n");
+    }
+
+    /// For PNG and PDF: whether the text is over its cap, recorded as the export's failure.
+    #[cfg(feature = "png")]
+    fn over_cap(&mut self) -> bool {
+        let over = self.fonts.is_some() && self.body.len() + self.defs.len() > MAX_RASTER_SVG;
+        if over {
+            self.failed.get_or_insert(ExportError::TooLarge);
+        }
+        over
     }
 
     fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, rgba: u32) {
@@ -566,6 +584,17 @@ mod raster_tests {
             draw(&list("a\u{1f44d}", HAlign::Left, VAlign::Middle), &fonts),
             Err(ExportError::MissingGlyph('\u{1f44d}'))
         );
+    }
+
+    /// One drawing step can write more than the cap on its own.
+    #[test]
+    fn a_picture_over_the_text_cap_is_refused_even_from_one_step() {
+        let rects = vec![[1234.5, 1234.5, 1234.5, 1234.5]; 900_000];
+        let mut b = Builder::new();
+        b.reset(200.0, 60.0, 1.0);
+        b.rect_batch(0.0, &rects, 0x000000FF);
+        let list = b.finish().to_owned();
+        assert_eq!(draw(&list, &FontSet::new()), Err(ExportError::TooLarge));
     }
 
     #[test]

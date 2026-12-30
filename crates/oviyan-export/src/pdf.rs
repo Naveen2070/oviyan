@@ -1,21 +1,15 @@
 //! PDF output. Text becomes outlines first: the PDF library's own shaping breaks mixed Arabic.
 
-use crate::{ExportError, FontSet, Options, Part, png::tree};
+use crate::{ExportError, FontSet, Options, Part, png::tree, svg::Target};
 use resvg::usvg::WriteOptions;
 use svg2pdf::{ConversionOptions, PageOptions, usvg};
 
-/// The largest page side PDF readers commonly accept, in points.
-const MAX_SIDE_PT: f32 = 14_400.0;
 /// One chart pixel is 0.75 point, as on screen.
 const DPI: f32 = 96.0;
 
 /// The picture with every label already turned into paths.
 fn outlined(parts: &[Part], options: &Options, fonts: &FontSet) -> Result<String, ExportError> {
-    let tree = tree(parts, options, fonts)?;
-    let (w, h) = (tree.size().width(), tree.size().height());
-    if w.max(h) * 72.0 / DPI > MAX_SIDE_PT {
-        return Err(ExportError::TooLarge);
-    }
+    let tree = tree(parts, options, fonts, Target::Pdf)?;
     Ok(tree.to_string(&WriteOptions::default()))
 }
 

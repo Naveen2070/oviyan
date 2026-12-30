@@ -1,3 +1,4 @@
+use crate::clip::{self, Area};
 use crate::escape::{colour, num, text};
 use crate::{ExportError, Options, Part};
 #[cfg(feature = "png")]
@@ -8,14 +9,43 @@ use oviyan_core::math;
 /// The most SVG text handed to the drawing library.
 #[cfg(feature = "png")]
 const MAX_RASTER_SVG: usize = 64 * 1024 * 1024;
-/// The most label text in one picture, over all parts: four full lists. It bounds the shaping work,
+/// The most label text in one picture, over all parts: one full list. It bounds the shaping work,
 /// and the outlines a PDF holds, which are far larger than the SVG text.
 #[cfg(feature = "png")]
-const MAX_LABEL_BYTES: usize = 4 * oviyan_core::limits::MAX_TEXT_BYTES;
+const MAX_LABEL_BYTES: usize = oviyan_core::limits::MAX_TEXT_BYTES;
 /// The most clips open at once: each costs the drawing library a layer the size of the picture.
 /// The core's charts open two, counting a part's own clip.
 #[cfg(feature = "png")]
 const MAX_CLIP_DEPTH: usize = 4;
+/// Clips times picture pixels in one PNG: every clip costs a layer, open or not.
+#[cfg(feature = "png")]
+const MAX_CLIP_PIXELS: f64 = 2e9;
+/// The most bytes in one label: shaping time grows faster than the length.
+#[cfg(feature = "png")]
+const MAX_LABEL: usize = 4096;
+/// The largest PNG, in pixels and on one side.
+#[cfg(feature = "png")]
+const MAX_PIXELS: f64 = 64_000_000.0;
+#[cfg(feature = "png")]
+const MAX_SIDE_PX: f64 = 32_767.0;
+/// The largest PDF page side, in logical pixels: 14,400 points, which readers commonly accept.
+#[cfg(feature = "png")]
+const MAX_PAGE_SIDE: f64 = 19_200.0;
+/// The largest picture side or part offset, in logical pixels, for PNG and PDF.
+#[cfg(feature = "png")]
+const MAX_LOGICAL: f32 = 1e6;
+/// How far outside the picture geometry is cut, in drawn pixels.
+#[cfg(feature = "png")]
+const MARGIN_PX: f32 = 4096.0;
+
+/// What the SVG is made for.
+#[cfg(feature = "png")]
+#[derive(Clone, Copy)]
+pub(crate) enum Target {
+    /// Pixels per logical pixel.
+    Png(f32),
+    Pdf,
+}
 
 /// Writes the parts, in order, as one SVG string. Every part is validated first; on any error
 /// nothing is returned. See `docs/svg-export.md`.
@@ -35,14 +65,15 @@ pub(crate) fn raster_svg(
     parts: &[Part],
     options: &Options,
     fonts: &FontSet,
+    target: Target,
 ) -> Result<String, ExportError> {
-    write(parts, options, Some(fonts))
+    write(parts, options, Some((fonts, target)))
 }
 
 fn write(
     parts: &[Part],
     options: &Options,
-    #[cfg(feature = "png")] fonts: Option<&FontSet>,
+    #[cfg(feature = "png")] raster: Option<(&FontSet, Target)>,
 ) -> Result<String, ExportError> {
     check_options(options)?;
     let decoded = parts
@@ -72,20 +103,69 @@ fn write(
         return Err(ExportError::BadSize);
     }
 
+    // checked before anything is written: the drawing library panics on sizes it cannot hold
+    #[cfg(feature = "png")]
+    let (mut margin, mut pixels) = (0.0_f32, 0.0_f64);
+    #[cfg(feature = "png")]
+    if let Some((_, target)) = raster {
+        if w > MAX_LOGICAL || h > MAX_LOGICAL {
+            return Err(ExportError::TooLarge);
+        }
+        if parts
+            .iter()
+            .any(|p| p.x.abs() > MAX_LOGICAL || p.y.abs() > MAX_LOGICAL)
+        {
+            return Err(ExportError::BadSize);
+        }
+        match target {
+            Target::Png(scale) => {
+                let side = |v: f32| (f64::from(v) * f64::from(scale)).round();
+                let (pw, ph) = (side(w), side(h));
+                if pw < 1.0 || ph < 1.0 {
+                    return Err(ExportError::BadSize);
+                }
+                if pw > MAX_SIDE_PX || ph > MAX_SIDE_PX || pw * ph > MAX_PIXELS {
+                    return Err(ExportError::TooLarge);
+                }
+                (margin, pixels) = ((MARGIN_PX / scale).min(MAX_LOGICAL), pw * ph);
+            }
+            Target::Pdf => {
+                if f64::from(w.max(h)) > MAX_PAGE_SIDE {
+                    return Err(ExportError::TooLarge);
+                }
+                margin = MARGIN_PX;
+            }
+        }
+    }
+
     let mut w_ = Writer {
         prefix: &options.id_prefix,
         family: &options.font_family,
         defs: String::new(),
         body: String::new(),
         clips: 0,
+        area: None,
         #[cfg(feature = "png")]
-        fonts,
+        fonts: raster.map(|(fonts, _)| fonts),
+        #[cfg(feature = "png")]
+        margin,
+        #[cfg(feature = "png")]
+        pixels,
         #[cfg(feature = "png")]
         failed: None,
         #[cfg(feature = "png")]
         label_bytes: 0,
     };
     for (p, d) in parts.iter().zip(&decoded) {
+        #[cfg(feature = "png")]
+        if raster.is_some() {
+            w_.area = Some([
+                -margin - p.x,
+                -margin - p.y,
+                w + margin - p.x,
+                h + margin - p.y,
+            ]);
+        }
         w_.part(p, d);
         #[cfg(feature = "png")]
         if w_.over_cap() || w_.failed.is_some() {
@@ -126,6 +206,14 @@ struct Writer<'a> {
     defs: String,
     body: String,
     clips: u32,
+    /// Set for PNG and PDF: geometry is cut to this box, in the current part's own pixels.
+    area: Option<Area>,
+    /// How far that box reaches past the picture.
+    #[cfg(feature = "png")]
+    margin: f32,
+    /// Pixels in the PNG; 0 otherwise.
+    #[cfg(feature = "png")]
+    pixels: f64,
     /// Set for PNG and PDF: the fonts that place each label.
     #[cfg(feature = "png")]
     fonts: Option<&'a FontSet>,
@@ -163,6 +251,14 @@ impl Writer<'_> {
         self.clips += 1;
         let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
         let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
+        let (x, y, w, h) = match self.area {
+            Some(a) => clip::rect(a, x, y, w, h),
+            None => (x, y, w, h),
+        };
+        #[cfg(feature = "png")]
+        if f64::from(self.clips) * self.pixels > MAX_CLIP_PIXELS {
+            self.failed.get_or_insert(ExportError::TooLarge);
+        }
         let d = &mut self.defs;
         d.push_str(&format!("<clipPath id=\"{id}\"><rect"));
         for (k, v) in [("x", x), ("y", y), ("width", w), ("height", h)] {
@@ -239,15 +335,7 @@ impl Writer<'_> {
                     rgba,
                     ..
                 } => {
-                    if *stroke_w > 0.0 {
-                        self.body.push_str("<line");
-                        for (k, v) in [("x1", x0), ("y1", y0), ("x2", x1), ("y2", y1)] {
-                            self.attr(k, *v);
-                        }
-                        self.paint("stroke", *rgba);
-                        self.attr("stroke-width", *stroke_w);
-                        self.body.push_str(" stroke-linecap=\"butt\"/>\n");
-                    }
+                    self.line([*x0, *y0], [*x1, *y1], *stroke_w, *rgba);
                 }
                 Op::Polyline {
                     stroke_w,
@@ -293,10 +381,40 @@ impl Writer<'_> {
         over
     }
 
+    /// Cut geometry ends well outside the picture as long as no stroke reaches this wide.
+    fn stroke(&self, width: f32) -> f32 {
+        #[cfg(feature = "png")]
+        if self.area.is_some() {
+            return width.min(self.margin / 4.0);
+        }
+        width
+    }
+
+    fn line(&mut self, from: [f32; 2], to: [f32; 2], stroke_w: f32, rgba: u32) {
+        let cut = match self.area {
+            Some(a) => clip::segment(a, from, to),
+            None => Some((from, to)),
+        };
+        let Some(([x0, y0], [x1, y1])) = cut.filter(|_| stroke_w > 0.0) else {
+            return;
+        };
+        self.body.push_str("<line");
+        for (k, v) in [("x1", x0), ("y1", y0), ("x2", x1), ("y2", y1)] {
+            self.attr(k, v);
+        }
+        self.paint("stroke", rgba);
+        self.attr("stroke-width", self.stroke(stroke_w));
+        self.body.push_str(" stroke-linecap=\"butt\"/>\n");
+    }
+
     fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, rgba: u32) {
         let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
         let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
-        if w == 0.0 || h == 0.0 {
+        let (x, y, w, h) = match self.area {
+            Some(a) => clip::rect(a, x, y, w, h),
+            None => (x, y, w, h),
+        };
+        if w <= 0.0 || h <= 0.0 {
             return;
         }
         self.body.push_str("<rect");
@@ -316,8 +434,15 @@ impl Writer<'_> {
         if p.len() < 4 || stroke_w <= 0.0 {
             return;
         }
+        let stroke_w = self.stroke(stroke_w);
         let pairs: Vec<(f32, f32)> = p.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).collect();
         if round && pairs.iter().all(|q| *q == pairs[0]) {
+            if self
+                .area
+                .is_some_and(|a| !clip::inside(a, pairs[0].0, pairs[0].1))
+            {
+                return;
+            }
             // a dot: the player draws this as a round cap on a zero-length stroke
             self.body.push_str("<circle");
             self.attr("cx", pairs[0].0);
@@ -327,6 +452,17 @@ impl Writer<'_> {
             self.body.push_str("/>\n");
             return;
         }
+        match self.area {
+            Some(a) => {
+                for piece in clip::polyline(a, p) {
+                    self.stroked(stroke_w, rgba, round, &piece);
+                }
+            }
+            None => self.stroked(stroke_w, rgba, round, p),
+        }
+    }
+
+    fn stroked(&mut self, stroke_w: f32, rgba: u32, round: bool, p: &[f32]) {
         self.body.push_str("<polyline fill=\"none\"");
         self.paint("stroke", rgba);
         self.attr("stroke-width", stroke_w);
@@ -339,6 +475,14 @@ impl Writer<'_> {
     }
 
     fn polygon(&mut self, rgba: u32, p: &[f32]) {
+        let cut;
+        let p = match self.area {
+            Some(a) => {
+                cut = clip::polygon(a, p);
+                &cut[..]
+            }
+            None => p,
+        };
         if p.len() < 6 {
             return;
         }
@@ -360,6 +504,14 @@ impl Writer<'_> {
     ) {
         let sweep = f64::from(end) - f64::from(start);
         if outer <= 0.0 || sweep <= 0.0 {
+            return;
+        }
+        // a curve cannot be cut like a line; the core's pies lie inside the picture
+        #[cfg(feature = "png")]
+        if self.area.is_some_and(|a| {
+            !(clip::inside(a, cx - outer, cy - outer) && clip::inside(a, cx + outer, cy + outer))
+        }) {
+            self.failed.get_or_insert(ExportError::TooLarge);
             return;
         }
         let parts: u8 = if sweep > core::f64::consts::PI { 2 } else { 1 };
@@ -467,8 +619,13 @@ impl Writer<'_> {
         label: &str,
     ) {
         self.label_bytes = self.label_bytes.saturating_add(label.len());
-        if self.label_bytes > MAX_LABEL_BYTES {
+        if label.len() > MAX_LABEL || self.label_bytes > MAX_LABEL_BYTES || size > self.margin / 4.0
+        {
             self.failed.get_or_insert(ExportError::TooLarge);
+            return;
+        }
+        // anchored this far out, no letter reaches the picture
+        if self.area.is_some_and(|a| !clip::inside(a, x, y)) {
             return;
         }
         let label = normalise(label);
@@ -540,7 +697,7 @@ mod raster_tests {
             y: 0.0,
             clip: None,
         };
-        raster_svg(&[part], &Options::default(), fonts)
+        raster_svg(&[part], &Options::default(), fonts, Target::Png(1.0))
     }
 
     /// The value of `name` in every `<text>` element.
@@ -633,6 +790,9 @@ mod raster_tests {
             defs: String::new(),
             body: String::new(),
             clips: 0,
+            area: None,
+            margin: MARGIN_PX,
+            pixels: 0.0,
             fonts: Some(&fonts),
             failed: None,
             label_bytes: MAX_LABEL_BYTES - 3,

@@ -156,3 +156,106 @@ mod pdf_output {
         );
     }
 }
+
+/// A value far outside a pinned axis lands hundreds of millions of pixels away. The drawing
+/// library panics there, so such geometry is cut to the picture first.
+#[test]
+fn geometry_far_outside_the_picture_is_cut_and_the_rest_is_drawn() {
+    for far in [2.0e7f32, 1.0e8, 5.0e8, 1.0e10, 1.0e30, f32::MAX] {
+        let mut b = Builder::new();
+        b.reset(320.0, 40.0, 1.0);
+        b.clip_rect(-far, -far, far, far);
+        b.restore();
+        b.polyline_runs(
+            &[
+                10.0, 20.0, 100.0, 20.0, 150.0, -far, 200.0, 20.0, 300.0, 20.0,
+            ],
+            &[],
+            4.0,
+            0xFF,
+            0,
+        );
+        b.line(10.0, 35.0, far, -far, 2.0, 0xFF, 0);
+        b.line(10.0, 35.0, 20.0, 35.0, far, 0x00000001, 0);
+        b.fill_rect(far, far, far, far, far, 0xFF);
+        b.polygon_runs(&[10.0, -far, far, far], &[], 30.0, 0x00000010);
+        b.text(far, -far, 12.0, 0xFF, 0, HAlign::Left, VAlign::Middle, "x");
+        let list = b.finish().to_owned();
+        let map = pixels(&draw(&list, 1.0).unwrap());
+        assert!(map.pixel(50, 20).unwrap().alpha() > 200, "{far}: the line");
+    }
+}
+
+#[test]
+fn a_size_the_library_cannot_hold_is_refused_before_it_is_read() {
+    let list = label("a");
+    let sized = |w: f32, h: f32| Options {
+        size: Some((w, h)),
+        ..Options::default()
+    };
+    for (w, h) in [(3.4e38, 1.0), (40_000.0, 10.0), (10.0, 2.0e6)] {
+        assert_eq!(
+            png(&[part(&list)], &sized(w, h), &fonts(), 1.0),
+            Err(ExportError::TooLarge),
+            "{w} x {h}"
+        );
+    }
+    let mut far = part(&list);
+    far.x = 1.0e20;
+    assert_eq!(
+        png(&[far], &Options::default(), &fonts(), 1.0),
+        Err(ExportError::BadSize)
+    );
+}
+
+/// Every clip costs a layer as large as the picture, however many are open at once.
+#[test]
+fn too_many_clips_for_the_picture_are_refused() {
+    let mut b = Builder::new();
+    b.reset(320.0, 40.0, 1.0);
+    for _ in 0..80 {
+        b.clip_rect(0.0, 0.0, 10.0, 10.0);
+        b.restore();
+    }
+    let list = b.finish().to_owned();
+    assert!(draw(&list, 1.0).is_ok());
+    // 80 clips of 29 million pixels
+    assert_eq!(draw(&list, 48.0), Err(ExportError::TooLarge));
+}
+
+/// Shaping time grows faster than the length of one label.
+#[test]
+fn a_very_long_label_is_refused() {
+    assert!(draw(&label(&"a".repeat(4096)), 1.0).is_ok());
+    assert_eq!(
+        draw(&label(&"a".repeat(4097)), 1.0),
+        Err(ExportError::TooLarge)
+    );
+}
+
+/// Arcs and letters cannot be cut to the picture; the core never makes them this large.
+#[test]
+fn an_arc_or_a_font_far_larger_than_the_picture_is_refused() {
+    let mut b = Builder::new();
+    b.reset(320.0, 40.0, 1.0);
+    b.arc(20.0, 20.0, 0.0, 1.0e10, 0.0, 1.0, 0xFF);
+    assert_eq!(
+        draw(&b.finish().to_owned(), 1.0),
+        Err(ExportError::TooLarge)
+    );
+    b.reset(320.0, 40.0, 1.0);
+    b.text(
+        8.0,
+        20.0,
+        1.0e10,
+        0xFF,
+        0,
+        HAlign::Left,
+        VAlign::Middle,
+        "a",
+    );
+    assert_eq!(
+        draw(&b.finish().to_owned(), 1.0),
+        Err(ExportError::TooLarge)
+    );
+}

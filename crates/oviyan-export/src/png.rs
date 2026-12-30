@@ -1,11 +1,9 @@
 //! PNG output, and the parsed tree PDF output shares.
 
-use crate::svg::raster_svg;
+use crate::svg::{Target, raster_svg};
 use crate::{ExportError, FontSet, Options, Part};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{self, Font, FontData, FontFamily, FontKey, FontResolver, Resolvers, Tree};
-
-const MAX_PIXELS: f64 = 64_000_000.0;
 
 /// Maps the writer's `f{i}` family names to the set's fonts. There is no fallback: the writer
 /// has already chosen a font that covers every character.
@@ -38,8 +36,9 @@ pub(crate) fn tree(
     parts: &[Part],
     options: &Options,
     fonts: &FontSet,
+    target: Target,
 ) -> Result<Tree, ExportError> {
-    let svg = raster_svg(parts, options, fonts)?;
+    let svg = raster_svg(parts, options, fonts, target)?;
     let resolver = Resolver(fonts);
     let resolvers = Resolvers {
         font: &resolver,
@@ -60,15 +59,9 @@ pub fn png(
     if !(scale.is_finite() && scale > 0.0) {
         return Err(ExportError::BadSize);
     }
-    let tree = tree(parts, options, fonts)?;
+    let tree = tree(parts, options, fonts, Target::Png(scale))?;
     let side = |v: f32| (f64::from(v) * f64::from(scale)).round();
     let (w, h) = (side(tree.size().width()), side(tree.size().height()));
-    if w < 1.0 || h < 1.0 {
-        return Err(ExportError::BadSize);
-    }
-    if w * h > MAX_PIXELS {
-        return Err(ExportError::TooLarge);
-    }
     let mut pixmap =
         Pixmap::new(w as u32, h as u32).ok_or(ExportError::Render("allocate the picture"))?;
     resvg::render(
@@ -141,7 +134,7 @@ mod tests {
             y: 0.0,
             clip: None,
         };
-        tree(&[part], &Options::default(), fonts).unwrap()
+        tree(&[part], &Options::default(), fonts, Target::Png(1.0)).unwrap()
     }
 
     #[test]

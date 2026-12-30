@@ -4,6 +4,7 @@
 //! `svg` replays finished display lists into one SVG string by the rules of
 //! `docs/web-draw-semantics.md`; `docs/svg-export.md` lists the differences.
 
+mod clip;
 mod error;
 mod escape;
 #[cfg(feature = "png")]

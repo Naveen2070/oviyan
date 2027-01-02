@@ -50,7 +50,7 @@ pub extern "C" fn oviyan_set_hidden(handle: u64, mask: u32) -> u32 {
 /// `out` is null or writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oviyan_view(handle: u64, out: *mut OviyanView) -> u32 {
-    if out.is_null() {
+    if out.is_null() || !out.is_aligned() {
         return BAD_ARGUMENT;
     }
     call(handle, |c| {

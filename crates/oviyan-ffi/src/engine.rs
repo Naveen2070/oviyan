@@ -476,13 +476,7 @@ impl Engine {
         let meta = &self.options.series;
         let rows: Vec<&str> = self.row_labels.iter().map(String::as_str).collect();
         let hidden: Vec<&str> = self.hidden_slices.iter().map(String::as_str).collect();
-        // bars read x as a slice
-        for (s, m) in self.series.iter_mut().zip(meta) {
-            if m.kind == SeriesKind::Bar {
-                s.materialize_x();
-            }
-        }
-        // refused before any pyramid is built: they are most of the memory
+        // refused before bar x is expanded or a pyramid built: they are most of the memory
         let lines = line_series(
             &self.series,
             meta,
@@ -493,6 +487,12 @@ impl Engine {
             &hidden,
         );
         validate(cfg, &lines, &labels)?;
+        // bars read x as a slice
+        for (s, m) in self.series.iter_mut().zip(meta) {
+            if m.kind == SeriesKind::Bar {
+                s.materialize_x();
+            }
+        }
         // scatter x is in any order, so it does not count against the lines
         let prevalidated = self
             .series
@@ -1453,5 +1453,14 @@ mod tests {
             e.add_series_regular(0.0, dx, vec![1.0, 2.0, 3.0]);
             assert_eq!(build_it(&mut e), ConfigError::UnsortedX.code(), "{dx}");
         }
+    }
+
+    #[test]
+    fn a_refused_bar_series_keeps_its_regular_x() {
+        // tag 3: at most one point
+        let mut e = engine(&[true], &record(3, &1u32.to_le_bytes()));
+        e.add_series_regular(0.0, 1.0, vec![1.0, 2.0]);
+        assert_eq!(build_it(&mut e), ConfigError::TooManyItems.code());
+        assert!(!matches!(e.series[0].x(), Xs::Slice(_)));
     }
 }

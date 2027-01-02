@@ -1,7 +1,8 @@
 //! The options, series and names that go into a chart.
 
-use super::ptr::{names, slice};
-use super::{BAD_ARGUMENT, call};
+use super::ptr::{names, owned, slice};
+use super::{BAD_ARGUMENT, Chart, OUT_OF_MEMORY, call};
+use oviyan_core::ConfigError;
 use oviyan_core::limits::{MAX_SERIES, MAX_TEXT_BYTES, MAX_TOTAL_POINTS};
 
 /// # Safety
@@ -12,6 +13,19 @@ pub unsafe extern "C" fn oviyan_set_options(handle: u64, ptr: *const u8, len: us
         return BAD_ARGUMENT;
     };
     call(handle, |c| c.engine.set_options(blob))
+}
+
+/// Whether the chart holds one more series of `len` points: otherwise the copies alone could use
+/// up the memory before `oviyan_build` refuses them.
+fn room(c: &Chart, len: usize) -> Result<(), u32> {
+    if c.engine.series.len() >= MAX_SERIES {
+        return Err(ConfigError::TooManySeries.code());
+    }
+    let held: usize = c.engine.series.iter().map(|s| s.y().len()).sum();
+    if held.saturating_add(len) > MAX_TOTAL_POINTS {
+        return Err(ConfigError::TooManyItems.code());
+    }
+    Ok(())
 }
 
 /// Copies one series of `len` points. A null `x` is for a chart with categories, a heatmap or a
@@ -37,10 +51,13 @@ pub unsafe extern "C" fn oviyan_add_series(
         return BAD_ARGUMENT;
     };
     call(handle, |c| {
-        if c.engine.series.len() >= MAX_SERIES {
-            return BAD_ARGUMENT;
+        if let Err(code) = room(c, y.len()) {
+            return code;
         }
-        c.engine.add_series(x.to_vec(), y.to_vec());
+        let (Some(x), Some(y)) = (owned(x), owned(y)) else {
+            return OUT_OF_MEMORY;
+        };
+        c.engine.add_series(x, y);
         0
     })
 }
@@ -61,10 +78,13 @@ pub unsafe extern "C" fn oviyan_add_series_regular(
         return BAD_ARGUMENT;
     };
     call(handle, |c| {
-        if c.engine.series.len() >= MAX_SERIES {
-            return BAD_ARGUMENT;
+        if let Err(code) = room(c, y.len()) {
+            return code;
         }
-        c.engine.add_series_regular(x0, dx, y.to_vec());
+        let Some(y) = owned(y) else {
+            return OUT_OF_MEMORY;
+        };
+        c.engine.add_series_regular(x0, dx, y);
         0
     })
 }
@@ -92,8 +112,14 @@ pub unsafe extern "C" fn oviyan_set_candles(
         return BAD_ARGUMENT;
     };
     call(handle, |c| {
-        c.engine
-            .set_candles(open.to_vec(), high.to_vec(), low.to_vec())
+        // checked before the three arrays are copied
+        if c.engine.series.last().is_none_or(|s| s.y().len() != len) {
+            return ConfigError::LengthMismatch.code();
+        }
+        let (Some(open), Some(high), Some(low)) = (owned(open), owned(high), owned(low)) else {
+            return OUT_OF_MEMORY;
+        };
+        c.engine.set_candles(open, high, low)
     })
 }
 
@@ -109,7 +135,7 @@ pub extern "C" fn oviyan_set_heatmap(
     dx: f64,
     y0: f64,
     dy: f64,
-    diverging: bool,
+    diverging: u8,
     min: f32,
     max: f32,
     center: f32,
@@ -121,7 +147,7 @@ pub extern "C" fn oviyan_set_heatmap(
             dx,
             y0,
             dy,
-            diverging,
+            diverging != 0,
             min,
             max,
             center,

@@ -1,6 +1,6 @@
 //! The C ABI for native hosts. A chart is named by a handle and belongs to the thread that made
 //! it: every call from another thread, or after `oviyan_destroy`, is `BAD_HANDLE`. Calls return 0,
-//! a `ConfigError` code, `BAD_HANDLE` or `BAD_ARGUMENT`.
+//! a `ConfigError` code, `BAD_HANDLE`, `BAD_ARGUMENT` or `OUT_OF_MEMORY`.
 
 mod data;
 mod host;
@@ -27,6 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub const BAD_HANDLE: u32 = u32::MAX;
 
 pub const BAD_ARGUMENT: u32 = u32::MAX - 1;
+pub const OUT_OF_MEMORY: u32 = u32::MAX - 2;
 
 type Measurer = CachingMeasurer<Box<dyn FnMut(&str, f32) -> f32>>;
 
@@ -65,13 +66,13 @@ pub extern "C" fn oviyan_create() -> u64 {
     })
 }
 
+/// `BAD_HANDLE` when nothing was removed: the chart is another thread's, is gone already, or the
+/// call came from inside a callback. Its memory is then still held.
 #[unsafe(no_mangle)]
-pub extern "C" fn oviyan_destroy(handle: u64) {
-    CHARTS.with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() {
-            c.remove(&handle);
-        }
-    });
+pub extern "C" fn oviyan_destroy(handle: u64) -> u32 {
+    CHARTS
+        .with(|c| c.try_borrow_mut().ok()?.remove(&handle))
+        .map_or(BAD_HANDLE, |_| 0)
 }
 
 #[unsafe(no_mangle)]

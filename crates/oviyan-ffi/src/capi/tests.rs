@@ -207,7 +207,7 @@ fn candles_heatmaps_and_pies_build() {
     let heat = chart(128);
     add(heat, &[1.0, 2.0, 3.0, 4.0]);
     assert_eq!(
-        oviyan_set_heatmap(heat, 2, 0.0, 1.0, 0.0, 1.0, false, f32::NAN, f32::NAN, 0.0),
+        oviyan_set_heatmap(heat, 2, 0.0, 1.0, 0.0, 1.0, 0, f32::NAN, f32::NAN, 0.0),
         0
     );
     name_slices(heat);
@@ -330,7 +330,7 @@ proptest! {
                 oviyan_set_labels(h, b"abcdef".as_ptr(), 6, offsets.as_ptr(), offsets.len());
                 oviyan_set_row_labels(h, b"ab".as_ptr(), 2, offsets.as_ptr(), offsets.len());
             }
-            oviyan_set_heatmap(h, n as u32 / 2, x0, x1, x0, x1, true, size, size, size);
+            oviyan_set_heatmap(h, n as u32 / 2, x0, x1, x0, x1, 1, size, size, size);
             oviyan_set_pie(h, size);
             oviyan_set_viewport(h, x0, x1);
             oviyan_set_hidden(h, u32::from(kind));
@@ -342,4 +342,47 @@ proptest! {
             oviyan_destroy(h);
         }
     }
+}
+
+#[test]
+fn more_points_than_a_chart_holds_are_refused_before_copying() {
+    let h = oviyan_create();
+    let y = vec![0.0f32; 7_000_000];
+    let add = || unsafe { oviyan_add_series_regular(h, 0.0, 1.0, y.as_ptr(), y.len()) };
+    assert_eq!((add(), add()), (0, 0));
+    assert_eq!(add(), oviyan_core::ConfigError::TooManyItems.code());
+    assert_eq!(oviyan_destroy(h), 0);
+}
+
+#[test]
+fn destroy_says_when_it_removed_nothing() {
+    let h = line_chart();
+    let elsewhere = std::thread::spawn(move || oviyan_destroy(h))
+        .join()
+        .unwrap();
+    assert_eq!(elsewhere, BAD_HANDLE);
+    assert_eq!(oviyan_destroy(h), 0);
+    assert_eq!(oviyan_destroy(h), BAD_HANDLE);
+}
+
+#[test]
+fn misaligned_pointers_are_refused() {
+    let h = line_chart();
+    let words = [0u64; 4];
+    let odd = words.as_ptr().cast::<u8>().wrapping_add(1);
+    unsafe {
+        let r = oviyan_add_series(h, odd.cast(), odd.cast(), 1);
+        assert_eq!(r, BAD_ARGUMENT);
+        assert_eq!(oviyan_view(h, odd.cast_mut().cast()), BAD_ARGUMENT);
+    }
+    oviyan_destroy(h);
+}
+
+#[test]
+fn more_names_than_a_chart_draws_are_refused() {
+    let h = oviyan_create();
+    let offsets = [0u32; 514];
+    let r = unsafe { oviyan_set_labels(h, std::ptr::null(), 0, offsets.as_ptr(), 514) };
+    assert_eq!(r, BAD_ARGUMENT);
+    oviyan_destroy(h);
 }

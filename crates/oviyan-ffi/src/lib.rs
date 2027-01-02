@@ -15,6 +15,9 @@ mod view;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod capi;
 
+#[cfg(target_os = "android")]
+mod jni;
+
 #[cfg(target_arch = "wasm32")]
 mod wasm {
     use crate::series::{Series, ignored_len};

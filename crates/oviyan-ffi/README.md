@@ -6,7 +6,7 @@ The WebAssembly bindings of [`oviyan-core`](https://crates.io/crates/oviyan-core
 
 - `WasmChart` and `WasmSeries` (wasm-bindgen), over native, testable modules: `engine`, `series`, `options`, `measure`, `host`, `view`.
 - Handles layout, viewport windows, legend rectangles and hover hit-testing, and takes options as one packed bytes blob.
-- Build with `wasm-pack` (see the [toolchain pins](https://github.com/Naveen2070/oviyan/blob/main/docs/web-toolchain.md)); a C ABI for native players comes later.
+- Build with `wasm-pack` (see the [toolchain pins](https://github.com/Naveen2070/oviyan/blob/main/docs/web-toolchain.md)); `src/capi/` is a C ABI for native players, still experimental.
 
 Minimum supported Rust version: 1.88.
 

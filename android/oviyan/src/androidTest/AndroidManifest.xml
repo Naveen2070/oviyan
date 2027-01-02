@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- a window to attach views to -->
+        <activity android:name="io.oviyan.HostActivity" />
+    </application>
+</manifest>

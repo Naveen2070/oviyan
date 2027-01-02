@@ -87,4 +87,4 @@ Zoom quality target: at least 7 of these 9 rows shipped, each with one test. Key
 
 ## Not started
 
-C ABI, native players, React Native, the export command-line tool, dash and gradient tables. Area, scatter, candlestick, heatmap and pie charts and PNG/PDF export are built and not yet released. A heatmap of hundreds of thousands of cells redraws in about 50 to 130 ms on a desktop PC, over the 16 ms budget; phones are not measured.
+Native players (Android first, from Android 10; iOS later), React Native, the export command-line tool, dash and gradient tables. Area, scatter, candlestick, heatmap and pie charts and PNG/PDF export are built and not yet released. The C ABI that native players use is built. A heatmap of hundreds of thousands of cells redraws in about 50 to 130 ms on a desktop PC, over the 16 ms budget; phones are not measured.

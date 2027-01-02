@@ -30,6 +30,7 @@ oviyan/
 │   ├── oviyan-ffi/               wasm-bindgen WasmChart and WasmSeries over native modules (engine, series, options, measure, host); src/engine.rs is the native, testable engine that WasmChart forwards to; wasm API 15 (15 added the pie series; 14 added the heatmap series; 13 added the candlestick series; 11 added the area series; adds add_series_regular: evenly spaced x is sent as x0, step and y; 9 added hit_test, hover_ptr, hover_len, hits, nearest, set_hidden); src/capi/ is the C ABI for native hosts
 │   └── oviyan-export/            SVG, PNG and PDF export: svg(parts, options); png and pdf behind features; src/{lib,svg,options,error,escape,fonts,png,pdf}.rs, fonts/ (bundled Noto Sans), examples/{svg,perf_raster}.rs, tests/{conformance,raster}.rs and golden/
 ├── bench-compare/                standalone (not a workspace member): Oviyan vs uPlot, Chart.js, ECharts, Highcharts; npm install, npm run build, npm run bench, node render.mjs writes docs/COMPARISON.md
+├── android/                      Android player (early): oviyan/ library (Native JNI, Player, OviyanView) and demo/ app with its benchmark; the native library is built by cargo ndk (android/README.md)
 ├── packages/bench-v0/            Vite + TypeScript Canvas 2D benchmark page
 │   └── src/  main.ts  engine.ts  downsample.ts  data.ts
 ├── packages/chart/               @oviyan/chart: the web layer
